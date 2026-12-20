@@ -3232,7 +3232,25 @@ function flightWarning(){
  return '';
 }
 
-function frame(t){requestAnimationFrame(frame);if(gl.isContextLost&&gl.isContextLost())return;if(!begun&&!active&&worker&&!crashed){warmup();return;}
+
+const stress=(()=>{if(new URLSearchParams(location.search).get('stress')!=='1')return null;
+const duration=8*3600000, report={version:1,started:null,elapsedMs:0,samples:0,fpsSum:0,minFps:null,slowSamples:0,crashes:0,hiddenMs:0,modes:{},issues:{},events:[],completed:false};
+let begin=0,prev=0,sample=0,phase=-1,wasCrash=false,done=false,owned=[],lastMode='',lastAction=0;
+const panel=document.createElement('div');panel.style.cssText='position:fixed;bottom:8px;left:8px;z-index:99999;background:#101b28ee;color:white;padding:10px;font:12px system-ui;max-width:340px';const status=document.createElement('div');status.textContent='8-hour stress test: use a separate browser profile. Click Start test.';panel.append(status);
+function button(label,fn){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:5px 9px;margin:5px 5px 0 0;font:12px system-ui';b.onclick=fn;panel.append(b);return b}
+function issue(type,detail){const k=type+': '+String(detail).slice(0,240);report.issues[k]=(report.issues[k]||0)+1;if(report.events.length<500)report.events.push({atMs:report.elapsedMs,type,detail:String(detail).slice(0,500)});}
+function persist(){try{localStorage.setItem('sunward.stress.report.v1',JSON.stringify(report))}catch(e){status.textContent='Report storage failed; download manually.'}}
+function download(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));a.download='sunward-stress-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function release(){for(const k of owned)delete keys[k];owned=[]}
+function hold(ids){release();for(const id of ids){const k=bindings[id]?.find(Boolean);if(k){keys[k]=true;owned.push(k)}}}
+function finish(completed){done=true;release();report.completed=completed;persist();status.textContent='Test '+(completed?'completed':'stopped')+' — download report.';download()}
+const startButton=button('Start test',()=>{if(begin)return;begin=prev=performance.now();report.started=new Date().toISOString();startButton.disabled=true;try{start()}catch(e){issue('start',e.message)}persist()});button('Download report',download);button('Stop',()=>{if(begin&&!done)finish(false)});document.body.append(panel);
+window.addEventListener('error',e=>{if(begin&&!done)issue('JavaScript error',e.message+' @ '+e.lineno)});window.addEventListener('unhandledrejection',e=>{if(begin&&!done)issue('Unhandled rejection',e.reason?.message||e.reason)});c.addEventListener('webglcontextlost',()=>{if(begin&&!done){issue('WebGL context lost','Rendering interrupted');persist()}});
+function step(t){if(!begin||done)return;report.elapsedMs=t-begin;if(document.hidden)report.hiddenMs+=Math.max(0,t-prev);prev=t;if(report.elapsedMs>=duration){finish(true);return}if(t-sample<1000)return;sample=t;report.samples++;if(Number.isFinite(fps)){report.fpsSum+=fps;report.minFps=report.minFps===null?fps:Math.min(report.minFps,fps);if(fps<20)report.slowSamples++}report.modes[mode]=(report.modes[mode]||0)+1;if(![...pos,speed,yaw,pitch,roll].every(Number.isFinite)){issue('Invalid physics state',mode);try{reset();start()}catch(e){issue('Recovery failed',e.message)}}if(crashed&&!wasCrash){report.crashes++;if(report.events.length<500)report.events.push({atMs:report.elapsedMs,type:'Terrain crash',position:pos.slice()})}wasCrash=crashed;if(crashed){try{retryFlight();start()}catch(e){issue('Crash recovery',e.message)}}if(mode!==lastMode){lastMode=mode;lastAction=0;phase=-1}
+const p=Math.floor(report.elapsedMs/12000)%10;if(mode==='flight'&&p!==phase){phase=p;hold([[],['boost'],['turnLeft'],['pitchUp'],['brake'],['pitchDown'],['turnRight'],['boost','pitchUp'],[],[]][p]);if(p===9){release();try{landRequest()}catch(e){issue('Landing request',e.message)}}}else if(mode==='landed'&&t-lastAction>12000){lastAction=t;release();try{board()}catch(e){issue('Boarding',e.message)}}else if(mode==='walk'&&t-lastAction>15000){lastAction=t;release();try{if(riding)toggleBike();else if(progress.bicycle&&Math.floor(report.elapsedMs/15000)%3===0){toggleBike();if(riding)hold(['pitchUp'])}else board()}catch(e){issue('Ground action',e.message)}}if(mode==='landed'&&Math.floor(report.elapsedMs/12000)%10===0){try{landRequest()}catch(e){issue('Takeoff request',e.message)}}if(mode==='landing'||mode==='takeoff')release();if(report.samples%30===0)persist();status.textContent='Stress test '+(report.elapsedMs/3600000).toFixed(2)+' / 8 h | '+report.crashes+' crashes | '+Object.keys(report.issues).length+' issue types | '+Math.round(fps)+' FPS';}
+return {step};})();
+
+function frame(t){requestAnimationFrame(frame);if(stress)stress.step(t);if(gl.isContextLost&&gl.isContextLost())return;if(!begun&&!active&&worker&&!crashed){warmup();return;}
  if(chunks.size>0)cgTerrainReady();let frameGround=onGround();let targetFps=frameGround?cfg.groundFps:120;if(!active&&last&&t-last<(expUI?500:180))return;if(frameGround&&active){
  const interval=1000/targetFps;
  if(last&&t+.6<nextGroundFrame)return;
