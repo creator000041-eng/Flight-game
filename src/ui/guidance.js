@@ -66,8 +66,8 @@ function routeHint(){
  if(mode==='flight'){
   if(flightWarning())return guidePanel('','',outpost);
   const dist=d>1000?(d/1000).toFixed(1)+' km':Math.round(d)+' m';
-  if(d<=680&&pos[1]<2300){
-    return guidePanel(slot(2)+'   ·   Lumen',approachIssue()||'{land} Land at the outpost',outpost);
+  if(touchdownDistance(LUMEN)<=110&&pos[1]<2300){
+    return guidePanel(slot(2)+'   ·   Lumen',approachIssue()||'{land} Land near the outpost',outpost);
   }
   const bearing=headingText(LUMEN);
   let hint=elapsedTour<5&&bearing==='STRAIGHT AHEAD'?'{turnLeft} {turnRight} Bank    {pitchUp} {pitchDown} Pitch':bearing==='STRAIGHT AHEAD'?'Stay on course for Lumen':bearing==='BEHIND'?'Turn back toward Lumen':('Turn '+bearing.toLowerCase()+' toward Lumen');
@@ -100,14 +100,15 @@ function landingCue(){
  const guided=guideOn&&!progress.claimed.lumen&&d<=3600;
  const visible=mode==='flight'&&!courseOn()&&(guided||d<2100||(settlementTracking&&nearTown&&townDist(nearTown)<1800));
  const approach=$('approach');
- approach.hidden=!(visible&&guided&&d>680);
- if(!approach.hidden)approach.textContent=bindText('land')+'  ·  Land within 680 m of Lumen';
+ const outside=visible&&guided&&touchdownDistance(LUMEN)>110;
+ approach.hidden=!outside;
+ if(!approach.hidden)approach.textContent='Approach Lumen · Allow room to brake';
  el.hidden=!visible;
  if(!visible)return;
  const key=bindText('land');
  let line=key+'  ·  Land';
  let ready=true;
- if(guided&&d>680){line=key+'  ·  Land within 680 m of Lumen';ready=false}
+ if(outside){line='Approach Lumen · Allow room to brake';ready=false}
  else if(approachIssue()){line=approachIssue();ready=false}
  else if(guided?pos[1]>=2300:pos[1]-ground(pos[0],pos[2])>2500){line='Descend, then '+key+' to land';ready=false}
  else if(guided)line=key+'  ·  Land at Lumen';

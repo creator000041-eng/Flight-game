@@ -16,7 +16,7 @@ function voyageJournal(){
    add('span',legModes[(c*3+i)%6]+' · '+orderName(stop),item);
   }
   const step=voyage.gate<4?'Ring '+(voyage.gate+1)+'/4 · '+gateRule(q)+' · Altitude '+q[10][voyage.gate][1]+' m':
-   mode==='flight'?'Fly within 680 m of the landing marker and press '+bindText('land'):
+   mode==='flight'?'Allow room to brake near the marker and press '+bindText('land'):
    mode==='landed'?bindText('board')+' · Leave your ship':mode==='walk'?fieldOrder(q)+' · Press '+bindText('loot')+' at the marker':'Approaching the site';
   add('p',q[7]+' · '+step);
   add('span','Chapter reward after all three stops · '+instruments[c%4]);
@@ -27,7 +27,7 @@ function voyageJournal(){
   };
   const w=warpTarget();
   if(w){
-   const close=w.range<1800,locked=crashed||photo||tumble||mode==='landing'||mode==='takeoff';
+   const close=w.close,locked=crashed||photo||tumble||mode==='landing'||mode==='takeoff';
    const jump=add('button',close?'Already nearby':locked?'Warp unavailable':'Warp to approach',actions);
    jump.disabled=!!(close||locked);
    jump.onclick=warpApproach;

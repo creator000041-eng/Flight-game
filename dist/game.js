@@ -1078,12 +1078,24 @@ let initialSpawn=valleySpawn();let pos=initialSpawn.p,yaw=initialSpawn.heading,p
 const walkingSizes=[60,120,240,480,960,1920,3840,7680,15360];
 function walkGround(x,z){
  if(footMap===groundLeaves&&footTile&&x>=footTile.x0&&x<footTile.x0+60&&z>=footTile.z0&&z<footTile.z0+60)return meshHeight(footTile,x,z);
- for(let size of walkingSizes){let m=groundLeaves.get(Math.floor(x/size)+','+Math.floor(z/size)+','+size);if(m){if(size===60){footMap=groundLeaves;footTile=m;}return meshHeight(m,x,z)}}return ground(x,z)}function landRequest(){if(mode==="landed"){let lift=95;for(let j=0;j<=22;j++){let d=j*5;lift=Math.max(lift,ground(pos[0]+Math.sin(yaw)*d,pos[2]+Math.cos(yaw)*d)-pos[1]+45)}launch={t:0,p:pos.slice(),lift};mode="takeoff";park=null;msg("TAKEOFF · LIFTING OFF");return}if(mode!=="flight")return;const reason=approachIssue();if(reason){msg(reason);messageUntil=performance.now()+1500;return;}messageUntil=0;let x=pos[0],z=pos[2],y=ground(x,z);if(pos[1]-y>2500){msg("DESCEND BELOW 2500 M ABOVE GROUND TO LAND");return}let [vx,vy,vz]=airVelocity();let profile=landingProfile(vx,vy,vz),brakeTime=profile.time;profile.time=brakeTime;let stopX=x+vx*brakeTime*.5,stopZ=z+vz*brakeTime*.5,stopY=pos[1]+vy*brakeTime*.5;let best=null;
- // Guide-only landing assistance still checks the actual braking and approach corridor.
- best=guidedPad();if(!best&&guideOn&&!progress.claimed.lumen&&townDist(LUMEN)<=680&&pos[1]<2300&&speed<=300){
-  best={x:7950,z:8000,y:205,score:0,exit:{x:7964,z:8000}};
- }
- for(let radius of best?[]:[0,8,16,30,50,80,130,200,300,450]){if(best&&radius*2>best.score+40)break;for(let i=0;i<(radius?12:1);i++){let a=i*Math.PI/6,px=stopX+radius*Math.cos(a),pz=stopZ+radius*Math.sin(a),h=ground(px,pz);if(h<5||townClearing(px,pz,20)||lmList.some(s=>Math.hypot(px-s.x,pz-s.z)<48)||!dryFootprint(px,pz,9))continue;let lo=h,hi=h;for(let dx of [-7,0,7])for(let dz of [-7,0,7]){let q=ground(px+dx,pz+dz);lo=Math.min(lo,q);hi=Math.max(hi,q)}if(hi-lo>25)continue;let exit=null;for(let j=0;j<12;j++){let angle=j*Math.PI/6,ex=px+Math.cos(angle)*12,ez=pz+Math.sin(angle)*12,eh=ground(ex,ez);if(eh<3||townObstacle(ex,ez)||waterAt(ex,ez)>.35)continue;let slope=Math.max(Math.abs(ground(ex+1,ez)-eh),Math.abs(ground(ex,ez+1)-eh));if(slope>1.5)continue;let rank=slope+Math.abs(eh-h)*.025;if(!exit||rank<exit.rank)exit={x:ex,z:ez,rank};}if(!exit)continue;let score=radius*2+(hi-lo)*2+Math.max(0,pos[1]-h-2500)*.6;if(!best||score<best.score)best={x:px,z:pz,y:hi+3,score,exit};}}if(!best){msg("NO STABLE SITE · TRY OVER A RIDGE OR SUMMIT");return}if(pos[1]-best.y>2800){msg("LOWER YOUR ALTITUDE OR SPEED BEFORE LANDING");return;}
+ for(let size of walkingSizes){let m=groundLeaves.get(Math.floor(x/size)+','+Math.floor(z/size)+','+size);if(m){if(size===60){footMap=groundLeaves;footTile=m;}return meshHeight(m,x,z)}}return ground(x,z)}
+// The HUD and landing controller use the same wind-aware stopping point.
+function brakingPath(){
+ const [vx,vy,vz]=airVelocity(),profile=landingProfile(vx,vy,vz);
+ const travel=profile.time*brakeIntegral(1);
+ return {vx,vy,vz,profile,stopX:pos[0]+vx*travel,stopZ:pos[2]+vz*travel,stopY:pos[1]+vy*travel};
+}
+function touchdownDistance(site){
+ const {stopX,stopZ}=brakingPath();
+ return Math.hypot(stopX-site.x,stopZ-site.z);
+}
+function landRequest(){if(mode==="landed"){let lift=95;for(let j=0;j<=22;j++){let d=j*5;lift=Math.max(lift,ground(pos[0]+Math.sin(yaw)*d,pos[2]+Math.cos(yaw)*d)-pos[1]+45)}launch={t:0,p:pos.slice(),lift};mode="takeoff";park=null;msg("TAKEOFF · LIFTING OFF");return}if(mode!=="flight")return;const reason=approachIssue();if(reason){msg(reason);messageUntil=performance.now()+1500;return;}messageUntil=0;let x=pos[0],z=pos[2],y=ground(x,z);if(pos[1]-y>2500){msg("DESCEND BELOW 2500 M ABOVE GROUND TO LAND");return}let {vx,vy,vz,profile,stopX,stopZ,stopY}=brakingPath();
+const brakeTime=profile.time;
+let best=null;
+// Prefer the exact stop. Only search within one ship length if unsafe.
+for(const radius of [0,4,8,12]){
+ if(best)break;
+ for(let i=0;i<(radius?12:1);i++){let a=i*Math.PI/6,px=stopX+radius*Math.cos(a),pz=stopZ+radius*Math.sin(a),h=ground(px,pz);if(h<5||townObstacle(px,pz,h,12)||lmList.some(s=>Math.hypot(px-s.x,pz-s.z)<48)||!dryFootprint(px,pz,9))continue;let lo=h,hi=h;for(let dx of [-7,0,7])for(let dz of [-7,0,7]){let q=ground(px+dx,pz+dz);lo=Math.min(lo,q);hi=Math.max(hi,q)}if(hi-lo>25)continue;let exit=null;for(let j=0;j<12;j++){let angle=j*Math.PI/6,ex=px+Math.cos(angle)*12,ez=pz+Math.sin(angle)*12,eh=ground(ex,ez);if(eh<3||townObstacle(ex,ez,eh)||landmarkBlocked(ex,ez)||waterAt(ex,ez)>.35)continue;let slope=Math.max(Math.abs(ground(ex+1,ez)-eh),Math.abs(ground(ex,ez+1)-eh));if(slope>1.5)continue;let rank=slope+Math.abs(eh-h)*.025;if(!exit||rank<exit.rank)exit={x:ex,z:ez,rank};}if(!exit)continue;let score=radius*2+(hi-lo)*2+Math.max(0,pos[1]-h-2500)*.6;if(!best||score<best.score)best={x:px,z:pz,y:hi+3,score,exit};}}if(!best){msg("NO CLEAR TOUCHDOWN · TRY FLAT, OPEN GROUND");return}if(pos[1]-best.y>2800){msg("LOWER YOUR ALTITUDE OR SPEED BEFORE LANDING");return;}
 let clearance=Math.max(stopY,best.y+35),brakeLift=0;
 // Check the complete stopping and return corridor at a bounded spatial interval.
 let samples=Math.min(240,Math.max(16,Math.ceil(Math.hypot(stopX-x,stopZ-z)/8)));
@@ -1094,7 +1106,7 @@ stopY+=Math.max(0,brakeLift);clearance=Math.max(clearance,stopY);
 let returnDistance=Math.hypot(stopX-best.x,stopZ-best.z);samples=Math.min(180,Math.max(12,Math.ceil(returnDistance/9)));
 for(let j=0;j<=samples;j++){let u=j/samples;clearance=Math.max(clearance,flightSurface(lerp(stopX,best.x,u),lerp(stopZ,best.z,u))+35);}
 // Raise at the end of braking if needed, then translate at a safe hover altitude.
-let liftTime=clamp(Math.sqrt(Math.max(0,clearance-stopY))*.16,.12,5),alignTime=clamp(.35+returnDistance/95,.35,6),alignEnd=brakeTime+liftTime+alignTime;
+let liftTime=clamp(Math.sqrt(Math.max(0,clearance-stopY))*.16,.12,5),alignTime=.12+returnDistance/10,alignEnd=brakeTime+liftTime+alignTime;
 landing={...best,t:0,start:pos.slice(),initialSpeed:speed,clearance,heading:yaw,initialPitch:pitch,initialRoll:roll,brakeTime,profile,vx,vy,vz,brakeLift:Math.max(0,brakeLift),stopX,stopY,stopZ,liftTime,alignTime,alignEnd,descent:0,finalY:null};groundReveal=0;mode="landing";yawRate=pitchRate=0;msg(profile.energy<.35?"LANDING · GENTLE APPROACH":profile.energy<.70?"LANDING · CONTROLLED BRAKING":"LANDING · HIGH SPEED BRAKING");}function tryPointerLock(){try{const r=c.requestPointerLock?.();if(r&&typeof r.catch==='function')r.catch(()=>{msg('MOUSE LOCK UNAVAILABLE · USE LOOK KEYS');});}catch(_){msg('MOUSE LOCK UNAVAILABLE · USE LOOK KEYS');}}
 function board(){if(tumble)return;if(riding){msg("DISMOUNT THE BICYCLE FIRST");return;}if(swim){msg("RETURN TO SHORE BEFORE BOARDING");return;}if(mode==="landed"){if(!groundReady()){msg("PREPARING HIGH DETAIL TERRAIN · E to exit when ready");return;}park={p:pos.slice(),yaw};mode="walk";groundZoom=0;walkVX=walkVZ=walkPhase=walkBob=walkSway=jumpHeight=jumpVelocity=landingBob=0;jumpQueued=false;// The tree and rock tiles may have arrived since the landing was planned.
  let exit=null;
@@ -1620,11 +1632,6 @@ function markGate(from,initialSpeed=speed){
  }
  voyage.gate++;commitVoyage(voyage.gate===4?'Air survey complete · Land at '+q[7]:'Ring '+voyage.gate+' of 4');
 }
-function guidedPad(){
- if(!courseOn()||voyage.gate!==4)return null;
- const q=leg(),p=q[9];
- return townDist(p)<=680&&pos[1]-p.y<=2500?{...p}:null;
-}
 function plotTrip(){
  const q=leg();if(!courseOn()||!q||photo||!active)return '';
  const hasGate=voyage.gate<4;
@@ -1639,8 +1646,8 @@ function plotTrip(){
   line=legModes[voyage.leg%6]+' · Ring '+(voyage.gate+1)+'/4 · Alt '+target[1].toLocaleString()+' m';
   sub=gateValid()?gateRule(q):ringAdvice();
  }else if(mode==='flight'){
-  const near=townDist(q[9])<=680;
-  line=near?(approachIssue()||(pos[1]-q[9].y>2500?'Descend to approach':bindText('land')+' · Land')):'Approach the landing zone';
+  const near=touchdownDistance(q[9])<=110;
+  line=near?(approachIssue()||(pos[1]-q[9].y>2500?'Descend to approach':bindText('land')+' · Land nearby')):'Approach the landing zone';
   sub='Elevation '+Math.round(q[9].y)+' m';
  }else if(mode==='walk'){
   if(riding)line=bindText('bike')+' · Dismount to interact';
@@ -1699,17 +1706,18 @@ function drawSurvey(){
 }
 // Use the ring normal for a head-on approach, or the last inbound leg
 // for a landing pad. Warp never runs the gate or distance integrators.
+const warpRun=10000;
 function warpTarget(){
  if(!courseOn())return null;
  const q=leg(),k=voyage.gate,pad=q[9],rings=q[10];
  const p=k<4?rings[k]:[pad.x,pad.y+360,pad.z];
  const heading=k<4?ringAxes[voyage.leg][k].bearing:Math.atan2(p[0]-rings[3][0],p[2]-rings[3][2]);
  const range=Math.hypot(pos[0]-p[0],pos[2]-p[2]);
- return {p,heading,range,run:Math.min(2800,range*.68)};
+ return {p,heading,range,run:warpRun,close:range<=warpRun+1000};
 }
 function warpApproach(){
  const w=warpTarget();
- if(!w||(w.range<1800)||crashed||photo||tumble||mode==='landing'||mode==='takeoff')return;
+ if(!w||w.close||crashed||photo||tumble||mode==='landing'||mode==='takeoff')return;
  const {p,heading,run}=w;
  let best=null;
  // Prefer a clear, straight glide. If a ridge blocks it, look for a
@@ -1718,8 +1726,8 @@ function warpApproach(){
   const bearing=heading+offset,dx=Math.sin(bearing),dz=Math.cos(bearing);
   const glideHeight=p[1]+run*.05;
   let y=glideHeight;
-  for(let j=0;j<=48;j++){
-   const along=run*j/48,back=run-along;
+  for(let j=0;j<=125;j++){
+   const along=run*j/125,back=run-along;
    y=Math.max(y,flightSurface(p[0]-dx*back,p[2]-dz*back)+165+along*.06);
   }
   const score=y+Math.abs(offset)*40;
@@ -1753,7 +1761,7 @@ function voyageJournal(){
    add('span',legModes[(c*3+i)%6]+' · '+orderName(stop),item);
   }
   const step=voyage.gate<4?'Ring '+(voyage.gate+1)+'/4 · '+gateRule(q)+' · Altitude '+q[10][voyage.gate][1]+' m':
-   mode==='flight'?'Fly within 680 m of the landing marker and press '+bindText('land'):
+   mode==='flight'?'Allow room to brake near the marker and press '+bindText('land'):
    mode==='landed'?bindText('board')+' · Leave your ship':mode==='walk'?fieldOrder(q)+' · Press '+bindText('loot')+' at the marker':'Approaching the site';
   add('p',q[7]+' · '+step);
   add('span','Chapter reward after all three stops · '+instruments[c%4]);
@@ -1764,7 +1772,7 @@ function voyageJournal(){
   };
   const w=warpTarget();
   if(w){
-   const close=w.range<1800,locked=crashed||photo||tumble||mode==='landing'||mode==='takeoff';
+   const close=w.close,locked=crashed||photo||tumble||mode==='landing'||mode==='takeoff';
    const jump=add('button',close?'Already nearby':locked?'Warp unavailable':'Warp to approach',actions);
    jump.disabled=!!(close||locked);
    jump.onclick=warpApproach;
@@ -2849,8 +2857,8 @@ function routeHint(){
  if(mode==='flight'){
   if(flightWarning())return guidePanel('','',outpost);
   const dist=d>1000?(d/1000).toFixed(1)+' km':Math.round(d)+' m';
-  if(d<=680&&pos[1]<2300){
-    return guidePanel(slot(2)+'   ·   Lumen',approachIssue()||'{land} Land at the outpost',outpost);
+  if(touchdownDistance(LUMEN)<=110&&pos[1]<2300){
+    return guidePanel(slot(2)+'   ·   Lumen',approachIssue()||'{land} Land near the outpost',outpost);
   }
   const bearing=headingText(LUMEN);
   let hint=elapsedTour<5&&bearing==='STRAIGHT AHEAD'?'{turnLeft} {turnRight} Bank    {pitchUp} {pitchDown} Pitch':bearing==='STRAIGHT AHEAD'?'Stay on course for Lumen':bearing==='BEHIND'?'Turn back toward Lumen':('Turn '+bearing.toLowerCase()+' toward Lumen');
@@ -2883,14 +2891,15 @@ function landingCue(){
  const guided=guideOn&&!progress.claimed.lumen&&d<=3600;
  const visible=mode==='flight'&&!courseOn()&&(guided||d<2100||(settlementTracking&&nearTown&&townDist(nearTown)<1800));
  const approach=$('approach');
- approach.hidden=!(visible&&guided&&d>680);
- if(!approach.hidden)approach.textContent=bindText('land')+'  ·  Land within 680 m of Lumen';
+ const outside=visible&&guided&&touchdownDistance(LUMEN)>110;
+ approach.hidden=!outside;
+ if(!approach.hidden)approach.textContent='Approach Lumen · Allow room to brake';
  el.hidden=!visible;
  if(!visible)return;
  const key=bindText('land');
  let line=key+'  ·  Land';
  let ready=true;
- if(guided&&d>680){line=key+'  ·  Land within 680 m of Lumen';ready=false}
+ if(outside){line='Approach Lumen · Allow room to brake';ready=false}
  else if(approachIssue()){line=approachIssue();ready=false}
  else if(guided?pos[1]>=2300:pos[1]-ground(pos[0],pos[2])>2500){line='Descend, then '+key+' to land';ready=false}
  else if(guided)line=key+'  ·  Land at Lumen';

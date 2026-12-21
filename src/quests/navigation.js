@@ -33,11 +33,6 @@ function markGate(from,initialSpeed=speed){
  }
  voyage.gate++;commitVoyage(voyage.gate===4?'Air survey complete · Land at '+q[7]:'Ring '+voyage.gate+' of 4');
 }
-function guidedPad(){
- if(!courseOn()||voyage.gate!==4)return null;
- const q=leg(),p=q[9];
- return townDist(p)<=680&&pos[1]-p.y<=2500?{...p}:null;
-}
 function plotTrip(){
  const q=leg();if(!courseOn()||!q||photo||!active)return '';
  const hasGate=voyage.gate<4;
@@ -52,8 +47,8 @@ function plotTrip(){
   line=legModes[voyage.leg%6]+' · Ring '+(voyage.gate+1)+'/4 · Alt '+target[1].toLocaleString()+' m';
   sub=gateValid()?gateRule(q):ringAdvice();
  }else if(mode==='flight'){
-  const near=townDist(q[9])<=680;
-  line=near?(approachIssue()||(pos[1]-q[9].y>2500?'Descend to approach':bindText('land')+' · Land')):'Approach the landing zone';
+  const near=touchdownDistance(q[9])<=110;
+  line=near?(approachIssue()||(pos[1]-q[9].y>2500?'Descend to approach':bindText('land')+' · Land nearby')):'Approach the landing zone';
   sub='Elevation '+Math.round(q[9].y)+' m';
  }else if(mode==='walk'){
   if(riding)line=bindText('bike')+' · Dismount to interact';

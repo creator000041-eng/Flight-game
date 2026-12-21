@@ -1,14 +1,15 @@
+const warpRun=10000;
 function warpTarget(){
  if(!courseOn())return null;
  const q=leg(),k=voyage.gate,pad=q[9],rings=q[10];
  const p=k<4?rings[k]:[pad.x,pad.y+360,pad.z];
  const heading=k<4?ringAxes[voyage.leg][k].bearing:Math.atan2(p[0]-rings[3][0],p[2]-rings[3][2]);
  const range=Math.hypot(pos[0]-p[0],pos[2]-p[2]);
- return {p,heading,range,run:Math.min(2800,range*.68)};
+ return {p,heading,range,run:warpRun,close:range<=warpRun+1000};
 }
 function warpApproach(){
  const w=warpTarget();
- if(!w||(w.range<1800)||crashed||photo||tumble||mode==='landing'||mode==='takeoff')return;
+ if(!w||w.close||crashed||photo||tumble||mode==='landing'||mode==='takeoff')return;
  const {p,heading,run}=w;
  let best=null;
  // Prefer a clear, straight glide. If a ridge blocks it, look for a
@@ -17,8 +18,8 @@ function warpApproach(){
   const bearing=heading+offset,dx=Math.sin(bearing),dz=Math.cos(bearing);
   const glideHeight=p[1]+run*.05;
   let y=glideHeight;
-  for(let j=0;j<=48;j++){
-   const along=run*j/48,back=run-along;
+  for(let j=0;j<=125;j++){
+   const along=run*j/125,back=run-along;
    y=Math.max(y,flightSurface(p[0]-dx*back,p[2]-dz*back)+165+along*.06);
   }
   const score=y+Math.abs(offset)*40;
