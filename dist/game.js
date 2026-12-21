@@ -4268,4 +4268,18 @@ updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundCloud
 if(tick%90===0){for(let [k,m] of chunks)if(tick-m.used>480){freeMesh(m);chunks.delete(k)}let budget=[48,96,160][cfg.quality]*1024*1024;if(meshBytes>budget){let old=[...chunks].filter(([k,m])=>tick-m.used>2).sort((a,b)=>a[1].used-b[1].used);for(let [k,m] of old){freeMesh(m);chunks.delete(k);if(meshBytes<=budget)break}}}
 if(tick%4===1){scanTowns(t);scanRelics(t);}if(!swim){drawTowns(t,grounded);drawRelics(grounded);drawLandmarks(t,grounded);}
 drawStations(camera);drawWildlife(t);drawSeaFloor();drawBicycle();if(tick%8===1){updateTownHUD();let relic=nearestRelic();if(relic&&relic.d<20000+0*8000){let el=document.querySelector("#shipProgress");if(el)el.textContent+="\nCOSMETIC SIGNAL · "+SKINS[relic.r.type].name.toUpperCase()+"\n"+headingText(relic.r)+" · "+(relic.d>=1000?(relic.d/1000).toFixed(1)+" KM":Math.round(relic.d)+" M")+(mode==='walk'&&!swim&&relic.d<=3.5?"\n"+keyLabel(bindings.loot.find(Boolean))+" · COLLECT FINISH":"");}}if(!swim&&(!onGround()||cfg.groundPlants>0))drawDetails(camera,cf,cr,cu,w/h);if(tick%120===0)for(let [k,m] of detailCache)if(tick-m.used>240){gl.deleteBuffer(m.b);detailCache.delete(k)}if(!swim){if(mode==="walk"&&park){let saved=pos;pos=park.p;drawShip([Math.cos(park.yaw),0,-Math.sin(park.yaw)],[0,1,0],[Math.sin(park.yaw),0,Math.cos(park.yaw)],camera);pos=saved}else if(!cockpit||mode!=="flight"||photo)drawShip(rr,uu,f,camera);drawLandingGear(camera);}drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);drawMotion(dt);drawExpFX(t,dt,cf,cr,cu);if(shot){shot=false;saveScreenshot();}if(tick%8===1){expHUD();if(mode==='walk'&&!swim&&!tumble&&!progress.bicycle){let b=bicycleSite(townAt(pos[0],pos[2]));if(b&&Math.hypot(b.x-pos[0],b.z-pos[2])<3)msg(keyLabel(bindings.bike.find(Boolean))+' · DISCOVER LOST BICYCLE');}}flightDisplay(t);aimAt(camera,cf,cr,cu,w/h);if(tick%8===1||mode==="flight"&&tick%3===1)updateNotice(flightError||flightWarning()||(performance.now()<messageUntil?groundMessage:!$('guide').hidden?'':riding||swim||tumble||campaignOn()&&mode==="walk"?'':mode==="walk"?`${progress.bicycle?"ON FOOT · "+keyLabel(bindings.bike.find(Boolean))+" SUMMON BIKE":"ON FOOT"} · SHIP ${Math.round(Math.hypot(pos[0]-park.p[0],pos[2]-park.p[2]))} M · ${keyLabel(bindings.board.find(Boolean))} BOARD${nearbyFeatureText()}`:mode==="landed"?(groundReady()?`LANDED · ${keyLabel(bindings.board.find(Boolean))} EXIT · ${keyLabel(bindings.land.find(Boolean))} TAKE OFF`:"LANDED · LOADING LOCAL TERRAIN"):mode==="landing"?(landing.t<landing.brakeTime?"LANDING · RETRO BRAKING":landing.t<landing.alignEnd?"LANDING · SITE ALIGNMENT":"LANDING · CONTROLLED DESCENT"):flash>0?'TERRAIN WARNING':''),t)}updateQuickGuide();loadLocation();requestAnimationFrame(frame);
+const devButton=document.getElementById('devMaxShip');
+if(devButton) devButton.onclick=function(){
+ const status=document.getElementById('devMenuStatus');
+ try {
+  const key=PROGRESS_KEY+'.devBackup';
+  try { if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(progress)); } catch(_) {}
+  Object.assign(progress,{engine:SHIP_LEVEL_MAX,steer:SHIP_LEVEL_MAX,unlimited:true,bicycle:true});
+  saveProgress();
+  changeGuide(false);
+  refreshResetPanel();
+  updateTownHUD();
+  status.textContent='Acceleration '+progress.engine+'/5 | Turning '+progress.steer+'/5 | Unlimited drive '+progress.unlimited+' | Bicycle '+progress.bicycle+(saveAvailable?' | Saved':' | Session only');
+ } catch(e){status.textContent='Dev menu error: '+e.message;}
+};
 })();
