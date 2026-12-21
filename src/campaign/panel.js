@@ -1,17 +1,24 @@
 function routePrompt(job){
  const s=stations[job.site],key=bindText;
+ if(job.type==='race'&&mode==='flight')return 'Fly north · 35–380 m above ground'+' · '+(gorgeLeg+1)+' / '+gorgeLine.length+' · '+Math.ceil(65-gorgeTime)+' s';
+ if(mode==='walk'&&job.type==='picture'&&townDist(s)<150)return job.text+' south of camp · '+key('photo')+' then '+key('capture')+' · Centre from 8–45 m';
+ if(mode==='walk'&&job.type==='dive'&&townDist(s)<900){
+  const p=campaignTarget(job);
+  return swim?job.text+' · '+key('loot')+' · Depth '+(-pos[1]).toFixed(1)+' / '+(-p[1]).toFixed(1)+' m':
+   'Walk north to the water · '+key('dive')+' to dive';
+ }
  if(mode==='landing')return 'Braking · '+(job.strip?'Aim for the centreline':'Approach in progress');
  if(mode==='takeoff')return 'Climbing away';
  if(mode==='landed'){
   if(job.type==='land')return key('land')+' · Take off and reposition';
-  return ['touch','ride','escort'].includes(job.type)?key('board')+' · Step outside':key('land')+' · Take off';
+  return ['touch','ride','escort','picture','dive'].includes(job.type)?key('board')+' · Step outside':key('land')+' · Take off';
  }
  if(mode==='walk'){
-  if(job.point==='tower'&&nearFieldPoint(job)){
+  if((job.point==='tower'||job.bearing!==undefined)&&nearFieldPoint(job)){
    const bearing=radioError();
-   return Math.abs(bearing)<=12?key('loot')+' · '+job.text:'Aim the radio · Turn '+(bearing>0?'right ':'left ')+Math.abs(bearing)+'°';
+   return Math.abs(bearing)<=12?key('loot')+' · '+job.text:'Align · Turn '+(bearing>0?'right ':'left ')+Math.abs(bearing)+'°';
   }
-  if(swim)return 'Return to shore';
+  if(swim)return key('dive')+' · Return to shore';
   if(tumble)return 'Recover your footing';
   if(routeState.loose&&park)return localDistance(park.p)<24?key('loot')+' · Tighten the straps':'Return to your ship to secure the lens';
   if(s&&townDist(s)<900){
@@ -28,10 +35,10 @@ function routePrompt(job){
   return park&&localDistance(park.p)<=30?key('board')+' · Board your ship':'Return to your ship';
  }
  if(job.type==='drop'){
-  if(mayDrop(s))return key('loot')+' · Release beacon now';
+  if(mayDrop(s))return key('loot')+' · Release '+(job.load||'beacon')+' now';
   return 'Fly within 580 m · Level below 774 km/h\nAltitude '+(s.y+95)+'–'+(s.y+450)+' m';
  }
- if(['land','touch','ride','escort'].includes(job.type)){
+ if(['land','touch','ride','escort','picture','dive'].includes(job.type)){
   const path=brakingPath(),good=job.strip?Math.abs(path.stopX-s.x)<148&&Math.abs(path.stopZ-s.z)<19:touchdownDistance(s)<110;
   if(job.strip&&!good&&townDist(s)<1900){
    const offset=Math.round(path.stopZ-s.z);
@@ -67,24 +74,28 @@ function campaignWarp(){
  if(!campaignOn())return null;
  const job=operation(),s=stations[job.site];
  if(!s)return null;
+ if(job.type==='race'){
+  const p=gorgeTarget(),range=localDistance(p);
+  return {p,range,heading:0,run:warpRun,close:range<=warpRun+1000};
+ }
  const range=townDist(s),heading=s.strip?(pos[0]<s.x?Math.PI/2:-Math.PI/2):Math.atan2(s.x-pos[0],s.z-pos[2]);
  return {p:[s.x,s.y+350,s.z],heading,range,run:warpRun,close:range<=warpRun+1000};
 }
 function campaignJournal(){
  const root=$('campaign');root.replaceChildren();
  const add=(tag,txt,parent=root)=>{const node=document.createElement(tag);node.textContent=txt;parent.append(node);return node};
- const {index,step}=routeState,m=mission(),job=operation(),chapter=index<6?0:1;
+ const {index,step}=routeState,m=mission(),job=operation(),chapter=chapterOf(index);
 
  add('small','CAMPAIGN   /   '+index+' OF '+operationsBook.length+' COMPLETE');
  if(!m){
-  add('h3','The line is open');
-  add('p','All five stations are linked. Your improved airbrakes and landing jets stay with you in free flight.');
+  add('h3','The vault is open');
+  add('p','The expedition archive is safe. Your improved airbrakes and landing jets stay with you in free flight.');
  }else{
   add('h3',fieldChapters[chapter]+'  /  '+m.name);
   add('p',m.brief);
   const next=add('div','');next.className='workOrder';
   add('b','Step '+(step+1)+' of '+m.steps.length+'   ·   '+job.text,next);
-  if(job.site)add('span',stations[job.site].name+'   ·   '+Math.round(localDistance(campaignTarget())/100)/10+' km',next);
+  if(job.site)add('span',(job.type==='race'?'South Gorge':stations[job.site].name)+'   ·   '+Math.round(localDistance(campaignTarget())/100)/10+' km',next);
   if(job.type==='scan')add('span','Within '+job.radius+' m · Altitude '+(stations[job.site].y+70)+'–'+(stations[job.site].y+job.ceiling)+' m · Below '+job.limit+' km/h · Bank under 31° for '+job.seconds+' s',next);
   if(job.point==='tower')add('span','Stand by the cabinet and turn toward the signal until it locks.',next);
   if(job.type==='ride')add('span','Post '+(routeState.post+1)+' of '+stations[job.site].trail.length+' · '+bindText('bike')+' to mount or dismount',next);
@@ -105,15 +116,15 @@ function campaignJournal(){
     const p=campaignTarget(),s=stations[job.site],trail=job.type==='ride';
     const end=trail?s.trail.at(-1):null;
     mapCenter=end?[s.x+end[0]*.5,s.z+90]:[p[0],p[2]];
-    mapScale=trail?.00165:job.type==='touch'?.001:.05;
+    mapScale=job.type==='race'?.018:trail?.00165:job.type==='touch'?.001:.05;
     expPage='map';renderExp()
    };
   }
-  add('p',chapter?'Chapter reward · Faster landing jets':'Chapter reward · Stronger airbrakes');
+  if(chapter<2)add('p',chapter?'Chapter reward · Faster landing jets':'Chapter reward · Stronger airbrakes');
  }
  const log=add('details','');add('summary','Chapter log',log);
  operationsBook.forEach((it,i)=>{
-  if(i===0||i===6)add('h4',fieldChapters[Number(i>=6)],log);
+  if(chapterStarts.includes(i))add('h4',fieldChapters[chapterOf(i)],log);
   add('div',(i<index?'✓ ':i===index?'› ':'')+(i+1)+'. '+it.name,log)
  });
 }

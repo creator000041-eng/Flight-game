@@ -1,12 +1,16 @@
 // The next interaction is the checkpoint. Payloads are derived from that
 // checkpoint, so a reload cannot duplicate a delivery or lose a passenger.
-const fieldChapters=['First Flight','Beyond the Valley'];
+const fieldChapters=['First Flight','Beyond the Valley','The Wilderness','Forgotten Worlds'];
+const chapterStarts=[0,6,14,24];
+function chapterOf(i){return chapterStarts.findLastIndex(start=>i>=start)}
 const operationsBook=(()=>{
  const mission=(name,brief,...steps)=>({name,brief,steps});
  const touch=(site,point,text,load='')=>({type:'touch',site,point,text,load});
  const land=(site,load='',radius=110)=>({type:'land',site,load,radius,text:'Land at '+stations[site].name});
  const survey=(site,text,ceiling,radius,seconds,limit)=>({type:'scan',site,text,ceiling,radius,seconds,limit});
  const trail=(site,back=false)=>({site,type:'ride',back,text:back?'Return along the marked trail':'Follow the striped trail posts'});
+ const picture=(site,species)=>({type:'picture',site,text:'Photograph the '+species});
+ const dive=(site,text,offset=0)=>({type:'dive',site,text,offset});
  return [
   mission('Trim check','The old mail route has gone quiet. Test the aircraft before taking it over. You can start anywhere.',
    {type:'power',text:'Fly above 430 km/h for 3 seconds'},
@@ -45,7 +49,49 @@ const operationsBook=(()=>{
    land('braid','River charts'),touch('braid','dock','Deliver the charts','River charts')),
   mission('Light the line','Borrow the river bike and ride out to the relay. Start the transmitter, return across the boardwalk and send the all-clear.',
    touch('braid','rack','Take the relay battery'),trail('braid'),touch('braid','cabin','Power the relay'),
-   trail('braid',true),touch('braid','tower','Send the all-clear'))
+   trail('braid',true),touch('braid','tower','Send the all-clear')),
+  mission('Into the Wild','River Post picked up a weak broadcast from Juniper. Inspect the ridge and collect the ranger’s forecast.',
+   survey('pine','Locate the ranger mast',1100,1600,4,900),land('pine'),touch('pine','dock','Read the storm bulletin')),
+  mission('Eye of the Storm','The weather balloon is drifting above Thunderhead. Sample the outer band before taking a lower cockpit reading.',
+   survey('storm','Sample the rain band',1400,2800,5,1000),
+   {...survey('storm','Record pressure at the mast',580,1250,4,720),cockpit:true},land('storm'),touch('storm','power','Isolate the lightning rod')),
+  mission('Wings of the Valley','An eagle circles south of the mast. Leave space between the lens and the bird.',
+   picture('storm','eagle')),
+  mission('The Broken Bridge','The road is out. Take a loan bike up the switchbacks to the isolated bridge crew.',
+   land('pine'),touch('pine','rack','Collect the repair kit'),trail('pine'),touch('pine','cabin','Hand over the repair kit'),trail('pine',true)),
+  mission('White Silence','A team went silent on the snow ridge. Verify their transmission and read the recorder beside the wreck.',
+   {...survey('ice','Trace the emergency beacon',850,1400,5,820),cockpit:true},land('ice'),touch('ice','wreck','Recover the flight log'),touch('ice','pilot','Check the shelter roster')),
+  mission('Against the Wind','The shelter has spare medicine. Drop it at Red Bluff without landing.',
+   touch('ice','pilot','Pack the medical case'),{type:'drop',site:'bluff',text:'Release the medical case',load:'Medicine'}),
+  mission('Canyon Run','Scout the evacuation route north through the gorge. Enter at the southern marker and follow the valley in under 65 seconds. A timeout returns guidance to the start.',
+   {site:'bluff',type:'race',text:'Fly the gorge north · below 380 m above terrain'}),
+  mission('The Herd','Look for elk south of the grass strip. The rangers need a clear photograph before opening the pass.',
+   land('meadow'),picture('meadow','elk')),
+  mission('Above the Treeline','The ridge observatory lost its drive. Bring back the tracking motor and calibrate the lens.',
+   touch('meadow','dock','Load the tracking motor'),land('peak','Motor'),touch('peak','power','Restore the drive'),{...touch('peak','lens','Align the brass telescope'),bearing:Math.PI}),
+  mission('After the Storm','The lens caught a flare on the snow ridge. Collect the last climber and take them to Juniper.',
+   land('ice'),touch('ice','pilot','Meet the climber'),{site:'ice',type:'escort',text:'Board with the climber'},land('pine','Courier'),touch('pine','dock','Sign the climber in')),
+  mission('A Forgotten Signal','A coastal transmitter is repeating the observatory pulse. Trace it to Lantern Bay.',
+   {...survey('bay','Decode the coastal pulse',680,1550,5,800),cockpit:true},land('bay'),touch('bay','power','Start the hydrophone')),
+  mission('Beneath the Surface','Walk north to the shore. Dive beside the marker and follow the orange recorder down. Return to shore with the dive control.',
+   dive('bay','Retrieve the submerged recorder'),touch('bay','dock','Play the recording')),
+  mission('The Stone Archive','The recording names an abandoned archive. Read the two pillars from sunset to sunrise.',
+   land('archive'),touch('archive','west','Trace the setting sun'),touch('archive','east','Copy the tide marks')),
+  mission('Island Hopping','Follow the tide chart along the coast. Identify the two anchorages from the air.',
+   survey('reef','Locate the old anchorage',530,1250,4,760),survey('wreck','Identify the salvage pier',470,1100,4,670),land('wreck')),
+  mission('The Sunken Cargo','A survey vessel broke apart north of the pier. Dive to the wreck and salvage its cargo.',
+   dive('wreck','Release the orange chart case'),touch('wreck','dock','Dry the charts')),
+  mission('Echoes of the Past','The ship’s crew took refuge at Salt House. Reconstruct their route from the supply ledger and sundial.',
+   land('reef'),touch('reef','dock','Open the ration ledger'),touch('reef','west','Read the departure date')),
+  mission('The Hidden Passage','The surveyors carried their instruments inland. Borrow a bike to reach the pass and collect the missing eyepiece.',
+   land('pass'),touch('pass','rack','Sign out a trail bike'),trail('pass'),touch('pass','cabin','Recover the eyepiece'),trail('pass',true)),
+  mission('Celestial Alignment','Bring the eyepiece to the coastal telescope. Use the engraved bearing to find the expedition.',
+   land('cape','Eyepiece'),touch('cape','lens','Fit the eyepiece'),touch('cape','power','Engage the star tracker')),
+  mission('The Lost Expedition','A torn sail is visible off Lantern Bay. Search underwater for the expedition seal and compare it with the archive.',
+   survey('bay','Find the torn sail',520,1200,3,650),land('bay'),dive('bay','Recover the seal from the stern',16),land('archive','Seal'),touch('archive','east','Match the expedition seal')),
+  mission('The Vault','The tide marks reverse at dawn. Read the eastern and western pillars, then open the archive at their centre.',
+   land('vault'),{...touch('vault','east','Set the dawn lock'),bearing:Math.PI/2},{...touch('vault','west','Set the dusk lock'),bearing:-Math.PI/2},touch('vault','vault','Open the survey vault'))
+
  ];
 })();
 function readCampaign(data){
@@ -64,6 +110,7 @@ function mission(){return operationsBook[routeState.index]}
 function operation(){return mission()?.steps[routeState.step]}
 function campaignOn(){return routeState.active&&!!operation()}
 function resetCampaign(){
+ resetGorge();
  $('missionText').classList.remove('loose');
  courierPath.length=0;routeState=readCampaign(null);holdSeconds=roughTime=0;fallingCrate=null;
 }
@@ -74,6 +121,7 @@ function saveRoute(line){
  if(line)toast(line);
 }
 function trackCampaign(on){
+ resetGorge();
  if(on){
 
   if(guideOn)changeGuide(false);
@@ -90,7 +138,8 @@ function advanceRoute(){
  if(!mission())routeState.active=false;
  $('missionText').textContent='';
  saveRoute(routeState.index===6?'First Flight complete · Airbrakes improved':
-  !mission()?'Beyond the Valley complete · Landing jets improved':
+  routeState.index===14?'Beyond the Valley complete · Landing jets improved':
+  routeState.index===24?'The Wilderness complete':!mission()?'Forgotten Worlds complete':
   previous.name+' complete · '+mission().name);
 }
 function trailLoan(){

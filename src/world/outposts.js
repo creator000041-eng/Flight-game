@@ -7,6 +7,21 @@ const stations = {
   delta:{name:'Cypress Airfield',x:-122060,y:9,z:-265092,strip:true},
   braid:{name:'River Post',x:28781,y:61,z:-299424}
 };
+Object.assign(stations,{
+ pine:{name:'Juniper Station',x:110000,y:1010,z:-256000,trail:[[0,0,55],[36,2,72],[62,5,111],[99,9,136],[142,13,128],[175,16,92],[209,18,77],[252,20,95],[278,24,138]]},
+ storm:{name:'Thunderhead',x:190000,y:2197,z:-234000,weather:'Thunderstorm',species:'eagle'},
+ ice:{name:'Whitecap Refuge',x:170000,y:3048,z:-153000,rescue:true,weather:'Snow'},
+ bluff:{name:'Red Bluff',x:150000,y:1175,z:-215000},
+ meadow:{name:'Elk Meadow',x:130000,y:2517,z:-148000,species:'elk'},
+ peak:{name:'High Ridge Observatory',x:90000,y:2469,z:-114000,lens:true},
+ bay:{name:'Lantern Bay',x:60000,y:14,z:-276100,sea:true},
+ reef:{name:'Salt House',x:60000,y:18,z:-268700,ruins:true},
+ wreck:{name:'Keel Sound',x:60000,y:11,z:-254895,sea:true},
+ archive:{name:'Stone Archive',x:210000,y:1102,z:-296000,ruins:true},
+ pass:{name:'Survey Pass',x:180000,y:946,z:-290000,trail:[[0,0,55],[-42,-1,66],[-78,-4,88],[-98,-6,130],[-142,-9,151],[-182,-11,123],[-216,-13,90],[-261,-14,88],[-300,-16,121]]},
+ cape:{name:'Starwatch Point',x:60000,y:15,z:-250705,lens:true},
+ vault:{name:'Vault of Tides',x:120000,y:864,z:-260000,ruins:true}
+});
 const stationList=Object.values(stations);
 stations.aspen.trail=[[0,0,55],[-28,-3,92],[-67,-5,132],[-110,-6,138],[-147,-6,108],
  [-182,-6,73],[-222,-6,68],[-264,-4,97],[-294,-3,129],[-329,-5,130],[-362,-8,121]];
@@ -32,7 +47,7 @@ function trailProfile(s,x,z){
 function stationGrade(s,wx,wz,h,paint){
  const x=wx-s.x,z=wz-s.z;
  const yard=Math.max(Math.abs(x)-(s.strip?162:54),Math.abs(z)-58);
- let value=lerp(s.y,h,smooth(0,65,yard));
+ let value=lerp(s.y,h,smooth(0,s.sea&&z>58?40:65,yard));
  if(s.trail&&z>20){
   const line=trailProfile(s,x,z),end=s.trail.at(-1);
   const d=Math.hypot(x-end[0],z-end[2]);
@@ -50,6 +65,7 @@ function stationClearing(x,z,pad=0){
  if(!s)return false;
  const a=x-s.x,b=z-s.z;
  if(Math.abs(a)<(s.strip?172:63)+pad&&Math.abs(b)<65+pad)return true;
+ if(s.sea&&Math.abs(a)<24+pad&&b>50&&b<105)return true;
  if(!s.trail||b<20)return false;
  const end=s.trail.at(-1);
  return Math.hypot(a-end[0],b-end[2])<20+pad||trailProfile(s,a,b).distance<10+pad;

@@ -7,7 +7,12 @@ function drawMap(){if(!expUI||expPage!=='map')return;let cv=$('chartMap'),g=cv.g
  const tx=Math.max(4,xx+width+10>W?xx-8-width:xx+8),ty=yy<19?yy+16:yy-6;
  g.lineWidth=3;g.strokeStyle='#14181ce6';g.strokeText(label,tx,ty);g.lineWidth=1;g.fillText(label,tx,ty);}}if(campaignOn()){
  const p=campaignTarget(),s=stations[operation().site];
- if(s.trail&&operation().type==='ride'){
+ if(operation().type==='race'){
+  g.beginPath();
+  gorgeLine.forEach(([x,z],i)=>i?g.lineTo(X(x),Y(z)):g.moveTo(X(x),Y(z)));
+  g.strokeStyle='#ecc88d';g.lineWidth=2;g.stroke();
+ }
+ if(s?.trail&&operation().type==='ride'){
   g.beginPath();s.trail.forEach(([x,,z],i)=>i?g.lineTo(X(s.x+x),Y(s.z+z)):g.moveTo(X(s.x+x),Y(s.z+z)));
   g.strokeStyle='#ecc88d';g.lineWidth=2;g.stroke();
   if(mapScale<.01){

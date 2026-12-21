@@ -7,6 +7,8 @@ function stationBlocked(x,z,bottom=-Infinity,pad=.42){
  if(s.rescue)return hit(-34,32,5,2.8,3)||hit(-36,37,1.5,4,1)||hit(36,36,1.6,1.3,2)||hit(41,40,3,3,3);
  if(hit(-30,36,1.4,1.3,16)||hit(28,41,7,4,6)||hit(-54,34,2,1.5,3)||
     hit(-12,44,7,5,8)||hit(10,41,2,1,2))return true;
+ if(s.ruins&&(hit(-20,-32,1.75,1.75,7.55)||hit(20,-32,1.75,1.75,7.55)||hit(0,-33,4.2,1.65,6.1)))return true;
+ if(s.lens&&hit(0,-33,3,3.6,7))return true;
  if(s.strip&&hit(100,-30,.4,.4,8))return true;
  if(s.trail){
   const [a,y,b]=s.trail.at(-1);
@@ -156,9 +158,35 @@ function makeStation(s,detail,lights=false){
    }
   }
  }
+ if(s.ruins){
+  for(const x of [-20,20]){
+   for(let j=0;j<5;j++)box(x,j*1.4,-32,1.6-j*.12,1.38,1.6-j*.12,chalk);
+   box(x,7,-32,1.75,.55,1.75,iron);
+   for(let i=0;i<(x<0?3:5);i++)box(x,1+i*.33,-30.54,.5,.12,.15,sea);
+  }
+  for(const x of [-3,3])box(x,0,-33,1,5,1.5,chalk);
+  box(0,5,-33,4.2,1.1,1.65,iron);
+  box(0,0,-33,2,5,1.15,slate);
+  box(0,1,-31.8,.55,.9,.15,amber);
+ }
+ if(s.lens){
+  pole(0,0,-33,3,1,iron);
+  pole(0,1,-33,.8,3,slate);
+  for(let j=0;j<6;j++)box(0,3+j*.42,-31-j,.85,1.65,.6,j===5?glass:j%2?amber:iron);
+ }
+ if(s.sea){
+  for(const offset of s===stations.bay?[0,16]:[0]){
+   const b=salvagePoint(s,offset)[1]-y-1.3;
+   for(let j=-2;j<=2;j++){
+    box(offset+j*1.5,b-.6,170,.22,1.4+Math.abs(j)*.45,2.5,wood);
+   }
+   box(offset,b+.3,170,3.6,.25,2.3,iron);
+   crate(offset,b+.55,170,.85);
+  }
+ }
  return arr;
 }
-let stationMeshes=new Map(),freightMesh=null,signalMesh=null,personMesh=null,canopyMesh=null;
+let personSite=null,stationMeshes=new Map(),freightMesh=null,signalMesh=null,personMesh=null,canopyMesh=null;
 function drawFreight(){
  if(!campaignOn()||!operation().load||operation().load==='Courier')return;
  if(!freightMesh){
@@ -201,7 +229,14 @@ function drawStations(camera){
    gl.uniform3fv(u.shipF,[dx*down,flat,dz*down]);gl.uniform3fv(u.shipOffset,sub([s.x+100,s.y+8,s.z-30],camera));
    gl.uniform1f(u.shipMode,1);draw(signalMesh);gl.uniform1f(u.shipMode,0);
   }
-  if(s.rescue&&routeState.index<=4){
+  if(s.species&&d<250){
+   const [x,y,z]=specimen(s),bird=s.species==='eagle';
+   drawCreature(s.species,Math.floor(routeClock*5)%4,x,bird?y:y-1,z,Math.PI/2+routeClock*(bird?.45:.12));
+   if(!bird)for(const k of [-1,1])drawCreature('elk',0,x+6*k,y-1,z-6,k);
+  }
+  if(s.rescue&&(s===stations.marsh?routeState.index<=4:routeState.index===23)){
+   if(personMesh&&personSite!==s){gl.deleteBuffer(personMesh.b);personMesh=null}
+   personSite=s;
    if(!personMesh){
     const a=[],{block,column}=geometryBuilder(a);
     for(const k of [-1,1]){
