@@ -1,0 +1,127 @@
+/* Sunward · neutral instruments */
+:root{--face:'Deck','Segoe UI',system-ui,sans-serif;--plate:#242628;--rim:rgba(255,255,255,.15);--txt:#f3f3f2;--quiet:#c8cbcc}
+body,button,input,select,textarea{font-family:var(--face);font-variant-numeric:tabular-nums}
+button,summary,input[type=checkbox]{cursor:pointer}
+#menu{overflow:auto;backdrop-filter:none}
+#menu:before{background:linear-gradient(90deg,#111417ba,rgba(26,28,31,.46) 37%,transparent 70%);position:fixed}
+#menu article{width:min(440px,85vw);margin-left:7vw;padding:5vh 0}
+#menu .brandline{font-size:11px;letter-spacing:.22em;color:#d8dbdc;font-weight:600}
+#menu h1,#menu.inSession h1{font-size:clamp(42px,min(7.6vw,12.5vh),94px);letter-spacing:-.064em;transform:none;font-weight:700;color:#f5f5f4;text-transform:none;margin:12px 0}
+#menu h1:after{content:'';display:inline-block;width:.105em;height:.105em;margin-left:.06em;border-radius:50%;background:#bfc4c6}
+#menu p,#menu .quickGuide{font-size:clamp(14px,1.06vw,17px);line-height:1.55;color:#e2e3e4;max-width:100%;margin-bottom:3.6vh}
+#menu .quickGuide{font-size:13px;text-shadow:none}
+#menu .launchActions{width:min(100%,338px)}
+#menu #start,#settings #apply,#expPanel .selected,#expPanel #addWaypoint,#retry{background:#e5e6e5;color:#1e2022;font-weight:650}
+#menu #start{font-size:17px;letter-spacing:0;border-radius:9px;height:54px}
+#menu .subactions button,#menu #returnRoute{font-size:14px;background:#272a2cbd;font-weight:500;height:44px;border:1px solid var(--rim);letter-spacing:0}
+#menu #routeSwitch{height:38px;font-size:13px;letter-spacing:.01em}
+#menu #returnRoute{font-size:12px;color:#d4d5d5}
+#menu .subactions button:hover,#menu #returnRoute:hover{background:#414446}
+#menu #start:hover,#settings #apply:hover,#expPanel #addWaypoint:hover,#retry:hover{background:#fff;color:#191b1c}
+#menu.inSession{background:linear-gradient(90deg,#161819f7,#202225bd 45%,#15161842)}
+#menu.inSession #quickGuide{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;width:338px}
+#quickGuide b{font-weight:550;color:#f7f7f7;font-size:12px}
+#quickGuide span{color:#cccecf}
+#quickGuide em{grid-column:1/-1;color:#d7d8d9;font:inherit;font-size:12px;margin-top:5px}
+#settings,#expPanel,#crash{background:#101214b0;backdrop-filter:none;padding:clamp(8px,3vh,26px)}
+#settings article,#expPanel article,#crash article{background:#222426f7;border:1px solid var(--rim);border-radius:16px;box-shadow:0 20px 60px #0005;color:var(--txt);margin:auto;width:min(100%,780px);max-width:none;padding:24px clamp(14px,3vw,32px) 0;max-height:100%;overflow:auto;scrollbar-color:#606365 transparent;text-align:left}
+#expPanel article{width:min(100%,890px);padding-bottom:25px}
+#settings header small,#expPanel header small{font-size:10px;letter-spacing:.2em;color:#c9ccce}
+#settings h2,#expPanel h2,#crash h1{font-size:30px;letter-spacing:-.035em;line-height:1.15}
+#settings .settingGroup,#settings .settingGroup[open],#objectives section,#meridian{background:#ffffff08;border:1px solid #ffffff1c;border-radius:9px;padding:12px 16px;margin-bottom:8px}
+#settings summary{font-size:15px;font-weight:550;color:#efefef}
+#settings .settingGroup[open] summary{color:white}
+#settings label,#expPanel label{font-size:14px;line-height:1.4;letter-spacing:0;color:#e7e8e9}
+#settings small,#expPanel p,#settings p,#expPanel #journalStats,#journalBiomes span{font-size:13px;line-height:1.6;letter-spacing:0;color:#c8cbcc}
+#settings input,#settings select,#expPanel input,#settings .bindRow button{background:#1b1d1f;border:1px solid #fff3;border-radius:6px;color:#f1f2f2;font-size:13px;accent-color:#d5d7d8}
+#settings input[type=range]{padding:0}
+#settings input[type=color]{height:32px;padding:3px;width:70px}
+#settings button,#expPanel button,#retry{font-size:13px;padding:10px 15px;letter-spacing:.01em;border-radius:7px}
+#settings .actions{position:sticky;bottom:0;padding:14px 0;background:#222426;border-radius:0;border-top:1px solid var(--rim);box-shadow:none;flex-wrap:wrap}
+#settings button.danger{background:#4b3738;color:#ffe1e2}
+#hudPreview{display:flex;align-items:center;justify-content:center;gap:20px;padding:16px;background:linear-gradient(130deg,#888c8d,#44484b);margin-bottom:12px;border-radius:8px}
+#hudPreview span{font-variant-numeric:tabular-nums;border-radius:8px;padding:10px 16px;letter-spacing:.04em;text-shadow:0 1px 3px #0007}
+#hudPreview b{font-size:1.6em;display:block;font-weight:550}
+#settings output{font-size:13px;color:var(--quiet);min-width:4ch}
+#crash article{text-align:center;width:min(94%,400px);padding:32px}
+#crash h1{margin-bottom:12px}
+#crash p{color:#d8d9d9;font-size:14px}
+#hud{--sw-hud-opacity:.65;--sw-hud-size:1;--sw-hud-color:#ebeded;--pane:rgba(30,32,34,var(--sw-hud-opacity));--edge:clamp(12px,1.7vw,30px);--type:calc(clamp(12px,.96vw,15px)*var(--sw-hud-size));font-variant-numeric:tabular-nums;letter-spacing:0}
+#hud :is(#stats,#shipProgress,#expReadout,#missionText,#compass,#notice,#routeToast,#guide,#landCue,#landCue.ready){background:var(--pane);border:1px solid #ffffff21;border-radius:9px;box-shadow:0 2px 10px #00000012;color:var(--sw-hud-color);text-shadow:0 1px 3px #0007;font-size:var(--type)!important;font-weight:450!important;letter-spacing:.01em!important;line-height:1.48!important;padding:8px 12px;opacity:1}
+#hud #stats{top:var(--edge);left:var(--edge);max-width:36%;gap:13px;text-align:left}
+#hud #stats span{min-width:5.4em}
+#hud #stats span+span{padding-left:13px}
+#hud #stats small,#hud #compass span,#hud #guide #stepLabel{color:inherit;display:block;font-size:.87em;letter-spacing:.085em;line-height:1.45;text-transform:uppercase;font-weight:500}
+#hud #stats b{color:inherit;font-size:1.76em;line-height:1.1;letter-spacing:-.035em;font-weight:550;margin-top:2px}
+#hud #climb{font-size:.69em;vertical-align:middle;margin-left:.27em;font-weight:400}
+#hud #compass{top:var(--edge);max-width:28%;padding:7px 14px 9px;overflow:hidden;background:rgba(30,32,34,calc(var(--sw-hud-opacity)*.94))}
+#hud #compass b{color:inherit;font-size:1.1em;letter-spacing:.075em;font-weight:600}
+#hud #compass span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:none;font-size:.95em;letter-spacing:.02em}
+#hud #compass:after{margin:5px auto 0;width:104px;height:4px;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 10px);background-position:var(--bearing,2px) 0;opacity:.8}
+#hud #compass:before{content:'';position:absolute;bottom:7px;left:50%;height:8px;width:2px;background:currentColor}
+#hud #shipProgress{top:var(--edge)!important;right:var(--edge)!important;max-width:32%}
+#hud #expReadout,#hud #missionText{bottom:var(--edge);right:var(--edge);max-width:42%;text-align:right;overflow-wrap:anywhere}
+#hud #missionText:first-line{font-weight:650;letter-spacing:.01em}
+#hud #missionText{border-right:2px solid #ffffff8c}
+#hud #notice{bottom:var(--edge);left:var(--edge);max-width:51%;opacity:0}
+#hud #routeToast{opacity:0;top:20%;max-width:74%}
+#hud #guide,#hud #landCue,#hud #notice,#hud #routeToast{background:#26282acf;color:#ededed;font-size:clamp(13px,1.1vw,17px)!important}
+#hud #guide{padding:10px 16px;top:32%;max-width:80vw}
+#hud #guide #instruction{font-size:1.08em;line-height:1.6;font-weight:500}
+#hud #guide #skipIntro{font-size:12px;padding:2px 0 2px 20px}
+#hud #guide kbd{background:#ffffff1a;box-shadow:0 1px 1px #1118,inset 0 0 0 1px #ffffff45;border-radius:5px;min-width:1.55em;color:white;font-weight:550}
+#hud #aim{height:17px;width:17px;border-radius:50%;border-color:var(--sw-hud-color);background:#15171a40;box-shadow:0 0 0 1px #0007,0 1px 5px #0006}
+#hud #aim:after{background:var(--sw-hud-color)}
+#hud.sw-hide-stats #stats,#hud.sw-hide-compass #compass,#hud.sw-hide-progress #shipProgress,#hud.sw-hide-progress #expReadout,#hud.sw-hide-mission #missionText,#hud.sw-hide-aim #aim{display:none!important}
+#hud.sw-hide-mission:not(.guiding) #expReadout:not(:empty){display:block}
+#hud.cabin #stats{display:none}
+#hud.cabin #notice,#hud.cabin #missionText,#hud.cabin #expReadout{bottom:22%}
+@media(max-width:850px){
+ #hud #compass{display:none}
+ #hud #stats{max-width:49%;gap:8px}
+ #hud #stats span{min-width:0}
+ #hud #shipProgress{max-width:43%}
+ #hud #stats b{font-size:1.42em}
+ #hud #stats span+span{padding-left:8px}
+ #hud #missionText,#hud #expReadout{max-width:48%}
+ #hud #notice{max-width:43%}
+}
+@media(max-height:545px){
+ #menu h1,#menu.inSession h1{font-size:38px;margin:6px 0}
+ #menu #start,#menu .subactions button,#menu #returnRoute{height:36px}
+ #menu article{padding:12px 0}
+ #menu p{margin-bottom:12px}
+ #hud #guide,#hud #landCue{top:39%;padding:6px 12px}
+ #hud #routeToast{top:auto;bottom:19%}
+ #hud #stats,#hud #shipProgress,#hud #missionText{padding:5px 9px}
+}
+@media(max-width:550px){
+ #hud{--type:calc(11px * min(var(--sw-hud-size),1.15))}
+ #hud #stats,#hud #shipProgress{padding:5px 7px}
+ #hud #stats small{letter-spacing:0}
+ #hud #stats b{font-size:1.3em}
+ #hud #guide{max-width:95vw}
+ #settings article,#expPanel article{padding:16px 12px 0}
+ #expPanel article{padding-bottom:18px}
+ #settings .settingGroup{padding:10px}
+}
+#settings .hudSlider{grid-template-columns:minmax(0,1fr) 4.2em minmax(80px,36%);gap:8px}
+#hudPreview{flex-wrap:wrap;gap:10px}
+#hudPreview span{text-align:center}
+#hud #climb{font-style:normal}
+#hud #shipProgress,#hud #expReadout,#hud #missionText{white-space:pre-line}
+#hud #stats>span{min-width:0}
+#hud #stats b{white-space:nowrap}
+#stats #heightValue{min-width:0}
+#hud #stats .number{display:inline;font-variant-numeric:tabular-nums}
+#hud #stats{overflow-wrap:normal}
+#hud #stats small{letter-spacing:.045em}
+#hud #guide #instruction{letter-spacing:.005em}
+#menu.inSession article{max-height:100%;overflow:auto}
+#menu.inSession #quickGuide{grid-template-columns:minmax(0,max-content) 1fr;overflow-wrap:anywhere}
+#menu #start:focus-visible,#settings button:focus-visible,#expPanel button:focus-visible{outline:2px solid #f1f2f2;outline-offset:2px}
+#expPanel #journalSites button{font-size:13px;text-align:left}
+#expPanel #chartMap{border:1px solid var(--rim)}
+@media(max-height:560px){#menu.inSession #quickGuide{gap:2px 12px;font-size:12px}}
+@media(max-width:560px){#hud #stats b{white-space:normal;overflow-wrap:anywhere}#hud #stats small{font-size:.81em}#hud #stats{max-width:47%}}
+@media(prefers-reduced-motion:reduce){button,#start svg,#hud #routeToast{transition:none}}

@@ -1,0 +1,104 @@
+function woodlandTree(arr,x,y,z,h,k,seed,tier){
+ const rand=i=>hash(seed,i+271),pi2=6.2831853,phase=pi2*rand(1);
+ const palm=[4,25,51,57].includes(k),pale=[67,90,99].includes(k);
+ const fir=[11,30,71,82,84,98].includes(k)||([1,48,66,86,102].includes(k)&&rand(2)<.61);
+ const flat=k===17||k===72,swamp=k===69||k===97;
+ const bark=pale?[.69,.64,.51]:k===82?[.40,.205,.132]:palm?[.44,.335,.235]:[.325,.234,.169];
+ const foliage=k===99?[.82,.53,.103]:pale?[.36,.54,.175]:palm?[.19,.48,.228]:
+  fir?[.106,.302,.222]:flat?[.40,.46,.163]:swamp?[.21,.37,.205]:[.212,.427,.166];
+ const sun=.86+.23*rand(3),warm=rand(4)-.5;
+ const leaf=[foliage[0]*(1+warm*.5),foliage[1],foliage[2]*(1-warm*.42)];
+ // Red offsets are material IDs for bark, foliage and perforated leaf sprays.
+ const paint=(c,f,tag)=>[tag+Math.min(.99,c[0]*f),Math.min(.99,c[1]*f),Math.min(.99,c[2]*f)];
+ const green=(f,spray=false)=>paint(leaf,f*sun,spray?12:10);
+ const pt=(a,r,t)=>[x+h*r*Math.cos(a),y+h*t,z+h*r*Math.sin(a)];
+ const ringPoint=(p,a,r,dy)=>[p[0]+h*r*Math.cos(a),p[1]+h*dy,p[2]+h*r*Math.sin(a)];
+ const emit=(a,b,c,col)=>tri(arr,a,b,c,col);
+ function wood(a,b,r,R,n,gain=1){
+  let v=ringPoint(a,phase,r,0),w=ringPoint(b,phase,R,0);
+  for(let i=1;i<=n;i++){
+   const u=phase+i*pi2/n,A=ringPoint(a,u,r,0),B=ringPoint(b,u,R,0);
+   const c=paint(bark,gain*(.79+.22*Math.cos(u-.74)+.12*rand(31+i)),8);
+   emit(v,A,w,c);if(R)emit(w,A,B,c);v=A;w=B;
+  }
+ }
+ const thickness=palm?.023:pale?.027:k===82?.046:.035;
+ const lean=palm?.116:.028*rand(8),top=palm?.78:fir?.94:.68;
+ const stem=t=>pt(phase,lean*(t/top)**2,t);
+ const sides=[3,4,6,9][tier];
+ if(tier>=2){
+  wood(stem(-.055),stem(.09),thickness*1.65,thickness,sides,.80);
+  wood(stem(.09),stem(.43),thickness,thickness*.78,sides);
+  wood(stem(.43),stem(top),thickness*.78,thickness*(palm?.63:.25),sides,.88);
+  if(tier===3)for(let i=0;i<5;i++){
+   const a=phase+i*1.257,tip=pt(a,.085+.034*rand(14+i),-.027);
+   const root=stem(.076+.051*rand(i+20)),l=pt(a-.64,.046,-.015),r=pt(a+.64,.046,-.015);
+   emit(root,l,tip,paint(bark,.79,8));emit(root,tip,r,paint(bark,.58,8));
+  }
+ }else wood(stem(-.065),stem(top),thickness*1.25,thickness*.45,sides);
+ if(palm){
+  const base=stem(top),count=[6,8,10,13][tier];
+  for(let i=0;i<count;i++){
+   const a=phase+i*2.39996,len=.29+.17*rand(50+i),up=.075+.12*rand(67+i);
+   const ridge=ringPoint(base,a,len*.48,up),end=ringPoint(base,a,len,up-.29*rand(81+i)-.046);
+   for(let side of [-1,1]){
+    const edge=ringPoint(ridge,a+side*1.571,.048,-.034);
+    emit(base,ridge,edge,green(.93+.15*side));emit(edge,ridge,end,green(.81+.15*side));
+    if(tier===3)for(let j=1;j<=4;j++){
+     const mid=ridge.map((v,d)=>v+(end[d]-v)*j*.18);
+     emit(mid,ringPoint(mid,a+side*.99,.093-j*.008,-.067),ringPoint(mid,a,.037,-.009),green(.95+.24*rand(i*6+j),true));
+    }
+   }
+  }
+ }else if(fir){
+  const bands=[3,3,5,6][tier],N=[5,7,9,12][tier],wide=.208+.062*rand(53);
+  for(let j=0;j<bands;j++){
+   const u=j/(bands-1),t=.225+.57*u,r=wide*(1-.65*u);
+   const tip=stem(Math.min(1.045,t+.21+.22*(1-u))),base=stem(t),core=stem(t+.039);
+   let last;
+   for(let i=0;i<=N;i++){
+    const a=phase+j*.86+i*pi2/N,id=100+j*41+i%N;
+    const b=ringPoint(base,a,r*(.78+.31*rand(id)),.085*rand(id+19)-.039);
+    if(last){
+     const gain=.78+.29*u+.15*Math.cos(a)+.092*rand(id);
+     emit(tip,last,b,green(gain));
+     if(tier>=1)emit(core,b,last,green(gain*.65));
+     if(tier>=2){
+      const tuft=ringPoint(base,a-.43*pi2/N,r*1.08,-.057*rand(id));
+      emit(stem(t+.138),last,tuft,green(gain*1.17,true));emit(stem(t+.138),tuft,b,green(gain*.92,true));
+     }
+    }
+    last=b;
+   }
+  }
+ }else{
+  const count=[1,3,5,7][tier],N=[6,5,6,7][tier],width=flat?.46:swamp?.20:pale?.235:.32;
+  for(let j=0;j<count;j++){
+   const a=phase+j*2.39996,t=flat?.695:swamp?.60:.605;
+   const d=j?width*(.49+.18*rand(54+j)):0;
+   const base=pt(a,d,t+(j?.12*rand(90+j):.128));
+   const r=width*(count===1?1:j?.53+.149*rand(63+j):.76);
+   const tall=(flat?.126:swamp?.315:.234)*(j?.74+.34*rand(70+j):1.12);
+   if(tier>=2&&j)wood(stem(.308+.17*rand(j+81)),base,.016,.006,3,.82);
+   const peak=ringPoint(base,a,r*.16,tall),bottom=ringPoint(base,a,0,-tall*.61);
+   let prev,upper;
+   for(let i=0;i<=N;i++){
+    const angle=a+pi2*i/N,id=120+j*31+i%N;
+    const b=ringPoint(base,angle,r*(.82+.32*rand(id)),(.21*rand(id+9)-.14)*tall);
+    const c=ringPoint(base,angle+.24,r*.77,tall*(.45+.27*rand(id+17)));
+    if(prev){
+     const gain=.83+.18*Math.cos(angle-.47)+.19*rand(id)+(j===0?.13:0);
+     emit(prev,b,bottom,green(gain*.62));
+     if(tier>=2){
+      emit(prev,b,upper,green(gain));emit(upper,b,c,green(gain*1.09));emit(upper,c,peak,green(gain*1.24));
+      if(tier===3){
+       const edge=ringPoint(base,angle-.37,r*(1+.26*rand(id)),tall*(rand(id+11)-.36));
+       emit(prev,b,edge,green(gain*.94,true));emit(b,upper,edge,green(gain*1.25,true));
+      }
+     }else emit(prev,b,peak,green(gain*1.07));
+    }
+    prev=b;upper=c;
+   }
+  }
+ }
+}

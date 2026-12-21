@@ -1,0 +1,1 @@
+onmessage=e=>{let t=e.data;try{let m=buildTerrain(t.x,t.z,t.segments,t.size);postMessage({key:t.k,epoch:t.epoch,...m},[m.vertices.buffer,m.indices.buffer,m.water.buffer])}catch(err){postMessage({key:t.k,epoch:t.epoch,error:String(err)})}};

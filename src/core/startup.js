@@ -1,0 +1,44 @@
+function cancelSettings(){
+ editing=null;progress.skin=savedSkin;saveProgress();$('settings').style.display='none';menu.style.display='grid';updateQuickGuide();
+}
+let savedSkin=progress.skin;
+$('cancelSettings').onclick=cancelSettings;
+syncSession();
+
+function resolutionFor(x,z,size){
+ if(size>SIZE)return (size===1920?[13,18,24]:[10,14,20])[cfg.quality];
+ if(size===SIZE)return [20,40,60][cfg.quality];
+ if(size===60&&townAt((x+.5)*size,(z+.5)*size,48))return 60;
+ return (size<=120?[12,24,40]:[10,16,24])[cfg.groundDetail];
+}
+// Queue the opening view in the order its quadtree branches become usable.
+// Only the initial corridor is prepared while the static title is visible.
+const initialTiles=[];
+function prepareValley(){
+ initialTiles.length=0;
+ initialTiles.push([Math.floor(pos[0]/15360),Math.floor(pos[2]/15360),15360]);
+ const seen=new Set();
+ for(let size=7680;size>=SIZE;size/=2){
+  for(const [x,z] of continued?[[pos[0],pos[2]],[pos[0]+Math.sin(yaw)*1530,pos[2]+Math.cos(yaw)*1530]]:[[6080,8000],[7760,8000],[8410,8000],[7300,7400],[7170,9010]]){
+   let left=2*Math.floor(x/(2*size)),low=2*Math.floor(z/(2*size));
+   for(let i=0;i<4;i++){
+    const a=left+i%2,b=low+Math.floor(i/2),key=a+','+b+','+size;
+    if(!seen.has(key)){seen.add(key);initialTiles.push([a,b,size])}
+   }
+  }
+ }
+}
+prepareValley();
+function warmup(){
+ flushTerrain();flushScenery();
+ if(chunks.size)cgTerrainReady();
+ if(!worker)return;
+ while(initialTiles.length&&pending.size<6){
+  const [x,z,size]=initialTiles.shift(),segments=resolutionFor(x,z,size),k=x+','+z+','+size+','+segments;
+  if(chunks.has(k)||pending.has(k))continue;
+  pending.set(k,tick);worker.postMessage({x,z,size,segments,k,epoch});
+ }
+}
+let nextGroundFrame=0;
+// Point-mass flight in SI units. yaw and pitch orient the velocity relative
+// to the air. The wing tilts the lift vector, and the nose can lead the path.
