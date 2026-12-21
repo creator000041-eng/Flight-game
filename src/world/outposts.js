@@ -27,10 +27,20 @@ stations.aspen.trail=[[0,0,55],[-28,-3,92],[-67,-5,132],[-110,-6,138],[-147,-6,1
  [-182,-6,73],[-222,-6,68],[-264,-4,97],[-294,-3,129],[-329,-5,130],[-362,-8,121]];
 stations.braid.trail=[[0,0,55],[43,0,83],[88,0,120],[140,0,116],[191,0,75],
  [240,0,74],[291,0,109],[340,0,130],[395,0,106],[452,0,62],[498,0,68],[541,0,112],[600,0,116]];
+// Terrain samples far outnumber stations. Bucket by east coordinate and
+// include the entire blending margin on either side of each cell boundary.
+const stationColumns=new Map();
+for(const s of stationList){
+ const reach=s.trail?690:280;
+ for(let col=Math.floor((s.x-reach)/2048);col<=Math.floor((s.x+reach)/2048);col++){
+  if(!stationColumns.has(col))stationColumns.set(col,[]);
+  stationColumns.get(col).push(s);
+ }
+}
 function outpostAt(x,z){
- for(const s of stationList){
-  if(Math.abs(s.x-x)>(s.trail?690:280)||Math.abs(s.z-z)>235)continue;
-  return s;
+ const sites=stationColumns.get(Math.floor(x/2048));
+ if(sites)for(const s of sites){
+  if(Math.abs(s.x-x)<=(s.trail?690:280)&&Math.abs(s.z-z)<=235)return s;
  }
  return null;
 }
@@ -46,8 +56,9 @@ function trailProfile(s,x,z){
 }
 function stationGrade(s,wx,wz,h,paint){
  const x=wx-s.x,z=wz-s.z;
- const yard=Math.max(Math.abs(x)-(s.strip?162:54),Math.abs(z)-58);
- let value=lerp(s.y,h,smooth(0,s.sea&&z>58?40:65,yard));
+ const east=Math.abs(x)-(s.strip?162:54),north=Math.abs(z)-58;
+ const yard=Math.max(east,s.sea&&north>0&&z>0?north*65/40:north);
+ let value=lerp(s.y,h,smooth(0,65,yard));
  if(s.trail&&z>20){
   const line=trailProfile(s,x,z),end=s.trail.at(-1);
   const d=Math.hypot(x-end[0],z-end[2]);
@@ -59,6 +70,19 @@ function stationGrade(s,wx,wz,h,paint){
   }
  }
  return value;
+}
+// Use the exact graded surface under structures and in the riding lane.
+// Coarse terrain tiles during resume can be tens of metres off the pad.
+function fieldSurface(s,x,z){
+ const a=x-s.x,b=z-s.z;
+ if(Math.abs(a)<=(s.strip?162:54)&&Math.abs(b)<=58)return stationGrade(s,x,z,s.y);
+ if(s.trail&&b>20){
+  const end=s.trail.at(-1);
+  if(Math.hypot(a-end[0],b-end[2])<=13)return s.y+end[1];
+  const line=trailProfile(s,a,b);
+  if(line.distance<=6)return line.y;
+ }
+ return null;
 }
 function stationClearing(x,z,pad=0){
  const s=outpostAt(x,z);

@@ -88,3 +88,4 @@ for(let n=0;n<3;n++){
 }
 console.log('Stream continuity passed.')
 await import('./campaign-test.mjs')
+await import('./traversal-test.mjs')

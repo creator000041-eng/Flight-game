@@ -5,7 +5,12 @@ function renderExp(){if(!expUI)return;fieldJournal();$('expMapTab').classList.to
 function drawMap(){if(!expUI||expPage!=='map')return;let cv=$('chartMap'),g=cv.getContext('2d'),W=760,H=450,scale=mapScale*EXP_CELL/22,center=mapCenter||[pos[0],pos[2]],X=x=>W/2+(x-center[0])/scale,Y=z=>H/2-(z-center[1])/scale;g.fillStyle='#1c2022';g.fillRect(0,0,W,H);let x0=Math.floor((center[0]-W*.5*scale)/EXP_CELL),x1=Math.ceil((center[0]+W*.5*scale)/EXP_CELL),z0=Math.floor((center[1]-H*.5*scale)/EXP_CELL),z1=Math.ceil((center[1]+H*.5*scale)/EXP_CELL);for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){let k=expedition.cells[i+','+j];if(k===undefined)continue;let p=palettes[k]||[.3,.3,.3];g.fillStyle=`rgb(${p.map(v=>Math.round(v*210)).join(',')})`;g.fillRect(X(i*EXP_CELL),Y((j+1)*EXP_CELL),EXP_CELL/scale+.3,EXP_CELL/scale+.3);}g.strokeStyle='#ffffff12';for(let i=x0;i<=x1;i++){g.beginPath();g.moveTo(X(i*EXP_CELL),0);g.lineTo(X(i*EXP_CELL),H);g.stroke();}for(let j=z0;j<=z1;j++){g.beginPath();g.moveTo(0,Y(j*EXP_CELL));g.lineTo(W,Y(j*EXP_CELL));g.stroke();}function dot(x,z,label,color,r=3){let xx=X(x),yy=Y(z);if(xx<0||yy<0||xx>W||yy>H)return;g.fillStyle=color;g.beginPath();g.arc(xx,yy,r,0,Math.PI*2);g.fill();if(label){g.font='12px system-ui';
  const width=g.measureText(label).width||60;
  const tx=Math.max(4,xx+width+10>W?xx-8-width:xx+8),ty=yy<19?yy+16:yy-6;
- g.lineWidth=3;g.strokeStyle='#14181ce6';g.strokeText(label,tx,ty);g.lineWidth=1;g.fillText(label,tx,ty);}}if(campaignOn()){
+ g.lineWidth=3;g.strokeStyle='#14181ce6';g.strokeText(label,tx,ty);g.lineWidth=1;g.fillText(label,tx,ty);}}
+for(const site of chartedStations()){
+ if(campaignOn()&&stations[operation().site]===site&&operation().type!=='race')continue;
+ dot(site.x,site.z,mapScale<.3?site.name:'','#9adbcf',4);
+}
+if(campaignOn()){
  const p=campaignTarget(),s=stations[operation().site];
  if(operation().type==='race'){
   g.beginPath();

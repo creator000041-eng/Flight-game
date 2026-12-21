@@ -1,5 +1,11 @@
-function emptyExp(){return {biomes:{},sites:{},cells:{},waypoints:[],stats:{distance:0,altitude:0,speed:0},clock:.272};}
+function emptyExp(){return {album:{},biomes:{},sites:{},cells:{},waypoints:[],stats:{distance:0,altitude:0,speed:0,gorgeBest:0},clock:.272};}
 let expedition=emptyExp();try{let e=JSON.parse(localStorage.getItem(EXP_KEY));if(e&&typeof e==='object'){let d=emptyExp();for(let k of ['biomes','sites','cells'])if(e[k]&&typeof e[k]==='object'&&!Array.isArray(e[k]))d[k]=e[k];const validPoint=p=>p&&typeof p.name==='string'&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.abs(p.x)<1e16&&Math.abs(p.z)<1e16;
+ if(e.album&&typeof e.album==='object'){
+  for(const [name,entry] of Object.entries(e.album)){
+   if(/^[a-z]{2,16}$/.test(name)&&Number.isFinite(entry?.range)&&entry.range>=8&&entry.range<=45&&
+      Number.isInteger(entry.biome)&&names[entry.biome])d.album[name]=entry;
+  }
+ }
  d.campaign=e.campaign;for(let id in d.sites)if(!validPoint(d.sites[id]))delete d.sites[id];
  for(let id in d.cells){let b=d.cells[id];if(!Number.isInteger(b)||b<0||b>=names.length)delete d.cells[id];}
  for(let id in d.biomes)if(!Number.isInteger(+id)||+id<0||+id>=names.length)delete d.biomes[id];

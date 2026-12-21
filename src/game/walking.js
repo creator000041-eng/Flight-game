@@ -3,6 +3,12 @@ function valleySpawn(){return {p:[6080,519,8000],heading:Math.PI/2};}
 let initialSpawn=valleySpawn();let pos=initialSpawn.p,yaw=initialSpawn.heading,pitch=0,roll=0,speed=85,target=85,distance=0,active=false,keys={},mouse=[0,0],ac,gain,last=0,flash=0,crashed=false,yawRate=0,pitchRate=0;let walkVX=0,walkVZ=0,walkPhase=0,walkBob=0,walkSway=0,jumpHeight=0,jumpVelocity=0,jumpQueued=false,landingBob=0;let launch=null,mode="flight",park=null,landing=null,groundMessage="",messageUntil=0;function msg(t){groundMessage=t;messageUntil=performance.now()+4000}function ground(x,z){return Math.max(0,height(x,z))}function meshHeight(m,x,z){let n=m.segments+1,step=m.size/m.segments,fx=clamp((x-m.x0)/step,0,m.segments),fz=clamp((z-m.z0)/step,0,m.segments),i=Math.min(m.segments-1,Math.floor(fx)),j=Math.min(m.segments-1,Math.floor(fz));fx-=i;fz-=j;let a=m.heights[j*n+i],b=m.heights[j*n+i+1],c=m.heights[(j+1)*n+i],d=m.heights[(j+1)*n+i+1];return fx+fz<=1?a+(b-a)*fx+(c-a)*fz:d+(c-d)*(1-fx)+(b-d)*(1-fz)}let footTile=null,footMap=null;
 const walkingSizes=[60,120,240,480,960,1920,3840,7680,15360];
 function walkGround(x,z){
+ const site=outpostAt(x,z);
+ if(site){
+  const graded=fieldSurface(site,x,z);
+  if(graded!==null)return graded;
+  if(site.sea&&Math.abs(x-site.x)<24&&z-site.z>=58&&z-site.z<105)return ground(x,z);
+ }
  if(footMap===groundLeaves&&footTile&&x>=footTile.x0&&x<footTile.x0+60&&z>=footTile.z0&&z<footTile.z0+60)return meshHeight(footTile,x,z);
  for(let size of walkingSizes){let m=groundLeaves.get(Math.floor(x/size)+','+Math.floor(z/size)+','+size);if(m){if(size===60){footMap=groundLeaves;footTile=m;}return meshHeight(m,x,z)}}return ground(x,z)}
 // The HUD and landing controller use the same wind-aware stopping point.

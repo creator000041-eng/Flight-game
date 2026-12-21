@@ -128,7 +128,22 @@ if(waterMask<-.5){
   float warm=smoothstep(.13,.85,dot(sunDir,normalize(eyeDelta)));
   surface+=vec3(.14,.068,.025)*warm*dawn*dayLight*smoothstep(20.,870.,d);
  }
- if(underSea>.5)surface*=vec3(.58,.85,.80)*(1.+.06*sin(materialPos.x*.6+worldTime)*sin(materialPos.z*.7-worldTime));if(groundMaterial>.001&&d<180.&&waterMask<.05){
+ if(underSea>.5){
+  // Red light attenuates first. Keep a short, soft pool of light around
+  // the diver so markings remain readable at dusk and on low settings.
+  float meters=max(0.,-altitude);
+  vec3 transmission=exp(-meters*vec3(.095,.037,.024));
+  float lamp=1.-smoothstep(1.5,9.,d);
+  surface*=mix(transmission,vec3(.91,.97,.98),lamp);
+  surface+=v*lamp*(.22+.48*(1.-dayLight));
+  if(qualityFX>.5&&d<55.){
+   vec2 q=materialPos.xz*.85+vec2(.24,-.19)*worldTime;
+   float l=sin(q.x+sin(1.4*q.y))+.75*sin(1.6*q.y+.6*sin(q.x-worldTime*.4));
+   float line=1.-smoothstep(.0,.21,abs(l));
+   surface+=vec3(.08,.15,.13)*line*dayLight*transmission.g*(1.-smoothstep(20.,55.,d));
+  }
+ }
+ if(groundMaterial>.001&&d<180.&&waterMask<.05){
  vec2 delta=eyeDelta.xz-shipShade.xy;
  float shade=shipShade.w*(1.-smoothstep(.0,1.,dot(delta,delta)/139.))*clamp(1.22-abs(eyeDelta.y-shipShade.z)*.056,0.,1.);
  delta=eyeDelta.xz-bikeShade.xy;

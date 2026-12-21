@@ -1,8 +1,10 @@
 function tuneResolution(ms,ground,target){
- if(!active||document.hidden||!cfg.adaptive||ms>1000||ground!==qualityGround){
+ if(!active||document.hidden||!cfg.adaptive||ms>5000||ground!==qualityGround){
   qualityMs=qualityFrames=qualityFast=0;qualityGround=ground;return;
  }
- qualityMs+=ms;qualityFrames++;
+ // A single shader compilation should not lower quality. Repeated long
+ // frames still have to engage the adaptive floor on software renderers.
+ qualityMs+=Math.min(ms,250);qualityFrames++;
  if(qualityMs<1000)return;
  const rate=1000*qualityFrames/qualityMs;
  qualityFrames=qualityMs=0;

@@ -33,3 +33,17 @@ The Journal tracks campaign missions and optional expeditions. Mission data live
 Run `node tools/test.mjs` to check the bundle, workers, route access and simulated campaign progression. Browser testing is still needed for live input and rendering.
 
 Stage 2 adds timed gorge navigation, camera framing, underwater recovery and instrument alignment. The four chapters start at indices 0, 6, 14 and 24. The gorge timer is transient. Both workers use the same coastal grading and trail profiles. Keep salvage positions consistent with the natural seafloor used in diving.js.
+
+## Stage 2 verification
+
+The Node suite includes `tools/campaign-test.mjs` for checkpoint and persistence tests and `tools/traversal-test.mjs` for continuous scripted movement. The latter uses production terrain, flight, landing, cycling and swimming code with simplified streamed scenery and UI. Run the build before testing a source change.
+
+Optional browser checks require Python Playwright and Chromium. They start a loopback server, load fresh browser contexts with ordinary checkpoint saves and close them after each scenario. They never use the player's browser profile. From the repository root, run the following commands.
+
+```sh
+python tools/browser-stage2.py
+node tools/build.mjs --standalone
+SUNWARD_PAGE=dist/Sunward.html SUNWARD_PRESET=Ultra python tools/browser-stage2.py 23 26 34
+```
+
+Omit mission numbers to check all 20 Stage 2 scenarios. Set `SUNWARD_SHOTS` to a local directory to capture selected scenes. The harness checks saved interactions and journal behavior. A full playthrough and device profiling remain separate tasks.

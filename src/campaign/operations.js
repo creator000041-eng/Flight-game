@@ -1,4 +1,4 @@
-const fieldPoints={west:[-20,-29],east:[20,-29],vault:[0,-29],lens:[0,-29],tower:[-30,34],dock:[28,36],rack:[10,39],power:[-54,32],pilot:[36,34],wreck:[-34,29]};
+const fieldPoints={west:[-20,-29],east:[20,-29],vault:[0,-47],lens:[0,-29],tower:[-30,34],dock:[28,36],rack:[10,39],power:[-54,32],pilot:[36,34],wreck:[-34,29]};
 function fieldPoint(s,point){
  if(point==='cabin'){
   const [x,y,z]=s.trail.at(-1);
@@ -16,6 +16,7 @@ function campaignTarget(job=operation()){
  if(!job)return null;
  if(job.type==='escort'&&park)return park.p.slice();
  const s=stations[job.site];if(!s)return null;
+ if(job.balloon)return balloonPosition();
  if(job.type==='race')return gorgeTarget();
  if(job.type==='picture')return specimen(s);
  if(job.type==='dive')return salvagePoint(s,job.offset);
@@ -49,6 +50,9 @@ function radioError(){
  const delta=(operation().bearing??Math.atan2(dx,dz))-yaw;
  return Math.round(Math.atan2(Math.sin(delta),Math.cos(delta))*180/Math.PI);
 }
+function readyToRecover(p){
+ return localDistance(p)<2.8&&Math.abs(pos[1]-p[1])<1.7&&!wreckBlocked(...pos);
+}
 function campaignAction(){
  if(!campaignOn()||photo||tumble)return false;
  const job=operation(),s=stations[job.site];
@@ -57,7 +61,7 @@ function campaignAction(){
  }
  if(job.type==='dive'&&swim){
   const p=campaignTarget(job);
-  if(localDistance(p)<4&&Math.abs(pos[1]-p[1])<2.5)advanceRoute();
+  if(readyToRecover(p))advanceRoute();
   else msg('Move closer to the orange case');
   return true;
  }
@@ -79,7 +83,7 @@ function flightCondition(job,s){
  switch(job.type){
   case 'power':return speed*3.6>=430;
   case 'trim':return Math.abs(roll)<.24&&Math.abs(pitch)<.105&&speed>65;
-  case 'scan':return townDist(s)<job.radius&&pos[1]-s.y>70&&pos[1]-s.y<job.ceiling&&
+  case 'scan':return (job.balloon?localDistance(balloonPosition()):townDist(s))<job.radius&&pos[1]-s.y>70&&pos[1]-s.y<job.ceiling&&
    speed*3.6<=job.limit&&Math.abs(roll)<.55&&(!job.cockpit||cockpit);
   case 'arrival':return townDist(s)<4000&&Math.abs(roll)<.25&&speed<210&&pos[1]-s.y<1450;
   case 'glide':return townDist(s)<5200&&!held('boost')&&air.spool<.25;
@@ -90,6 +94,9 @@ function holdTime(job){return job.seconds||({trim:5,power:3,arrival:3,glide:4})[
 function campaignTick(dt){
  if(!active||photo)return;
  routeClock+=dt;
+ const elk=stations.meadow;
+ const near=mode==='walk'&&Math.hypot(pos[0]-elk.x,pos[2]-elk.z+38)<12;
+ elkRetreat+=((near?9:0)-elkRetreat)*(1-Math.exp(-dt*(near?1:.13)));
  if(fallingCrate&&(fallingCrate.t+=dt)>9)fallingCrate=null;
  if(!campaignOn()||tumble)return;
  const job=operation(),s=stations[job.site];
@@ -128,8 +135,8 @@ function campaignTick(dt){
 }
 
 // A timed run is one checkpoint. Reloading or leaving flight restarts the clock.
-const gorgeLine=[[145400,-210000],[145700,-209250],[145800,-208750],
- [145700,-208250],[145800,-207500],[145800,-206750],[145800,-206000]];
+const gorgeLine=[[145400,-210000],[145650,-209250],[145820,-208750],
+ [145810,-208250],[145990,-207500],[146140,-206750],[146250,-206000]];
 let gorgeLeg=0,gorgeTime=0;
 function resetGorge(){gorgeLeg=gorgeTime=0}
 function gorgeTarget(){
@@ -139,22 +146,69 @@ function gorgeTarget(){
 function flyGorge(dt){
  if(mode!=='flight'){resetGorge();return}
  if(gorgeLeg&&(gorgeTime+=dt)>65){resetGorge();msg('Time expired · Return to the south entrance');return}
- const p=gorgeTarget();
- if(localDistance(p)>245)return;
+ const [x,z]=gorgeLine[gorgeLeg];
+ if(Math.abs(pos[2]+208000)>2400||Math.abs(pos[0]-145800)>1500){
+  if(gorgeLeg)resetGorge();
+  return;
+ }
  const clearance=pos[1]-height(pos[0],pos[2]);
- if(clearance<35||clearance>380||air.stalled)return;
- if(++gorgeLeg===gorgeLine.length){resetGorge();advanceRoute()}
+ // Keep the run in the valley between the turns, including the long straights.
+ if(gorgeLeg){
+  const [ax,az]=gorgeLine[gorgeLeg-1];
+  const center=lerp(ax,x,sat((pos[2]-az)/(z-az)));
+  if(Math.abs(pos[0]-center)>450||clearance>420||clearance<25||pos[2]<az-400||pos[2]>z+350){
+   resetGorge();msg('Outside the course · Return to the south entrance');return;
+  }
+ }
+ if(Math.hypot(pos[0]-x,pos[2]-z)>245||clearance<35||clearance>380||air.stalled||Math.cos(yaw)<=0)return;
+ if(++gorgeLeg<gorgeLine.length)return;
+ const elapsed=gorgeTime;
+ const best=expedition.stats.gorgeBest;
+ if(!best||elapsed<best)expedition.stats.gorgeBest=elapsed;
+ resetGorge();
+ if(replayingGorge)trackCampaign(false);else advanceRoute();
+ msg('South Gorge · '+elapsed.toFixed(1)+' s · Best '+expedition.stats.gorgeBest.toFixed(1)+' s');
 }
+function balloonPosition(){
+ const s=stations.storm;
+ return [s.x+550*Math.sin(routeClock*.05),s.y+850+45*Math.sin(routeClock*.13),s.z+420*Math.cos(routeClock*.04)];
+}
+let elkRetreat=0;
 function specimen(s){
  const bird=s.species==='eagle',a=routeClock*(bird?.45:.12);
- return [s.x+Math.sin(a)*(bird?12:4),s.y+(bird?12:1),s.z-38+Math.cos(a)*(bird?10:4)];
+ return [s.x+Math.sin(a)*(bird?12:4),s.y+(bird?12:1),s.z-38+Math.cos(a)*(bird?10:4)-(bird?0:elkRetreat)];
+}
+// Only animals submitted for the captured frame are eligible. Test the
+// line of sight on shutter press, outside the regular simulation loop.
+let framedAnimal=null;
+function frameAnimal(kind,x,y,z){
+ const [px,py,pz]=photo.p;
+ const dx=x-px,dy=y+(kind==='elk'?1:0)-py,dz=z-pz;
+ const d=Math.hypot(dx,dy,dz);
+ if(d<8||d>45)return;
+ const flat=Math.cos(photo.pitch);
+ const alignment=(dx*Math.sin(photo.yaw)*flat+dy*Math.sin(photo.pitch)+dz*Math.cos(photo.yaw)*flat)/d;
+ if(alignment<=.994||alignment<=(framedAnimal?.alignment??0))return;
+ for(let j=1;j<d-.5;j+=.65){
+  const u=j/d,a=px+dx*u,b=py+dy*u,c=pz+dz*u;
+  if(b<=height(a,c)||stationBlocked(a,c,b,.05))return;
+ }
+ framedAnimal={kind,alignment,range:Math.round(d),biome:region(x,z)};
 }
 function recordSpecimen(){
- if(!photo||!campaignOn()||operation().type!=='picture')return;
- const s=stations[operation().site],v=specimen(s).map((x,i)=>x-photo.p[i]);
- const d=Math.hypot(...v),flat=Math.cos(photo.pitch);
- const alignment=(v[0]*Math.sin(photo.yaw)*flat+v[1]*Math.sin(photo.pitch)+v[2]*Math.cos(photo.yaw)*flat)/d;
- if(mode==='walk'&&townDist(s)<150&&d>=8&&d<=45&&alignment>.994){
+ if(!photo)return;
+ const job=campaignOn()&&operation().type==='picture'?operation():null;
+ const a=framedAnimal;
+ if(a){
+  expedition.album[a.kind]={range:a.range,biome:a.biome};
+  saveExp();
+ }
+ if(!job){
+  if(a)$('photoHelp').textContent=a.kind.toUpperCase()+' · Journal updated · '+bindText('photo')+' to exit';
+  return;
+ }
+ const s=stations[job.site];
+ if(mode==='walk'&&townDist(s)<150&&a?.kind===s.species){
   advanceRoute();$('photoHelp').textContent='Survey recorded · '+bindText('photo')+' to exit';
  }else $('photoHelp').textContent='Stand near the field · Centre the '+s.species+' from 8–45 m · '+bindText('capture')+' to retry';
 }

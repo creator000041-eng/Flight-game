@@ -54,6 +54,7 @@
     "quests/rewards",
     "campaign/routes",
     "campaign/operations",
+    "campaign/sites",
     "campaign/structures",
     "campaign/panel",
     "core/startup",

@@ -53,18 +53,18 @@ const operationsBook=(()=>{
   mission('Into the Wild','River Post picked up a weak broadcast from Juniper. Inspect the ridge and collect the ranger’s forecast.',
    survey('pine','Locate the ranger mast',1100,1600,4,900),land('pine'),touch('pine','dock','Read the storm bulletin')),
   mission('Eye of the Storm','The weather balloon is drifting above Thunderhead. Sample the outer band before taking a lower cockpit reading.',
-   survey('storm','Sample the rain band',1400,2800,5,1000),
+   {...survey('storm','Track the drifting balloon',1400,1050,5,1000),balloon:true},
    {...survey('storm','Record pressure at the mast',580,1250,4,720),cockpit:true},land('storm'),touch('storm','power','Isolate the lightning rod')),
   mission('Wings of the Valley','An eagle circles south of the mast. Leave space between the lens and the bird.',
    picture('storm','eagle')),
-  mission('The Broken Bridge','The road is out. Take a loan bike up the switchbacks to the isolated bridge crew.',
+  mission('The Broken Bridge','A washed-out crossing has cut off the upper road. Ride the timber trail to the bridge crew and bring the bike back.',
    land('pine'),touch('pine','rack','Collect the repair kit'),trail('pine'),touch('pine','cabin','Hand over the repair kit'),trail('pine',true)),
-  mission('White Silence','A team went silent on the snow ridge. Verify their transmission and read the recorder beside the wreck.',
-   {...survey('ice','Trace the emergency beacon',850,1400,5,820),cockpit:true},land('ice'),touch('ice','wreck','Recover the flight log'),touch('ice','pilot','Check the shelter roster')),
-  mission('Against the Wind','The shelter has spare medicine. Drop it at Red Bluff without landing.',
+  mission('White Silence','A team went silent on the snow ridge. Follow the intermittent signal in the cockpit, then look for orange pennants by the wreck.',
+   {...survey('ice','Trace the emergency beacon',850,1400,5,820),cockpit:true,beacon:true},land('ice'),touch('ice','wreck','Recover the flight log'),touch('ice','pilot','Check the shelter roster')),
+  mission('Against the Wind','Red Bluff has one dry clearing and no time for a landing. Carry medicine down from the shelter and release it above the two flags.',
    touch('ice','pilot','Pack the medical case'),{type:'drop',site:'bluff',text:'Release the medical case',load:'Medicine'}),
   mission('Canyon Run','Scout the evacuation route north through the gorge. Enter at the southern marker and follow the valley in under 65 seconds. A timeout returns guidance to the start.',
-   {site:'bluff',type:'race',text:'Fly the gorge north · below 380 m above terrain'}),
+   {site:'bluff',type:'race',text:'Fly north · 35–380 m above terrain · 65 s'}),
   mission('The Herd','Look for elk south of the grass strip. The rangers need a clear photograph before opening the pass.',
    land('meadow'),picture('meadow','elk')),
   mission('Above the Treeline','The ridge observatory lost its drive. Bring back the tracking motor and calibrate the lens.',
@@ -81,7 +81,7 @@ const operationsBook=(()=>{
    survey('reef','Locate the old anchorage',530,1250,4,760),survey('wreck','Identify the salvage pier',470,1100,4,670),land('wreck')),
   mission('The Sunken Cargo','A survey vessel broke apart north of the pier. Dive to the wreck and salvage its cargo.',
    dive('wreck','Release the orange chart case'),touch('wreck','dock','Dry the charts')),
-  mission('Echoes of the Past','The ship’s crew took refuge at Salt House. Reconstruct their route from the supply ledger and sundial.',
+  mission('Echoes of the Past','The ship’s crew took refuge at Salt House. Match their last ration entry to the inscription on the western pillar.',
    land('reef'),touch('reef','dock','Open the ration ledger'),touch('reef','west','Read the departure date')),
   mission('The Hidden Passage','The surveyors carried their instruments inland. Borrow a bike to reach the pass and collect the missing eyepiece.',
    land('pass'),touch('pass','rack','Sign out a trail bike'),trail('pass'),touch('pass','cabin','Recover the eyepiece'),trail('pass',true)),
@@ -89,11 +89,30 @@ const operationsBook=(()=>{
    land('cape','Eyepiece'),touch('cape','lens','Fit the eyepiece'),touch('cape','power','Engage the star tracker')),
   mission('The Lost Expedition','A torn sail is visible off Lantern Bay. Search underwater for the expedition seal and compare it with the archive.',
    survey('bay','Find the torn sail',520,1200,3,650),land('bay'),dive('bay','Recover the seal from the stern',16),land('archive','Seal'),touch('archive','east','Match the expedition seal')),
-  mission('The Vault','The tide marks reverse at dawn. Read the eastern and western pillars, then open the archive at their centre.',
-   land('vault'),{...touch('vault','east','Set the dawn lock'),bearing:Math.PI/2},{...touch('vault','west','Set the dusk lock'),bearing:-Math.PI/2},touch('vault','vault','Open the survey vault'))
+  mission('The Vault','The tide vault has two locks. Face sunrise at the eastern pillar and sunset at the western one. When the shutters open, walk inside.',
+   land('vault'),{...touch('vault','east','Set the dawn lock'),bearing:Math.PI/2},{...touch('vault','west','Set the dusk lock'),bearing:-Math.PI/2},touch('vault','vault','Enter the vault and recover the tide atlas'))
 
  ];
 })();
+// Derive chart history from completed operations, including old saves.
+function chartedStations(){
+ const known=new Set();
+ for(let i=0;i<=routeState.index&&i<operationsBook.length;i++){
+  const steps=operationsBook[i].steps;
+  const count=i===routeState.index?routeState.step:steps.length;
+  for(let j=0;j<count;j++)if(steps[j].site)known.add(stations[steps[j].site]);
+ }
+ return known;
+}
+function fieldClue(job){
+ if(job.site==='ice'&&job.point==='pilot')return 'The last name on the roster is circled. One climber stayed behind to keep the rescue lamp lit.';
+ if(job.site==='bay'&&job.point==='dock')return 'The hydrophone caught a repeating sequence. Three low knocks, then five high ones. The same pattern appears on the inland pillars.';
+ if(job.site==='archive'&&job.point==='east')return 'Three notches face sunset. Five face dawn. Together they mark the safe tide for a coastal crossing.';
+ if(job.site==='reef'&&job.point==='west')return 'The final ledger entry is a bicycle loan. The crew took the pass with the telescope eyepiece.';
+ if(job.site==='cape'&&job.point==='power')return 'The last engraved bearing points back to Lantern Bay. Search east of the listening room.';
+ if(job.point==='vault')return 'Beyond the shutters, the brass table holds the crew’s tide atlas. Its shallows and anchorages are still legible.';
+ return '';
+}
 function readCampaign(data){
  const index=Number.isInteger(data?.index)&&data.index>=0&&data.index<=operationsBook.length?data.index:0;
  const m=operationsBook[index];
@@ -106,10 +125,14 @@ const courierPath=[];
 let campaignMark=null;
 let routeState=readCampaign(expedition.campaign);
 let holdSeconds=0,routeClock=0,routeHudTime=-1,fallingCrate=null,roughTime=0;
-function mission(){return operationsBook[routeState.index]}
-function operation(){return mission()?.steps[routeState.step]}
-function campaignOn(){return routeState.active&&!!operation()}
+// A replay borrows the original mission without changing the saved checkpoint.
+const gorgeIndex=operationsBook.findIndex(m=>m.steps[0].type==='race');
+let replayingGorge=false;
+function mission(){return operationsBook[replayingGorge?gorgeIndex:routeState.index]}
+function operation(){return mission()?.steps[replayingGorge?0:routeState.step]}
+function campaignOn(){return replayingGorge||routeState.active&&!!operation()}
 function resetCampaign(){
+ replayingGorge=false;
  resetGorge();
  $('missionText').classList.remove('loose');
  courierPath.length=0;routeState=readCampaign(null);holdSeconds=roughTime=0;fallingCrate=null;
@@ -121,6 +144,7 @@ function saveRoute(line){
  if(line)toast(line);
 }
 function trackCampaign(on){
+ replayingGorge=false;
  resetGorge();
  if(on){
 

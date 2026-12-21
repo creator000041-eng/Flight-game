@@ -26,5 +26,5 @@ function warpApproach(){
  townSearchKey=lmKey='';nearTown=nearLM=null;campaignMark=null;
  expUI=false;$('expPanel').style.display='none';
  start();
- saveRoute('Approach · '+stations[operation().site].name);
+ saveRoute('Approach · '+(operation().type==='race'?'South Gorge':stations[operation().site].name));
 }

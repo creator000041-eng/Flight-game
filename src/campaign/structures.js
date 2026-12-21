@@ -4,10 +4,11 @@ function stationBlocked(x,z,bottom=-Infinity,pad=.42){
  const s=outpostAt(x,z);if(!s)return false;
  const X=x-s.x,Z=z-s.z;
  const hit=(a,b,w,d,h,y=0)=>Math.abs(X-a)<w+pad&&Math.abs(Z-b)<d+pad&&bottom<s.y+y+h;
+ if(s.features&&featureHit(s,X,Z,bottom,pad))return true;
  if(s.rescue)return hit(-34,32,5,2.8,3)||hit(-36,37,1.5,4,1)||hit(36,36,1.6,1.3,2)||hit(41,40,3,3,3);
  if(hit(-30,36,1.4,1.3,16)||hit(28,41,7,4,6)||hit(-54,34,2,1.5,3)||
     hit(-12,44,7,5,8)||hit(10,41,2,1,2))return true;
- if(s.ruins&&(hit(-20,-32,1.75,1.75,7.55)||hit(20,-32,1.75,1.75,7.55)||hit(0,-33,4.2,1.65,6.1)))return true;
+ if(s.ruins&&(hit(-20,-32,1.75,1.75,7.55)||hit(20,-32,1.75,1.75,7.55)||s!==stations.vault&&hit(0,-33,4.2,1.65,6.1)))return true;
  if(s.lens&&hit(0,-33,3,3.6,7))return true;
  if(s.strip&&hit(100,-30,.4,.4,8))return true;
  if(s.trail){
@@ -17,7 +18,7 @@ function stationBlocked(x,z,bottom=-Infinity,pad=.42){
  }
  return false;
 }
-function makeStation(s,detail,lights=false){
+function makeStation(s,detail,lights=false,submerged=false){
  const arr=[],{block,quad,column}=geometryBuilder(arr);
  const slate=[.12,.18,.21],iron=[.26,.34,.37],ash=[.68,.72,.70],chalk=[.9,.87,.75],
    rust=[.81,.29,.09],amber=[1,.65,.19],wood=[.44,.28,.17],sea=[.08,.41,.43],glass=[.12,.26,.32];
@@ -56,6 +57,8 @@ function makeStation(s,detail,lights=false){
    box(i*12,.21,side*19,.31,.26,.31,Math.abs(i)>10?amber:[.55,.89,1]);
   return arr;
  }
+ if(s.features)drawFeatures(s,box,detail,submerged);
+ if(submerged)return arr;
  if(s.rescue){
   // Broken courier plane with a sheared wing, exposed ribs and a trail of debris.
   box(-34,.15,32,4.8,1.45,1.45,ash);box(-32,1.51,32,1.7,.88,1.25,glass);
@@ -166,24 +169,13 @@ function makeStation(s,detail,lights=false){
   }
   for(const x of [-3,3])box(x,0,-33,1,5,1.5,chalk);
   box(0,5,-33,4.2,1.1,1.65,iron);
-  box(0,0,-33,2,5,1.15,slate);
-  box(0,1,-31.8,.55,.9,.15,amber);
- }
- if(s.lens){
-  pole(0,0,-33,3,1,iron);
-  pole(0,1,-33,.8,3,slate);
-  for(let j=0;j<6;j++)box(0,3+j*.42,-31-j,.85,1.65,.6,j===5?glass:j%2?amber:iron);
- }
- if(s.sea){
-  for(const offset of s===stations.bay?[0,16]:[0]){
-   const b=salvagePoint(s,offset)[1]-y-1.3;
-   for(let j=-2;j<=2;j++){
-    box(offset+j*1.5,b-.6,170,.22,1.4+Math.abs(j)*.45,2.5,wood);
-   }
-   box(offset,b+.3,170,3.6,.25,2.3,iron);
-   crate(offset,b+.55,170,.85);
+  if(s!==stations.vault){
+   box(0,0,-33,2,5,1.15,slate);
+   box(0,1,-31.8,.55,.9,.15,amber);
   }
  }
+ if(s===stations.vault)atlasRoom(box,quad,y,detail);
+ if(s.lens)fieldTelescope(box,pole,quad,y,detail);
  return arr;
 }
 let personSite=null,stationMeshes=new Map(),freightMesh=null,signalMesh=null,personMesh=null,canopyMesh=null;
@@ -198,18 +190,21 @@ function drawFreight(){
  draw(freightMesh);
 }
 function drawStations(camera){
+ framedAnimal=null;
+ if(!swim)drawBalloon(camera);
  for(const s of stationList){
   const d=Math.hypot(camera[0]-s.x,camera[1]-s.y,camera[2]-s.z);
   let m=stationMeshes.get(s);
-  if(d>8500){
+  if(d>8500||swim&&(!s.sea||d>430)){
    if(m){for(const obj of [m.base,m.lights])if(obj)gl.deleteBuffer(obj.b);stationMeshes.delete(s)}
    continue;
   }
   const detail=d<(m?.detail?1550:1250);
   const local=arr=>Object.assign(mesh(arr),{local:true,x0:s.x,z0:s.z});
-  if(!m||detail!==m.detail){
+  const submerged=!!swim,state=siteState(s)+(submerged?4:0);
+  if(!m||detail!==m.detail||state!==m.state){
    if(m)gl.deleteBuffer(m.base.b);
-   m={base:local(makeStation(s,detail)),detail,lights:m?.lights||(s.strip?local(makeStation(s,false,true)):null)};
+   m={state,base:local(makeStation(s,detail,false,submerged)),detail,lights:m?.lights||(s.strip?local(makeStation(s,false,true)):null)};
    stationMeshes.set(s,m);
   }
   draw(m.base);
@@ -232,7 +227,7 @@ function drawStations(camera){
   if(s.species&&d<250){
    const [x,y,z]=specimen(s),bird=s.species==='eagle';
    drawCreature(s.species,Math.floor(routeClock*5)%4,x,bird?y:y-1,z,Math.PI/2+routeClock*(bird?.45:.12));
-   if(!bird)for(const k of [-1,1])drawCreature('elk',0,x+6*k,y-1,z-6,k);
+   if(!bird)for(const k of [-1,1])drawCreature('elk',Math.floor(routeClock*3+k+4)%4,x+6*k,y-1,z-6,Math.PI/2+routeClock*.12+k*.2);
   }
   if(s.rescue&&(s===stations.marsh?routeState.index<=4:routeState.index===23)){
    if(personMesh&&personSite!==s){gl.deleteBuffer(personMesh.b);personMesh=null}
