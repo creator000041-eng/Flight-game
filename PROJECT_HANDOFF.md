@@ -1,5 +1,15 @@
 # Sunward — Codex project handoff
 
+## Current development update
+
+The owner authorized Stage 2 on development. The first implementation adds The Wilderness and Forgotten Worlds, bringing the campaign to 34 missions with 101 steps, 18 sites and four trails. The earlier plan below is historical. Stage 3 and release remain unauthorized.
+
+The existing index, step, post and active fields still identify the checkpoint. A completed Stage 1 save at index 14 stays paused until the player selects Resume campaign in the journal. Rewards still unlock at indices 6 and 14. A canyon attempt restarts on reload. The photo objective checks camera alignment and range at capture time. It does not store photos in the save.
+
+Run the Node suite for simulated checkpoint, trail, dive path, timing and framing checks. Browser spot checks used saved positions. Remaining work includes full journeys, tuning the timed run, broader world and audio polish, low-end profiling and live validation of mission duration. Site models reuse station structures. The current salvage sites are wreck fragments, not explorable interiors.
+
+## Original Stage 1 handoff
+
 **Prepared:** 2026-12-21 (user local date)  
 **Repository:** [creator000041-eng/Flight-game](https://github.com/creator000041-eng/Flight-game)  
 **Target branch:** [development](https://github.com/creator000041-eng/Flight-game/tree/development)  

@@ -31,3 +31,5 @@ The build replaces @terrain and @scenery with worker scripts assembled from the 
 The Journal tracks campaign missions and optional expeditions. Mission data lives in `campaign/routes.js`, checkpoint logic in `campaign/operations.js`, rendering and collision in `campaign/structures.js` and journal controls in `campaign/panel.js`. The terrain and scenery workers both load `world/outposts.js`. Keep existing mission and step order stable for saved games. Update the campaign tests when adding chapters.
 
 Run `node tools/test.mjs` to check the bundle, workers, route access and simulated campaign progression. Browser testing is still needed for live input and rendering.
+
+Stage 2 adds timed gorge navigation, camera framing, underwater recovery and instrument alignment. The four chapters start at indices 0, 6, 14 and 24. The gorge timer is transient. Both workers use the same coastal grading and trail profiles. Keep salvage positions consistent with the natural seafloor used in diving.js.
