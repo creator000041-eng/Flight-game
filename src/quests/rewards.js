@@ -11,7 +11,7 @@ function claimField(q){
  progress.badges[q.id]=perk;
  townSearchKey='';saveProgress();saveExp();renderExp();updateTownHUD();
 }
-function fieldJournal(){campaignJournal();voyageJournal();
+function fieldJournal(){campaignJournal();
  const host=$('objectives');host.replaceChildren();
  for(const q of fieldTasks){
   const card=document.createElement('section'),name=document.createElement('h4'),desc=document.createElement('p'),stamp=document.createElement('em'),btn=document.createElement('button');

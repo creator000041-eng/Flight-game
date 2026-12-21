@@ -7,10 +7,10 @@ import {runInNewContext} from 'node:vm'
 const read = file => readFileSync(file,'utf8')
 const worker = read('dist/game.js').split('\n').find(line=>line.startsWith('const WORKER_CODE='))
 const context = {
-  expedition:{}, voyage:{tracking:false}, active:true, photo:null, tumble:null, swim:null,
+  expedition:{}, active:true, photo:null, tumble:null, swim:null,
   air:{stalled:false,spool:0,load:1}, mode:'flight', park:null, yaw:0, roll:0, pitch:0, jumpHeight:0,
   cockpit:true, riding:false, speed:150, pos:[0,1000,0], held:()=>false,
-  lastVoyageUI:-1, voyageMark:null, saveExp(){}, saveLocation(){}, toast(){}, msg(){},
+  campaignMark:null, saveExp(){}, saveLocation(){}, toast(){}, msg(){},
   $:()=>({classList:{remove(){}}}), assert
 }
 const modules = ['routes','operations','structures'].map(name=>read('src/campaign/'+name+'.js'))

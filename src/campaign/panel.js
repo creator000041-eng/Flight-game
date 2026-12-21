@@ -52,12 +52,12 @@ function routePrompt(job){
  return line+progressText;
 }
 function campaignHud(t){
- if(photo||!active){voyageMark=null;return}
+ if(photo||!active){campaignMark=null;return}
  if(t-routeHudTime<110&&routeHudTime>=0)return;
  routeHudTime=t;
  const job=operation(),p=jobPosition(job),d=p?localDistance(p):0;
  const target=p&&d>4,range=d>999?(d/1000).toFixed(1)+' km':Math.ceil(d)+' m';
- voyageMark=target?p:null;
+ campaignMark=target?p:null;
  $('missionText').classList.toggle('loose',routeState.loose);
  const payload=routeState.loose?' · Straps loose':job.load?' · '+job.load:'';
  const destination=target?' · '+range+' · '+headingText({x:p[0],z:p[2]}):'';
@@ -68,13 +68,13 @@ function campaignWarp(){
  const job=operation(),s=stations[job.site];
  if(!s)return null;
  const range=townDist(s),heading=s.strip?(pos[0]<s.x?Math.PI/2:-Math.PI/2):Math.atan2(s.x-pos[0],s.z-pos[2]);
- return {p:[s.x,s.y+350,s.z],heading,range,run:warpRun,close:range<=warpRun+1000,story:true};
+ return {p:[s.x,s.y+350,s.z],heading,range,run:warpRun,close:range<=warpRun+1000};
 }
 function campaignJournal(){
  const root=$('campaign');root.replaceChildren();
  const add=(tag,txt,parent=root)=>{const node=document.createElement(tag);node.textContent=txt;parent.append(node);return node};
  const {index,step}=routeState,m=mission(),job=operation(),chapter=index<6?0:1;
- if(courseOn())$('legacy').open=true;
+
  add('small','CAMPAIGN   /   '+index+' OF '+operationsBook.length+' COMPLETE');
  if(!m){
   add('h3','The line is open');

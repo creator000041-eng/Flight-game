@@ -22,23 +22,12 @@ function updateQuickGuide(){
   const hint=document.createElement('em');hint.textContent='Stalling? Ease off pitch, level the wings and add thrust. Pull up gently as speed returns.';el.append(hint);
  }
 }
-function retryFlight(){
- if(!courseOn()){reset(guideOn&&!progress.claimed.lumen);return}
- const q=leg(),i=voyage.leg,k=voyage.gate,prev=surveys[i-1];
- const base=k?q[10][k-1]:prev?[prev[4],prev[6]+580,prev[5]]:[8000,900,8000];
- const next=k<4?q[10][k]:[q[9].x,q[9].y,q[9].z];
- reset(true);
- const heading=Math.atan2(next[0]-base[0],next[2]-base[2]);
- pos=base.slice();yaw=heading;
- for(let j=0;j<10;j++)pos[1]=Math.max(pos[1],flightSurface(pos[0]+Math.sin(yaw)*j*98,pos[2]+Math.cos(yaw)*j*98)+360);
- lastVoyageUI=-1;saveLocation();
-}
 function start(){
- if(crashed)retryFlight();
+ if(crashed)reset(guideOn&&!progress.claimed.lumen);
  keys={};last=0;lastPanel=-Infinity;active=true;begun=true;menu.style.display='none';
  syncSession();cgPlay(true);audio();
  if(mode==='walk'&&document.pointerLockElement!==c)tryPointerLock();
-}document.querySelector('#start').onclick=start;document.querySelector('#retry').onclick=()=>{retryFlight();start()};
+}document.querySelector('#start').onclick=start;document.querySelector('#retry').onclick=start;
 function reset(atValley=false){forgetLocation();airReset();elapsedTour=0;guideDepart=false;guidePanel('','',null);$('routeToast').style.opacity='0';ride.impact=0;messageUntil=0;tumble=null;riding=false;bikeSpeed=0;wildlifeKey="";wildlifeGroups=[];wildlifeQueue=[];wildlifePos.clear();wildlifeSeen.clear();birdFlocks.clear();fishGround.clear();wildlifeAltitude={x:Infinity,z:Infinity,t:-Infinity,y:0};wildlifeLast=0;if(photo)exitPhoto();swim=null;if(swimMesh){gl.deleteBuffer(swimMesh.b);swimMesh=null;swimMeshKey="";}expDistancePos=null;wasMach=false;keys={};walkVX=walkVZ=walkBob=walkSway=jumpHeight=jumpVelocity=landingBob=0;jumpQueued=false;if(document.pointerLockElement===c)document.exitPointerLock?.();mode="flight";windX=windY=windZ=0;park=null;landing=null;launch=null;clearGroundScenery();cameraLift=0;boostFX=0;speedFX=0;viewFocal=1.25;groundZoom=0;crashed=false;yawRate=pitchRate=0;document.querySelector('#crash').style.display='none';let spawn=atValley?valleySpawn():randomSpawn();pos=spawn.p;yaw=spawn.heading;pitch=roll=0;clearTerrain();for(let m of detailCache.values())gl.deleteBuffer(m.b);detailCache.clear();speed=target=85;distance=0}window.onkeydown=e=>{if(expUI){
   if(e.code==='Escape'){e.preventDefault();closeExp()}
   else if(e.target?.tagName!=='INPUT'&&!e.repeat&&(matches('journal',e.code)||matches('map',e.code))){

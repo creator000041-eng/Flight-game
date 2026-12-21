@@ -5,12 +5,6 @@ process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const read = name => readFileSync(name,'utf8')
 const manifest = JSON.parse(read('src/manifest.json'))
 const generated = new Map()
-const surveys = JSON.parse(read('src/quests/surveys.json'))
-// Reserve the same dry approach in each terrain generator, even off mission.
-const reserves = surveys.map(q=>[q[4],q[5],Math.ceil(Math.max(150,
-  Math.hypot(q[9].x-q[4],q[9].z-q[5])+30,
-  ...q[11].map(([x,,z])=>Math.hypot(x-q[4],z-q[5])+20)))])
-generated.set('@reserves','const riverReserves='+JSON.stringify(reserves)+';\n')
 function source(name) {
   if (generated.has(name)) return generated.get(name)
   const filename = 'src/'+name+'.js'
@@ -24,7 +18,6 @@ for (const key of ['terrain','scenery']) {
   const id = key==='terrain' ? 'WORKER_CODE' : 'SCENERY_CODE'
   generated.set('@'+key,'const '+id+'='+JSON.stringify(code)+';\n')
 }
-generated.set('@surveys','const surveys='+JSON.stringify(surveys)+';\n')
 // Preserve hoisting and a private game scope, including when opened from disk.
 const game = source('platform')+'(function(){\n'+manifest.main.map(source).join('')+'})();\n'
 new Script(game,{filename:'dist/game.js'})
@@ -49,4 +42,4 @@ if(process.argv.includes('--check')){
   writeFileSync('dist/game.js',game)
 }
 if(process.argv.includes('--standalone')) writeFileSync('dist/Sunward.html',offline)
-console.log('Validated game, terrain and scenery workers, assets and '+surveys.length+' survey stops.')
+console.log('Validated game, terrain and scenery workers, assets and campaign scripts.')

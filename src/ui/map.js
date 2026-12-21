@@ -18,18 +18,6 @@ function drawMap(){if(!expUI||expPage!=='map')return;let cv=$('chartMap'),g=cv.g
   }
  }
  dot(p[0],p[2],mission().name,'#ffe5a5',6);
-}else if(leg()&&(courseOn()||mapCenter)){
- const q=leg();
- let prev=null;
- for(let i=voyage.gate;i<4;i++){
-  const ring=q[10][i];
-  if(prev){g.strokeStyle='#d5dfdf69';g.beginPath();g.moveTo(X(prev[0]),Y(prev[2]));g.lineTo(X(ring[0]),Y(ring[2]));g.stroke()}
-  if(i>voyage.gate)dot(ring[0],ring[2],'R'+(i+1),'#c3d1d0',4);
-  prev=ring;
- }
- const p=taskPoint(q);
- if(voyage.gate<4)dot(q[9].x,q[9].z,q[7],'#cbd3cc',4);
- dot(p[0],p[2],voyage.gate<4?'Ring '+(voyage.gate+1):q[7],'#ffe5a5',6);
 }if(settlementTracking)for(let v of townList)if(!expedition.sites['town:'+v.id])dot(v.x,v.z,v===nearTown?'SETTLEMENT':'','#91d9bc',v===nearTown?5:3);for(let v of Object.values(expedition.sites))dot(v.x,v.z,'','#c9af76');for(let w of expedition.waypoints)dot(w.x,w.z,w.name,w.id===waypointID?'#ffde87':'#bde4f3');dot(pos[0],pos[2],'YOU','#fff',5);g.fillStyle='#a8beca';g.font='12px system-ui';g.fillText('N ↑  ·  '+(scale<10?Math.round(scale*100)+' m':(scale*.1).toFixed(scale<100?1:0)+' km')+' / 100 px',12,20);}
 $('expMapTab').onclick=()=>{expPage='map';renderExp();};$('expJournalTab').onclick=()=>{expPage='journal';renderExp();};$('expClose').onclick=closeExp;$('addWaypoint').onclick=addWaypoint;$('mapIn').onclick=()=>{mapScale=Math.max(.001,mapScale/1.5);drawMap();};$('mapOut').onclick=()=>{mapScale=Math.min(8,mapScale*1.5);drawMap();};$('mapRecenter').onclick=()=>{mapCenter=null;drawMap();};$('chartMap').onclick=e=>{let cv=$('chartMap'),r=cv.getBoundingClientRect(),s=mapScale*EXP_CELL/22,ctr=mapCenter||[pos[0],pos[2]];mapCenter=[ctr[0]+((e.clientX-r.left)/r.width*760-380)*s,ctr[1]-((e.clientY-r.top)/r.height*450-225)*s];drawMap();};$('menuJournal').onclick=()=>openExp('journal');
 function expHUD(){let a=[];let time=expDay?expedition.clock:.5,h=Math.floor(time*24),m=Math.floor((time*24-h)*60);if(worldWeather.kind!=='Clear')a.push(worldWeather.kind.toUpperCase());let closestRelic=progress.unlimited?nearestRelic():null;if(nearLM&&(!closestRelic||closestRelic.d>lmDist(nearLM))){let d=lmDist(nearLM);a.push('LANDMARK · '+nearLM.name.toUpperCase(),' '+headingText(nearLM)+' · '+(d>=1000?(d/1000).toFixed(1)+' KM':Math.round(d)+' M'));if(d<4&&mode==='walk'&&!swim)a.push(keyLabel(bindings.loot.find(Boolean))+(nearLM.kind==='wreck'&&!progress.floodlights?' · SALVAGE FLOODLIGHTS':' · RECOVER SALVAGE'));}let w=expedition.waypoints.find(w=>w.id===waypointID);if(w)a.push('WAYPOINT · '+w.name.toUpperCase(),headingText(w)+' · '+(Math.hypot(pos[0]-w.x,pos[2]-w.z)/1000).toFixed(2)+' KM');if(swim)a.push('DEPTH '+(-pos[1]).toFixed(1)+' M · SHORE '+Math.round(Math.hypot(pos[0]-swim.shore[0],pos[2]-swim.shore[1]))+' M');setReadout('expReadout',a.join('\n'));}

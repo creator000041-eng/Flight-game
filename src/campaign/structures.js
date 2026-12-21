@@ -186,7 +186,7 @@ function drawStations(camera){
   }
   draw(m.base);
   const powered=s===stations.mesa?routeState.index>=3:routeState.index>=12;
-  if(m.lights&&powered){gl.uniform1f(u.ringLight,1);draw(m.lights);gl.uniform1f(u.ringLight,0)}
+  if(m.lights&&powered){gl.uniform1f(u.runwayLight,1);draw(m.lights);gl.uniform1f(u.runwayLight,0)}
   if(!detail)continue;
   function place(obj,x,z){obj.x0=x;obj.z0=z;obj.local=true;draw(obj)}
   if(s.strip){

@@ -23,7 +23,7 @@ function airForces(h,bank,elevator,power,braking,steering,engine,brakeUpgrade){
  // A spring-damped roll servo has finite rate and inertia on reversal.
  const fast=smooth(95,355,speed),bankMax=lerp(1.085+.103*steering,1.344+.066*steering,fast);
  const bankTarget=-bank*bankMax+gust*.032;
- const rateLimit=(2.06+.79*steering)*authority*(1+.065*merit(3));
+ const rateLimit=(2.06+.79*steering)*authority;
  const omega=(5.35+1.45*steering)*Math.sqrt(authority)*(bank?1:1.15);
  a.bankRate=clamp(a.bankRate+((bankTarget-roll)*omega*omega-1.96*omega*a.bankRate)*h,-rateLimit,rateLimit);
  roll=clamp(roll+a.bankRate*h,-1.44,1.44);

@@ -54,9 +54,10 @@ function readCampaign(data){
  const step=Number.isInteger(data?.step)&&m?.steps[data.step]?data.step:0;
  const job=m?.steps[step],length=job?.type==='ride'?stations[job.site].trail.length:0;
  const post=Number.isInteger(data?.post)&&data.post>=0&&data.post<length?data.post:0;
- return {index,step,post,active:!!m&&data?.active===true&&!voyage.tracking,loose:job?.load==='Glass lens'&&!!data?.loose};
+ return {index,step,post,active:!!m&&data?.active===true,loose:job?.load==='Glass lens'&&!!data?.loose};
 }
 const courierPath=[];
+let campaignMark=null;
 let routeState=readCampaign(expedition.campaign);
 let holdSeconds=0,routeClock=0,routeHudTime=-1,fallingCrate=null,roughTime=0;
 function mission(){return operationsBook[routeState.index]}
@@ -68,13 +69,13 @@ function resetCampaign(){
 }
 function saveRoute(line){
  expedition.campaign=routeState;
- routeHudTime=lastVoyageUI=-1;voyageMark=null;
+ routeHudTime=-1;campaignMark=null;
  saveExp();saveLocation();
  if(line)toast(line);
 }
 function trackCampaign(on){
  if(on){
-  voyage.tracking=false;expedition.voyage=voyage;
+
   if(guideOn)changeGuide(false);
  }
  routeState.active=on&&!!operation();

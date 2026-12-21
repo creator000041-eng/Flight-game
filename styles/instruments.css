@@ -28,7 +28,7 @@ button,summary,input[type=checkbox]{cursor:pointer}
 #expPanel article{width:min(100%,890px);padding-bottom:25px}
 #settings header small,#expPanel header small{font-size:10px;letter-spacing:.2em;color:#c9ccce}
 #settings h2,#expPanel h2,#crash h1{font-size:30px;letter-spacing:-.035em;line-height:1.15}
-#settings .settingGroup,#settings .settingGroup[open],#objectives section,#meridian{background:#ffffff08;border:1px solid #ffffff1c;border-radius:9px;padding:12px 16px;margin-bottom:8px}
+#settings .settingGroup,#settings .settingGroup[open],#objectives section{background:#ffffff08;border:1px solid #ffffff1c;border-radius:9px;padding:12px 16px;margin-bottom:8px}
 #settings summary{font-size:15px;font-weight:550;color:#efefef}
 #settings .settingGroup[open] summary{color:white}
 #settings label,#expPanel label{font-size:14px;line-height:1.4;letter-spacing:0;color:#e7e8e9}
@@ -137,6 +137,6 @@ button,summary,input[type=checkbox]{cursor:pointer}
 #campaign .workOrder span{display:block;margin-top:4px;color:#d1d6d5;font-size:13px}
 #campaign .tripActions{display:flex;flex-wrap:wrap;gap:8px}
 #expPanel #campaign button:first-child{background:#d9dedc;color:#202425}
-#campaign details,#legacy{font-size:13px;line-height:1.7;color:#ced2d2;margin-bottom:10px}
-#campaign summary,#legacy>summary{color:#d8dcdb;cursor:pointer;padding:5px 0}
+#campaign details{font-size:13px;line-height:1.7;color:#ced2d2;margin-bottom:10px}
+#campaign summary{color:#d8dcdb;cursor:pointer;padding:5px 0}
 #hud #missionText.loose{border-right-color:#f6bd72;color:#ffe1b7}

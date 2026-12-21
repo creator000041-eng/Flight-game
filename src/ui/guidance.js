@@ -8,16 +8,14 @@ function refreshRoute(){
  $('eyebrow').textContent=begun?'Flight paused':'Open world flight';
  $('startLabel').textContent=begun?'Resume':'Take flight';
  if(!begun&&campaignOn())$('opening').textContent=mission().name+' · '+operation().text;
- else if(!begun&&courseOn())$('opening').textContent='Meridian survey · '+leg()[7];
  if(!begun&&continued){
   $('startLabel').textContent='Continue';
   $('returnRoute').hidden=false;
   $('opening').textContent='Resume in '+(lumenRange(pos[0],pos[2])<4000?'Lumen Valley':names[region(pos[0],pos[2])].toLowerCase())+' · '+(riding?'Bicycle':swim?'Diving':mode==='walk'?'On foot':mode);
- }else if(!begun&&!courseOn()&&!campaignOn())$('opening').innerHTML=available?'Fly the valley. Find the outpost.<br>Go wherever the horizon takes you.':'Your ship is ready. Pick a new horizon.';
+ }else if(!begun&&!campaignOn())$('opening').innerHTML=available?'Fly the valley. Find the outpost.<br>Go wherever the horizon takes you.':'Your ship is ready. Pick a new horizon.';
 }
 function changeGuide(enabled){
  if(enabled&&campaignOn())trackCampaign(false);
- if(enabled&&courseOn()){voyage.tracking=false;commitVoyage('');$('missionText').textContent=''}
  guideOn=enabled;
  if(!enabled)guideDepart=false;
  try{localStorage.setItem('flight.sunward.guide',enabled?'on':'off')}catch(_){}
@@ -53,7 +51,7 @@ function guidePanel(title,hint,point){
 function routeHint(){
  if(guideOn&&!guideDepart&&shipMaxed())refreshRoute();
  const d=townDist(LUMEN),slot=(n)=>'First flight  '+n+'/5';
- if(campaignOn()||courseOn()||!guideOn||riding||tumble||swim||photo||d>3600||(progress.claimed.lumen&&!guideDepart))return guidePanel('','',null);
+ if(campaignOn()||!guideOn||riding||tumble||swim||photo||d>3600||(progress.claimed.lumen&&!guideDepart))return guidePanel('','',null);
  const outpost=[7988,211,8000];
  if(guideDepart){
   if(mode==='walk'&&park){
@@ -88,7 +86,7 @@ function routeHint(){
  guidePanel('','',null);
 }
 function aimAt(camera,f,r,u0,aspect){
- const aim=guideTarget||voyageMark;
+ const aim=guideTarget||campaignMark;
  const el=$('aim');
  if(!aim||!active||photo||(riding&&!campaignOn())||tumble){el.hidden=true;return}
  const rel=sub(aim,camera),depth=dot(rel,f);
@@ -100,7 +98,7 @@ function aimAt(camera,f,r,u0,aspect){
 function landingCue(){
  const el=$('landCue'),d=townDist(LUMEN);
  const guided=guideOn&&!progress.claimed.lumen&&d<=3600;
- const visible=mode==='flight'&&!courseOn()&&!campaignOn()&&(guided||d<2100||(settlementTracking&&nearTown&&townDist(nearTown)<1800));
+ const visible=mode==='flight'&&!campaignOn()&&(guided||d<2100||(settlementTracking&&nearTown&&townDist(nearTown)<1800));
  const approach=$('approach');
  const outside=visible&&guided&&touchdownDistance(LUMEN)>110;
  approach.hidden=!outside;

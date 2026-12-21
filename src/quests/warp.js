@@ -1,14 +1,6 @@
 const warpRun=10000;
-function warpTarget(){
- if(!courseOn())return null;
- const q=leg(),k=voyage.gate,pad=q[9],rings=q[10];
- const p=k<4?rings[k]:[pad.x,pad.y+360,pad.z];
- const heading=k<4?ringAxes[voyage.leg][k].bearing:Math.atan2(p[0]-rings[3][0],p[2]-rings[3][2]);
- const range=Math.hypot(pos[0]-p[0],pos[2]-p[2]);
- return {p,heading,range,run:warpRun,close:range<=warpRun+1000};
-}
 function warpApproach(){
- const w=campaignOn()?campaignWarp():warpTarget();
+ const w=campaignWarp();
  if(!w||w.close||crashed||photo||tumble||mode==='landing'||mode==='takeoff')return;
  const {p,heading,run}=w;
  let best=null;
@@ -29,11 +21,10 @@ function warpApproach(){
  const flown=distance;
  reset(true);
  distance=flown;pos=best.start;yaw=best.bearing;
- speed=target=w.story?160:voyage.gate===4?138:voyage.leg%6===4?236:174;
+ speed=target=160;
  worldWeather={kind:'Clear',strength:0,storm:0};cloudEntry=shock=0;weatherScan=-Infinity;
- townSearchKey=lmKey='';nearTown=nearLM=null;voyageMark=null;lastVoyageUI=-1;
+ townSearchKey=lmKey='';nearTown=nearLM=null;campaignMark=null;
  expUI=false;$('expPanel').style.display='none';
  start();
- if(w.story){saveRoute('Approach · '+stations[operation().site].name);return}
- commitVoyage(voyage.gate===4?'On approach · '+leg()[7]:'Ring '+(voyage.gate+1)+' ahead · '+gateRule(leg()));
+ saveRoute('Approach · '+stations[operation().site].name);
 }

@@ -7,8 +7,8 @@ function airAdvance(dt){
  const elevator=(Number(!!held('pitchUp'))-Number(!!held('pitchDown')))*(invertPitch?-1:1);
  const braking=!!held('brake'),power=!braking&&!!held('boost');
  const steering=progress.steer/SHIP_LEVEL_MAX,engine=progress.engine/SHIP_LEVEL_MAX;
- const brakeUpgrade=1+(routeState.index>=6?.08:0)+.06*merit(1)+.10*Number(progress.badges.survey==='Advanced airbrake')+.10*Number(progress.badges.recovery==='Advanced airbrake');
- const ox=pos[0],oy=pos[1],oz=pos[2],oldSpeed=speed;
+ const brakeUpgrade=1+(routeState.index>=6?.08:0)+.10*Number(progress.badges.survey==='Advanced airbrake')+.10*Number(progress.badges.recovery==='Advanced airbrake');
+ const ox=pos[0],oy=pos[1],oz=pos[2];
  air.carry+=dt;
  while(air.carry+1e-10>=AIR_STEP){
   air.carry-=AIR_STEP;
@@ -37,7 +37,7 @@ function airAdvance(dt){
   }
  }
  distance+=travel;
- if(courseOn()&&voyage.gate<4)markGate([ox,oy,oz],oldSpeed);
+
  air.probe-=dt;air.terrain=Math.max(0,air.terrain-dt);
  if(air.probe<=0){
   air.probe=.125;

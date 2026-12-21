@@ -11,8 +11,9 @@ function riverOffset(e,x,z,t){
  const d=riverBend(e,t);
  return Math.hypot(x-e.x-e.dx*t+e.dz/e.L*d,z-e.z-e.dz*t-e.dx/e.L*d);
 }
-function crossesSurveySite(n,dx,dz,L){
- for(const [x,z,radius] of riverReserves){
+function crossesOutpost(n,dx,dz,L){
+ for(const {x,z,trail} of stationList){
+  const radius=trail?700:225;
   if(Math.abs(x-n.x)>L+radius+200||Math.abs(z-n.z)>L+radius+200)continue;
   const t=sat(((x-n.x)*dx+(z-n.z)*dz)/(L*L));
   if(Math.hypot(x-n.x-dx*t,z-n.z-dz*t)<radius+200)return true;
@@ -28,7 +29,7 @@ function candidateReach(i,j){
   const b=downstream(n);
   if(b&&b.h>9&&riverFactor(hydroNode(b.i,b.j).k)){
    const dx=b.x-n.x,dz=b.z-n.z,L=Math.hypot(dx,dz),grade=(n.h-b.h)/L;
-   if(grade<.65&&!crossesSurveySite(n,dx,dz,L)){
+   if(grade<.65&&!crossesOutpost(n,dx,dz,L)){
     const a=catchment(n);
     const width=26+Math.min(10,Math.sqrt(a)*2.6);
     const bend=(hash(i+149,j)<.5?-1:1)*Math.min(64,L*.105);

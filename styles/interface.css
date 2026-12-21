@@ -162,17 +162,7 @@ body:not(.playing) #hud{visibility:hidden}
 #settings .settingGroup,#objectives section,#journalBiomes span{background:#75767833;border-color:#ffffff17}
 #settings .settingGroup[open],#settings .actions,#settings input,#settings select,#expPanel input,#objectives button:disabled{background:#313234e8;border-color:#ffffff26}
 #settings label,#settings small,#expPanel p,#expPanel h3,#objectives button:disabled,#objectives em{color:#d1d2d2}
-#meridian{margin-top:16px;background:#393c3db5;padding:18px 21px;border-radius:10px;border:1px solid #ffffff1a}
-#meridian h3{margin:6px 0 0;font-size:22px}
-#meridian small{letter-spacing:.12em;color:#c2ceca}
-#meridian .surveySteps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-#meridian .surveySteps div{padding:10px 12px;border:1px solid #ffffff16;border-radius:6px;background:#16181850}
-#meridian .surveySteps .current{border-color:#cad8d599;background:#c5d6d617}
-#meridian span{display:block;margin-top:4px;color:#ccc;font-size:12px}
-#meridian details{font-size:13px;line-height:1.7;margin-top:12px;color:#ccc}
-#meridian summary{cursor:pointer}
-#meridian .tripActions{display:flex;flex-wrap:wrap;gap:7px}#meridian .tripActions button{margin:0}#meridian .tripActions button:disabled{opacity:.55;cursor:default}
-#meridian .tripActions button:first-child{color:#222;background:#d4ddd9}
+
 #hud #missionText{position:absolute;bottom:3%;right:2%;width:max-content;max-width:36%;text-align:right;white-space:pre-line;font-size:clamp(12px,1vw,16px);background:var(--glass);padding:9px 13px;border-radius:7px;line-height:1.5;color:#e2e5e3}
 #hud #missionText:empty,#hud #missionText:not(:empty)~#expReadout{display:none}
-@media(max-width:620px){#meridian .surveySteps{grid-template-columns:1fr}#hud #missionText{max-width:45%;font-size:11px}}
+@media(max-width:620px){#hud #missionText{max-width:45%;font-size:11px}}
