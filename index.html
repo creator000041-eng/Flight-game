@@ -3233,8 +3233,29 @@ function flightWarning(){
 }
 
 
+
+// Measure rendered frames after frame limiting. Ignore pauses and tab switches.
+let qualityMs=0,qualityFrames=0,qualityGround=null,qualityFast=0;
+function tuneResolution(ms,ground,target){
+ if(!active||document.hidden||!cfg.adaptive||ms>1000||ground!==qualityGround){
+  qualityMs=qualityFrames=qualityFast=0;qualityGround=ground;return;
+ }
+ qualityMs+=ms;qualityFrames++;
+ if(qualityMs<1000)return;
+ const rate=1000*qualityFrames/qualityMs;
+ qualityFrames=qualityMs=0;
+ const low=ground?Math.min(43,target*.85):38;
+ const high=ground?Math.min(55,target*.96):55;
+ const floor=ground?[.45,.70,.80][cfg.groundDetail]??.80:.45;
+ const current=ground?groundRenderScale:renderScale;
+ qualityFast=rate>high?qualityFast+1:0;
+ let next=current;
+ if(rate<low)next=Math.max(floor,current-(rate<low*.65?.12:.06));
+ else if(qualityFast>=3){next=Math.min(1,current+.05);qualityFast=0}
+ if(ground)groundRenderScale=next;else renderScale=next;
+}
 const stress=(()=>{if(new URLSearchParams(location.search).get('stress')!=='1')return null;
-const duration=8*3600000, report={version:1,started:null,elapsedMs:0,samples:0,fpsSum:0,minFps:null,slowSamples:0,crashes:0,hiddenMs:0,modes:{},issues:{},events:[],completed:false};
+const duration=8*3600000, report={version:2,graphics:{},started:null,elapsedMs:0,samples:0,fpsSum:0,minFps:null,slowSamples:0,crashes:0,hiddenMs:0,modes:{},issues:{},events:[],completed:false};
 let begin=0,prev=0,sample=0,phase=-1,wasCrash=false,done=false,owned=[],lastMode='',lastAction=0;
 const panel=document.createElement('div');panel.style.cssText='position:fixed;bottom:8px;left:8px;z-index:99999;background:#101b28ee;color:white;padding:10px;font:12px system-ui;max-width:340px';const status=document.createElement('div');status.textContent='8-hour stress test: use a separate browser profile. Click Start test.';panel.append(status);
 function button(label,fn){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:5px 9px;margin:5px 5px 0 0;font:12px system-ui';b.onclick=fn;panel.append(b);return b}
@@ -3248,7 +3269,28 @@ const startButton=button('Start test',()=>{if(begin)return;begin=prev=performanc
 window.addEventListener('error',e=>{if(begin&&!done)issue('JavaScript error',e.message+' @ '+e.lineno)});window.addEventListener('unhandledrejection',e=>{if(begin&&!done)issue('Unhandled rejection',e.reason?.message||e.reason)});c.addEventListener('webglcontextlost',()=>{if(begin&&!done){issue('WebGL context lost','Rendering interrupted');persist()}});
 function step(t){if(!begin||done)return;report.elapsedMs=t-begin;if(document.hidden)report.hiddenMs+=Math.max(0,t-prev);prev=t;if(report.elapsedMs>=duration){finish(true);return}if(t-sample<1000)return;sample=t;report.samples++;if(Number.isFinite(fps)){report.fpsSum+=fps;report.minFps=report.minFps===null?fps:Math.min(report.minFps,fps);if(fps<20)report.slowSamples++}report.modes[mode]=(report.modes[mode]||0)+1;if(![...pos,speed,yaw,pitch,roll].every(Number.isFinite)){issue('Invalid physics state',mode);try{reset();start()}catch(e){issue('Recovery failed',e.message)}}if(crashed&&!wasCrash){report.crashes++;if(report.events.length<500)report.events.push({atMs:report.elapsedMs,type:'Terrain crash',position:pos.slice()})}wasCrash=crashed;if(crashed){try{retryFlight();start()}catch(e){issue('Crash recovery',e.message)}}if(mode!==lastMode){lastMode=mode;lastAction=0;phase=-1}
 const p=Math.floor(report.elapsedMs/12000)%10;if(mode==='flight'&&p!==phase){phase=p;hold([[],['boost'],['turnLeft'],['pitchUp'],['brake'],['pitchDown'],['turnRight'],['boost','pitchUp'],[],[]][p]);if(p===9){release();try{landRequest()}catch(e){issue('Landing request',e.message)}}}else if(mode==='landed'&&t-lastAction>12000){lastAction=t;release();try{board()}catch(e){issue('Boarding',e.message)}}else if(mode==='walk'&&t-lastAction>15000){lastAction=t;release();try{if(riding)toggleBike();else if(progress.bicycle&&Math.floor(report.elapsedMs/15000)%3===0){toggleBike();if(riding)hold(['pitchUp'])}else board()}catch(e){issue('Ground action',e.message)}}if(mode==='landed'&&Math.floor(report.elapsedMs/12000)%10===0){try{landRequest()}catch(e){issue('Takeoff request',e.message)}}if(mode==='landing'||mode==='takeoff')release();if(report.samples%30===0)persist();status.textContent='Stress test '+(report.elapsedMs/3600000).toFixed(2)+' / 8 h | '+report.crashes+' crashes | '+Object.keys(report.issues).length+' issue types | '+Math.round(fps)+' FPS';}
-return {step};})();
+let lastVisible=0;
+document.addEventListener('visibilitychange',()=>{lastVisible=0});
+function measure(t){
+ if(!begin||done||!active||document.hidden){lastVisible=0;return}
+ const ms=t-lastVisible,first=!lastVisible;lastVisible=t;
+ if(first||ms<=0)return;
+ const key=mode==='walk'&&riding?'bike':mode;
+ const g=report.graphics[key]??={frames:0,totalMs:0,averageFps:0,over50ms:0,over100ms:0,worstMs:0,minPixels:Infinity,maxPixels:0,stalls:[]};
+ g.frames++;g.totalMs+=ms;g.averageFps=Math.round(10000*g.frames/g.totalMs)/10;
+ const pixels=c.width*c.height;
+ g.minPixels=Math.min(g.minPixels,pixels);g.maxPixels=Math.max(g.maxPixels,pixels);
+ if(ms>50)g.over50ms++;
+ if(ms>100){
+  g.over100ms++;
+  if(g.stalls.length<10||ms>g.stalls[9].ms){
+   g.stalls.push({ms,atMs:report.elapsedMs,position:pos.slice(),width:c.width,height:c.height});
+   g.stalls.sort((a,b)=>b.ms-a.ms);g.stalls.length=Math.min(10,g.stalls.length);
+  }
+ }
+ g.worstMs=Math.max(ms,g.worstMs);
+}
+return {step,measure};})();
 
 function frame(t){requestAnimationFrame(frame);if(stress)stress.step(t);if(gl.isContextLost&&gl.isContextLost())return;if(!begun&&!active&&worker&&!crashed){warmup();return;}
  if(chunks.size>0)cgTerrainReady();let frameGround=onGround();let targetFps=frameGround?cfg.groundFps:120;if(!active&&last&&t-last<(expUI?500:180))return;if(frameGround&&active){
@@ -3256,7 +3298,7 @@ function frame(t){requestAnimationFrame(frame);if(stress)stress.step(t);if(gl.is
  if(last&&t+.6<nextGroundFrame)return;
  // Preserve fractional frame time when refresh and target rates are not multiples.
  nextGroundFrame=(last&&nextGroundFrame&&t-nextGroundFrame<interval?nextGroundFrame:t)+interval;
-}else nextGroundFrame=0;let realDt=last?Math.max(.001,(t-last)/1000):.016;let dt=Math.min(realDt,.075);last=t;fps=fps*.97+.03/realDt;flushTerrain();flushScenery();if(++tick%60===0&&cfg.adaptive&&active){if(frameGround){if(fps<Math.min(43,targetFps*.85))groundRenderScale=Math.max(cfg.groundDetail===0?.45:cfg.groundDetail===1?.70:.80,groundRenderScale-.07);else if(fps>Math.min(55,targetFps*.96))groundRenderScale=Math.min(1,groundRenderScale+.05);}else{if(fps<38)renderScale=Math.max(.45,renderScale-.1);else if(fps>55)renderScale=Math.min(1,renderScale+.05);}}let scale=frameGround?groundRenderScale*cfg.groundResolution/100:renderScale*cfg.resolution/100,dpr=Math.min(devicePixelRatio,frameGround&&cfg.groundDetail<2?1:1.25);let w=Math.max(1,Math.round(innerWidth*dpr*scale)),h=Math.max(1,Math.round(innerHeight*dpr*scale));if(c.width!==w||c.height!==h){c.width=w;c.height=h;gl.viewport(0,0,w,h)}if(active&&!photo&&mode==="flight"){
+}else nextGroundFrame=0;let realDt=last?Math.max(.001,(t-last)/1000):.016;let dt=Math.min(realDt,.075);last=t;fps=fps*.97+.03/realDt;flushTerrain();flushScenery();tick++;if(stress)stress.measure(t);tuneResolution(realDt*1000,frameGround,targetFps);let scale=frameGround?groundRenderScale*cfg.groundResolution/100:renderScale*cfg.resolution/100,dpr=Math.min(devicePixelRatio,frameGround&&cfg.groundDetail<2?1:1.25);let w=Math.max(1,Math.round(innerWidth*dpr*scale)),h=Math.max(1,Math.round(innerHeight*dpr*scale));if(c.width!==w||c.height!==h){c.width=w;c.height=h;gl.viewport(0,0,w,h)}if(active&&!photo&&mode==="flight"){
 airAdvance(dt);}if(active&&mode==="landing"){let l=landing;l.t+=dt;let t=l.t,old=pos.slice();if(t<l.brakeTime){let q=clamp(t/l.brakeTime,0,1),travel=l.brakeTime*brakeIntegral(q);pos[0]=l.start[0]+l.vx*travel;pos[2]=l.start[2]+l.vz*travel;pos[1]=l.start[1]+l.vy*travel+l.brakeLift*easeLanding(0,1,q);pitch=lerp(l.initialPitch,l.profile.tilt,easeLanding(0,.38,q))*(1-easeLanding(.52,1,q));roll=lerp(l.initialRoll,0,easeLanding(0,.8,q));yaw=l.heading;}else if(t<l.alignEnd){let liftEnd=l.brakeTime+l.liftTime,u=easeLanding(liftEnd,l.alignEnd,t);pos[0]=lerp(l.stopX,l.x,u);pos[2]=lerp(l.stopZ,l.z,u);pos[1]=lerp(l.stopY,l.clearance,easeLanding(l.brakeTime,liftEnd,t));yaw=l.heading;pitch=0;roll=0;}else{if(l.finalY===null){let finalY=l.y;for(let dx of [-7,0,7])for(let dz of [-7,0,7])finalY=Math.max(finalY,ground(l.x+dx,l.z+dz)+3);l.finalY=finalY;l.descent=Math.max(3.8,Math.min(16,Math.sqrt(Math.max(0,l.clearance-finalY))*.28))/(1+.11*merit(2));}let v=easeLanding(l.alignEnd,l.alignEnd+l.descent,t);pos[0]=l.x;pos[2]=l.z;pos[1]=lerp(l.clearance,l.finalY,v);pitch=roll=0;if(v>=1){pos[1]=l.finalY;mode="landed";if(!guideOn||townDist(LUMEN)>3600)msg("LANDED · READY TO EXPLORE")}}if(mode==="landing"&&t<l.alignEnd)pos[1]=Math.max(pos[1],flightSurface(pos[0],pos[2])+7);let moved=Math.hypot(pos[0]-old[0],pos[1]-old[1],pos[2]-old[2]);distance+=moved;speed=mode==="landed"?0:moved/Math.max(.001,dt);}if(active&&mode==="takeoff"){// Match the outgoing velocity at the end of the vertical launch.
  const old=pos.slice(),t=launch.t=launch.t+dt>5-1e-8?5:launch.t+dt,u=smooth(0,2.6,t),q=clamp((t-2.2)/2.8,0,1);
  const v=q*q*(3-2*q),tail=2.8*q*q*(q-1)*85;
