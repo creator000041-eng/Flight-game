@@ -38,3 +38,33 @@ for (const x of [-1,0,3]) {
   scenery({...params,kind:'detail'})
 }
 console.log('Terrain, water, ground and scenery worker checks passed.')
+
+// Roll must affect projection alone, including the low-detail cloud budget.
+const sky = readFileSync('src/render/sky.js','utf8')
+const vertex = sky.split('const cloudVS=\x60')[1].split('\x60;')[0]
+assert.doesNotMatch(vertex.slice(vertex.indexOf('void main'),vertex.indexOf('float z=')),/\b(right|up|forward)\b/)
+const layers = []
+const gl = new Proxy({
+  uniform1f:(key,value)=>layers.push([key,value]),
+  uniform2f:(key,x,y)=>layers.push([key,x,y])
+},{get:(obj,key)=>obj[key]??(()=>{})})
+const scene = {
+  gl, cloudU:new Proxy({},{get:(_,name)=>name}),
+  swim:false, onGround:()=>false, expWeather:false,
+  cfg:{clouds:true,view:85}, viewFocal:1.2, worldLight:1, speed:250,
+  clamp:(x,a,b)=>Math.max(a,Math.min(b,x)), cloudEntry:0,
+  cloudProgram:1, program:2, cloudA:0, cloudBuffer:1, pa:0, ca:1
+}
+runInNewContext(sky.slice(sky.indexOf('function cloudRandom')),scene)
+for (const quality of [0,1,2]) {
+  scene.cfg.quality=quality
+  function capture(right,up) {
+    layers.length=0
+    scene.drawClouds([52206,1100,6500],[0,0,1],right,up,[1,1,1],16/9,1)
+    assert.ok(layers.some(([name])=>name==='center'))
+    assert.ok(layers.every(([, ...values])=>values.every(Number.isFinite)))
+    return layers.slice()
+  }
+  assert.deepEqual(capture([1,0,0],[0,1,0]),capture([0,1,0],[-1,0,0]))
+}
+console.log('Cloud roll checks passed at all three detail levels.')
