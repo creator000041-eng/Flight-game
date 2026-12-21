@@ -31,11 +31,12 @@ document.getElementById('devMaxShip').addEventListener('click', function () {
  if (!confirm('Max out ship upgrades and unlock the unlimited drive and bicycle on this local save? The game will reload.')) return;
  try {
   const key = 'flight.expedition.progress.v1';
-  const previous = localStorage.getItem(key);
-  const progress = JSON.parse(previous || '{}') || {};
-  if (!localStorage.getItem(key + '.devBackup')) localStorage.setItem(key + '.devBackup', previous || '{}');
-  Object.assign(progress, {engine:5, steer:5, unlimited:true, bicycle:true});
-  localStorage.setItem(key, JSON.stringify(progress));
+  if (!localStorage.getItem(key + '.devBackup')) localStorage.setItem(key + '.devBackup', JSON.stringify(progress));
+  Object.assign(progress, {engine:SHIP_LEVEL_MAX, steer:SHIP_LEVEL_MAX, unlimited:true, bicycle:true});
+  saveProgress();
+  if (!saveAvailable) throw new Error('Browser storage unavailable');
+  refreshResetPanel();
+  refreshRoute();
   location.reload();
  } catch (error) {
   document.getElementById('devMenuStatus').textContent = 'Unable to update local save: ' + error.message;
