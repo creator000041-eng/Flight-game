@@ -18,7 +18,7 @@
  <button id="graphics"><svg viewBox="0 0 24 24"><path d="M2 7h5m5 0h10M2 17h10m5 0h5"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>Settings</button>
  </div>
  <div class="subactions"><button id="sendFeedback" type="button" onclick="window.open('https://forms.gle/Vo9rDL8HsuHKKjfs7', '_blank', 'noopener,noreferrer')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H9l-6 4zM7 8h10M7 12h7"/></svg>Send Feedback</button></div>
- <details class="settingGroup" id="temporaryDevMenu"><summary>Temporary dev menu</summary><small>Recording build only. Applies upgrades immediately to local progression.</small><button type="button" id="devMaxShip">Max ship + unlimited drive + bicycle</button><small id="devMenuStatus" role="status"></small></details>
+ <details class="settingGroup" id="temporaryDevMenu"><summary>Temporary dev menu</summary><small>Recording build only. Applies upgrades immediately to local progression.</small><button type="button" id="devMaxShip">Max ship + unlimited drive + bicycle</button><small id="devMenuStatus" role="status"></small><label>Time of day <output id="devTimeLabel">12:00</output><input id="devTime" type="range" min="0" max="1439" step="1" value="720"></label><label>Freeze time <input id="devFreezeTime" type="checkbox"></label><button type="button" id="devSetTime">Set time</button></details>
  <button id="routeSwitch" aria-pressed="true"><i></i>First flight guide <span id="switchText">On</span></button>
  <button id="returnRoute" hidden>Restart in Lumen Valley</button>
  </div>
