@@ -8,7 +8,7 @@ function warpTarget(){
  return {p,heading,range,run:warpRun,close:range<=warpRun+1000};
 }
 function warpApproach(){
- const w=warpTarget();
+ const w=campaignOn()?campaignWarp():warpTarget();
  if(!w||w.close||crashed||photo||tumble||mode==='landing'||mode==='takeoff')return;
  const {p,heading,run}=w;
  let best=null;
@@ -29,9 +29,11 @@ function warpApproach(){
  const flown=distance;
  reset(true);
  distance=flown;pos=best.start;yaw=best.bearing;
- speed=target=voyage.gate===4?138:voyage.leg%6===4?236:174;
+ speed=target=w.story?160:voyage.gate===4?138:voyage.leg%6===4?236:174;
  worldWeather={kind:'Clear',strength:0,storm:0};cloudEntry=shock=0;weatherScan=-Infinity;
  townSearchKey=lmKey='';nearTown=nearLM=null;voyageMark=null;lastVoyageUI=-1;
  expUI=false;$('expPanel').style.display='none';
- start();commitVoyage(voyage.gate===4?'On approach · '+leg()[7]:'Ring '+(voyage.gate+1)+' ahead · '+gateRule(leg()));
+ start();
+ if(w.story){saveRoute('Approach · '+stations[operation().site].name);return}
+ commitVoyage(voyage.gate===4?'On approach · '+leg()[7]:'Ring '+(voyage.gate+1)+' ahead · '+gateRule(leg()));
 }

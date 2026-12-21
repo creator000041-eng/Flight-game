@@ -10,7 +10,7 @@ function toggleBike(){
   jumpQueued=false;pos=spot;
   msg('BICYCLE STOWED');return;
  }
- if(!progress.bicycle){
+ if(!progress.bicycle&&!trailLoan()){
   const b=bicycleSite(townAt(pos[0],pos[2]));
   if(!b||Math.hypot(pos[0]-b.x,pos[2]-b.z)>3){
    msg(progress.unlimited||Object.keys(progress.legendary).length?'LOOK IN THE CENTER OF ANY VILLAGE':'CHECK THE REPAIR SHED AT A LEGENDARY DRIVE SITE');return;

@@ -1,0 +1,241 @@
+// Coordinates stay local to the station for precision. The solid footprints
+// are shared by landing, walking and both bicycle contact solvers.
+function stationBlocked(x,z,bottom=-Infinity,pad=.42){
+ const s=outpostAt(x,z);if(!s)return false;
+ const X=x-s.x,Z=z-s.z;
+ const hit=(a,b,w,d,h,y=0)=>Math.abs(X-a)<w+pad&&Math.abs(Z-b)<d+pad&&bottom<s.y+y+h;
+ if(s.rescue)return hit(-34,32,5,2.8,3)||hit(-36,37,1.5,4,1)||hit(36,36,1.6,1.3,2)||hit(41,40,3,3,3);
+ if(hit(-30,36,1.4,1.3,16)||hit(28,41,7,4,6)||hit(-54,34,2,1.5,3)||
+    hit(-12,44,7,5,8)||hit(10,41,2,1,2))return true;
+ if(s.strip&&hit(100,-30,.4,.4,8))return true;
+ if(s.trail){
+  const [a,y,b]=s.trail.at(-1);
+  if(hit(a,b+10,5,4,6,y))return true;
+  for(const [u,v,w] of s.signs)if(hit(u,w,.26,.26,2.3,v))return true;
+ }
+ return false;
+}
+function makeStation(s,detail,lights=false){
+ const arr=[],{block,quad,column}=geometryBuilder(arr);
+ const slate=[.12,.18,.21],iron=[.26,.34,.37],ash=[.68,.72,.70],chalk=[.9,.87,.75],
+   rust=[.81,.29,.09],amber=[1,.65,.19],wood=[.44,.28,.17],sea=[.08,.41,.43],glass=[.12,.26,.32];
+ const y=s.y;
+ const box=(x,b,z,w,h,d,c)=>block(x,y+b,z,w,h,d,c);
+ const pole=(x,b,z,r,h,c,r2=r)=>column(x,y+b,z,r,h,r2,c,8);
+ function house(x,b,z,w,d,roof){
+  box(x,b-.9,z,w,1.35,d,iron);
+  box(x,b+.45,z,w,3.7,d,wood);
+  for(const side of [-1,1]){
+   const a=[x-w-.6,y+b+4,z+side*(d+.6)],c=[x+w+.6,y+b+4,z+side*(d+.6)];
+   quad(a,c,[c[0],y+b+6,z],[a[0],y+b+6,z],roof);
+   const ex=x+side*w;
+   tri(arr,[ex,y+b+4,z-d],[ex,y+b+4,z+d],[ex,y+b+6,z],wood);
+   if(detail){
+    box(x+side*w*.58,b+1.55,z-d-.09,w*.23,1.5,.09,slate);
+    for(const k of [-1,1])box(x+side*w*.58+k*w*.105,b+1.68,z-d-.2,w*.092,1.22,.04,[.78,.56,.28]);
+    box(x+side*(w-.18),b,z-d-.05,.14,4.12,.13,slate);
+   }
+  }
+  box(x,b+.38,z-d-.1,1,2.7,.12,sea);
+  box(x,b-.24,z-d-.65,1.45,.7,.55,wood);
+  box(x+w*.6,b+4,z+1,.45,2.4,.4,iron);
+  if(detail)for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,[.32,.21,.14]);
+ }
+ function crate(x,b,z,w){
+  box(x,b,z,w,w*1.6,w*.8,rust);
+  for(const i of [-1,1]){
+   box(x+i*w*.7,b-.025,z,.07,w*1.6+.05,w*.82,slate);
+   box(x,b+w*(.8+i*.65),z,w*1.02,.07,w*.84,ash);
+  }
+  box(x,b+w*.61,z-w*.82,.23,.32,.04,chalk);
+ }
+ if(lights){
+  for(const side of [-1,1])for(let i=-12;i<=12;i++)
+   box(i*12,.21,side*19,.31,.26,.31,Math.abs(i)>10?amber:[.55,.89,1]);
+  return arr;
+ }
+ if(s.rescue){
+  // Broken courier plane with a sheared wing, exposed ribs and a trail of debris.
+  box(-34,.15,32,4.8,1.45,1.45,ash);box(-32,1.51,32,1.7,.88,1.25,glass);
+  box(-38,1.5,32,.8,2.2,.18,rust);
+  for(const i of [-1,1]){
+   const tip=32+(i<0?-2.6:9);
+   quad([-37,y+1,32],[-33,y+1,32],[-35,y+.24,tip],[-37,y+.24,tip],slate);
+   pole(-30+i*1.4,0,34,.26,1.5,rust);
+  }
+  for(let k=0;k<8;k++)box(-39+k*1.25,.21,30.54,.08,1.3,.09,iron);
+  for(let j=0;j<12;j++)box(-29+j*3,-.01,33+Math.sin(j*9)*2,.26,.23,.17,j%3?iron:rust);
+  // A-frame bivouac beside the injured courier.
+  for(const i of [-1,1])quad([41+i*3,y,37],[41+i*3,y,43],[41,y+3,43],[41,y+3,37],i<0?rust:amber);
+  tri(arr,[38,y,43],[44,y,43],[41,y+3,43],wood);
+  crate(36,0,36,.82);pole(38,0,36,.16,1.2,ash);
+  return arr;
+ }
+ if(detail){
+  // Radio feed, stacked supply drums and the freight scale.
+  for(let i=0;i<4;i++){
+   const x=32+i*1.12;
+   pole(x,.8,43,.48,1.4,i%2?sea:slate);
+   for(const b of [1,1.85])pole(x,b,43,.495,.09,ash);
+  }
+  for(let i=0;i<3;i++)box(9+i,.1,41,.16,.63,.39,slate);
+  for(let i=0;i<2;i++){
+   const x=-15+i*6;
+   box(x,1.41,38.8,1.7,.18,.38,slate);
+   box(x,3.36,38.6,1.9,.13,.56,iron);
+  }
+  box(28,.9,40,1.54,.22,1.2,iron);
+  for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,amber);
+ }
+ if(s.strip){
+  box(0,-.45,0,152,.56,18,[.20,.23,.24]);
+  for(const side of [-1,1]){
+   box(0,.11,side*16,151,.045,.19,chalk);
+   for(let i=-4;i<=4;i++)box(side*140,.11,i*3,6,.05,.72,chalk);
+   for(let i=-12;i<=12;i++)box(i*12,-.25,side*19,.35,.48,.35,iron);
+  }
+  for(let i=-7;i<=7;i++)box(i*17,.11,0,4.4,.05,.27,chalk);
+  pole(100,0,-30,.22,8,ash,.09);
+ }else{
+  // Landing cross on a packed gravel apron.
+  box(0,-.4,0,23,.51,21,[.38,.37,.30]);
+  for(const i of [-1,1])box(i*6,.11,0,.78,.05,9,chalk);
+  box(0,.11,0,6,.05,.8,chalk);
+  for(const i of [-1,1]){
+   box(0,.11,i*18,20,.04,.25,amber);
+   box(i*20,.11,0,.25,.04,18,amber);
+  }
+ }
+ house(-12,0,44,7,5,s===stations.aspen?sea:rust);
+ box(-54,-.2,34,2,2.7,1.5,iron);
+ box(-54,.08,32.4,1.9,.58,.16,amber);
+ for(let i=-3;i<=3;i++)box(-54+i*.43,.92,32.45,.09,1.2,.08,slate);
+ // Segmented radio tower with signal cabinet and aerial.
+ for(let i=0;i<8;i++)pole(-30,i*2,36,.5-i*.04,2,i%2?chalk:rust,.46-i*.04);
+ box(-30,0,36,1.4,2.2,1.3,slate); box(-30,1,34.68,.83,.82,.06,sea);
+ for(let k=0;k<3;k++)box(-30,11+k*1.7,36,2.4-k*.55,.13,.12,ash);
+ box(-30,16,36,.23,.46,.23,amber);
+ // Freight platform, rain canopy, pallet stacks and bicycle rack.
+ box(28,-.5,41,7,1.28,4,wood);box(28,5,41,7.6,.28,4.6,sea);
+ for(const side of [-1,1]){
+  for(const z of [37.3,44.7])box(28+side*6.55,.7,z,.16,4.4,.16,iron);
+  crate(28+side*4.3,.8,40,1.31);
+ }
+ box(28,.7,36.98,7,.23,.09,amber);
+ for(let i=-2;i<=2;i++)box(10+i*.91,0,41,.06,1.1,.55,iron);
+ box(10,1,41,2,.12,.62,sea);
+ if(detail){
+  for(let k=0;k<5;k++)box(24+k*2,.76,36.84,.28,.17,.05,slate);
+  for(let k=0;k<6;k++)box(-31+k*.36,1.32,34.59,.10,.19,.04,k%3?amber:chalk);
+ }
+ if(s.trail){
+  const [x,b,z]=s.trail.at(-1);
+  house(x,b,z+10,5,4,rust);
+  for(const [i,[a,h,c]] of s.trail.entries()){
+   const [sx,sy,sz]=s.signs[i];
+   box(sx,sy-.55,sz,.21,2.7,.21,wood);
+   box(sx,sy+1.4,sz,.24,.49,.24,i%2?rust:sea);
+   box(sx,sy+1.96,sz,.24,.22,.24,chalk);
+   if(!i)continue;
+   const [px,ph,pz]=s.trail[i-1],dx=a-px,dz=c-pz,len=Math.hypot(dx,dz);
+   const v=(t,r,dh)=>[px+t*dx-r*dz/len,y+lerp(ph,h,t)+dh,pz+t*dz+r*dx/len];
+   const planks=detail&&(i===5||i===6||s===stations.braid&&i===9);
+   if(planks)for(const sign of [-1,1]){
+    const edge=sign*2.7;
+    quad(v(0,edge,-1),v(1,edge,-1),v(1,edge,.09),v(0,edge,.09),slate);
+    for(let k=0;k<7;k++){
+     const t=k/7;
+     box(px+t*dx-edge*dz/len,lerp(ph,h,t)-.5,pz+t*dz+edge*dx/len,.11,.7,.11,ash);
+    }
+   }
+   const n=planks?Math.ceil(len/1.5):1;
+   for(let j=0;j<n;j++){
+    const start=j/n,end=(j+(planks?.96:1))/n;
+    quad(v(start,-2.7,.07),v(end,-2.7,.07),v(end,2.7,.07),v(start,2.7,.07),
+      planks?(j%2?wood:[.53,.37,.23]):[.47,.35,.22]);
+   }
+  }
+ }
+ return arr;
+}
+let stationMeshes=new Map(),freightMesh=null,signalMesh=null,personMesh=null,canopyMesh=null;
+function drawFreight(){
+ if(!campaignOn()||!operation().load||operation().load==='Courier')return;
+ if(!freightMesh){
+  const a=[],{block}=geometryBuilder(a);
+  block(0,-1.62,-.6,1.35,.94,1.67,[.87,.33,.09]);
+  for(const z of [-1.9,.72])block(0,-1.66,z,1.42,1.07,.105,[.22,.26,.28]);
+  freightMesh=mesh(a);
+ }
+ draw(freightMesh);
+}
+function drawStations(camera){
+ for(const s of stationList){
+  const d=Math.hypot(camera[0]-s.x,camera[1]-s.y,camera[2]-s.z);
+  let m=stationMeshes.get(s);
+  if(d>8500){
+   if(m){for(const obj of [m.base,m.lights])if(obj)gl.deleteBuffer(obj.b);stationMeshes.delete(s)}
+   continue;
+  }
+  const detail=d<(m?.detail?1550:1250);
+  const local=arr=>Object.assign(mesh(arr),{local:true,x0:s.x,z0:s.z});
+  if(!m||detail!==m.detail){
+   if(m)gl.deleteBuffer(m.base.b);
+   m={base:local(makeStation(s,detail)),detail,lights:m?.lights||(s.strip?local(makeStation(s,false,true)):null)};
+   stationMeshes.set(s,m);
+  }
+  draw(m.base);
+  const powered=s===stations.mesa?routeState.index>=3:routeState.index>=12;
+  if(m.lights&&powered){gl.uniform1f(u.ringLight,1);draw(m.lights);gl.uniform1f(u.ringLight,0)}
+  if(!detail)continue;
+  function place(obj,x,z){obj.x0=x;obj.z0=z;obj.local=true;draw(obj)}
+  if(s.strip){
+   if(!signalMesh){
+    const a=[],{column}=geometryBuilder(a);
+    for(let i=0;i<5;i++)column(0,i*.81,0,.66-i*.08,.81,.58-i*.08,i%2?[.99,.94,.8]:[1,.29,.06]);
+    signalMesh=mesh(a);
+   }
+   const angle=Math.atan2(windX,windZ)+.09*Math.sin(routeClock*4),dx=Math.sin(angle),dz=Math.cos(angle);
+   const down=.24+.53*(1-sat(Math.hypot(windX,windZ)/12)),flat=Math.sqrt(1-down*down);
+   gl.uniform3fv(u.shipR,[dz,0,-dx]);gl.uniform3fv(u.shipU,[dx*flat,-down,dz*flat]);
+   gl.uniform3fv(u.shipF,[dx*down,flat,dz*down]);gl.uniform3fv(u.shipOffset,sub([s.x+100,s.y+8,s.z-30],camera));
+   gl.uniform1f(u.shipMode,1);draw(signalMesh);gl.uniform1f(u.shipMode,0);
+  }
+  if(s.rescue&&routeState.index<=4){
+   if(!personMesh){
+    const a=[],{block,column}=geometryBuilder(a);
+    for(const k of [-1,1]){
+     block(34+k*.17,s.y,36,.13,.84,.15,[.16,.22,.27]);
+     block(34+k*.37,s.y+.88,36,.085,.57,.15,[.88,.34,.12]);
+    }
+    block(34,s.y+.78,36,.27,.75,.21,[.96,.46,.14]);
+    column(34,s.y+1.52,36,.21,.39,.25,[.82,.84,.83]);
+    block(34,s.y+1.65,35.79,.19,.15,.06,[.08,.18,.22]);
+    personMesh=mesh(a);
+   }
+   if(operation()?.type!=='escort')place(personMesh,s.x,s.z);
+   else if(campaignOn()&&mode==='walk'&&courierPath.length&&localDistance(courierPath[0])>1.45){
+    const [x,h,z]=courierPath[0];
+    gl.uniform3fv(u.shipR,[1,0,0]);gl.uniform3fv(u.shipU,[0,1,0]);gl.uniform3fv(u.shipF,[0,0,1]);
+    gl.uniform3fv(u.shipOffset,sub([x-34,h-s.y,z-36],camera));
+    gl.uniform1f(u.shipMode,1);draw(personMesh);gl.uniform1f(u.shipMode,0);
+   }
+  }
+ }
+ if(fallingCrate){
+  if(!canopyMesh){
+   const a=[],{block,column,quad}=geometryBuilder(a);
+   block(0,0,0,1.3,2,1.3,[.85,.31,.1]);
+   column(0,7,0,6,1.8,4,[.96,.54,.14],16);column(0,8.8,0,4,.95,1,[.94,.91,.82],16);
+   for(let i=0;i<8;i++){
+    const x=Math.cos(i*Math.PI/4),z=Math.sin(i*Math.PI/4);
+    quad([x,1,z],[6*x,7,6*z],[6*x+.06,7,6*z+.05],[x+.06,1,z+.05],[.5,.49,.42]);
+   }
+   canopyMesh=mesh(a);
+  }
+  const {start,s,t}=fallingCrate,v=sat(t/9);
+  gl.uniform3fv(u.shipR,[1,0,0]);gl.uniform3fv(u.shipU,[0,1,0]);gl.uniform3fv(u.shipF,[0,0,1]);
+  gl.uniform3fv(u.shipOffset,sub([lerp(start[0],s.x,v),lerp(start[1]-11,s.y+.2,v),lerp(start[2],s.z,v)],camera));
+  gl.uniform1f(u.shipMode,1);draw(canopyMesh);gl.uniform1f(u.shipMode,0);
+ }
+}

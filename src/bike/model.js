@@ -109,13 +109,18 @@ function buildBike(){
  box(0,.236,0,.009,.013,.038,bronze);
  bikeWheel=mesh(a);
 }
+function stationBicycle(){
+ const s=outpostAt(pos[0],pos[2]);
+ if(!s?.trail)return null;
+ return {x:s.x+10,z:s.z+39.25,rack:true};
+}
 function drawBicycle(){
  if(!onGround()||swim)return;
  if(tumble?.bail)return;
- const b=tumble||(riding?{x:pos[0],z:pos[2]}:bicycleSite(townAt(pos[0],pos[2],100)));
+ const b=tumble||(riding?{x:pos[0],z:pos[2]}:stationBicycle()||bicycleSite(townAt(pos[0],pos[2],100)));
  if(!b||Math.hypot(b.x-pos[0],b.z-pos[2])>160)return;
  if(!bikeModel)buildBike();
- const angle=tumble?tumble.yaw:riding?yaw:.7,grade=tumble?tumble.grade:riding?ride.grade+ride.bobAngle+ride.tilt:0;
+ const angle=tumble?tumble.yaw:riding?yaw:b.rack?Math.PI/2:.7,grade=tumble?tumble.grade:riding?ride.grade+ride.bobAngle+ride.tilt:0;
  const bank=tumble?lerp(tumble.bank,tumble.bank<0?-1.48:1.48,smooth(0,.43,tumble.time)):riding?ride.bank:0;
  const mix=(a,b,t)=>{if(!t)return a;const c=Math.cos(t),s=Math.sin(t);return [a[0]*c+b[0]*s,a[1]*c+b[1]*s,a[2]*c+b[2]*s];};
  const move=(p,d,k)=>p.map((v,i)=>v+d[i]*k);

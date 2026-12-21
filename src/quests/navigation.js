@@ -75,6 +75,7 @@ function plotTrip(){
  return (hasGate&&mode==='walk'?'Your ship':q[7])+'  ·  '+(d>=1000?(d/1000).toFixed(1)+' km':Math.ceil(d)+' m')+'\n'+line+(sub?'\n'+sub:'')+(d>4?'\n'+headingText(m):'');
 }
 function updateTrip(t){
+ if(campaignOn()){campaignHud(t);return}
  if(!courseOn()||photo||!active){
   if(!courseOn()&&lastVoyageUI===-1){$('missionText').textContent='';lastVoyageUI=-2}
   voyageMark=null;return;

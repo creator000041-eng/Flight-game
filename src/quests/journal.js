@@ -22,7 +22,7 @@ function voyageJournal(){
   add('span','Chapter reward after all three stops · '+instruments[c%4]);
   const actions=add('div','');actions.className='tripActions';
   add('button',courseOn()?'Pause tracking':voyage.leg||voyage.gate?'Resume survey':'Start survey',actions).onclick=()=>{
-   voyage.tracking=!voyage.tracking;if(voyage.tracking&&guideOn)changeGuide(false);
+   if(!voyage.tracking)trackCampaign(false);voyage.tracking=!voyage.tracking;if(voyage.tracking&&guideOn)changeGuide(false);
    $('missionText').textContent='';commitVoyage('');renderExp()
   };
   const w=warpTarget();

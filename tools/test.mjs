@@ -93,3 +93,4 @@ for(const q of JSON.parse(readFileSync('src/quests/surveys.json','utf8'))){
   }
 }
 console.log('Stream continuity and dry survey sites passed.')
+await import('./campaign-test.mjs')

@@ -25,3 +25,9 @@ The root page owns markup. The stylesheets, assets and HUD preferences script lo
 - `audio/` handles music and environmental sound.
 
 The build replaces @surveys with the JSON route data and @terrain and @scenery with worker scripts assembled from the same world sources. Keep shared generation code deterministic and independent of the DOM. Worker-only context and message handlers live under `workers/`. Preserve the font license in the fonts stylesheet.
+
+## Campaign
+
+The Journal features the campaign and keeps the original Meridian survey under Classic route. Only one can track at a time. Mission data lives in `campaign/routes.js`, checkpoint logic in `campaign/operations.js`, rendering and collision in `campaign/structures.js` and journal controls in `campaign/panel.js`. The terrain and scenery workers both load `world/outposts.js`. Keep existing mission and step order stable for saved games. Update the campaign tests when adding chapters.
+
+Run `node tools/test.mjs` to check the bundle, workers, route access and simulated campaign progression. Browser testing is still needed for live input and rendering.

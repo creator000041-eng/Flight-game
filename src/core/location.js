@@ -54,12 +54,12 @@ function loadLocation(){
      pos=b.p.slice();yaw=b.yaw;pitch=0;mode='landed';park=null;
     }else{
      pos[1]=f+1.72;
-     if(s.riding&&progress.bicycle&&!houseAt(x,z))toggleBike();
+     if(s.riding&&(progress.bicycle||trailLoan())&&!houseAt(x,z))toggleBike();
     }
    }
   }
  }
- if(s.depart&&progress.claimed.lumen&&mode!=='flight'){guideDepart=guideOn=true}
+ if(!campaignOn()&&s.depart&&progress.claimed.lumen&&mode!=='flight'){guideDepart=guideOn=true}
  continued=true;expDistancePos=null;prepareValley();refreshRoute();return true;
 }
 window.addEventListener('pagehide',saveLocation);

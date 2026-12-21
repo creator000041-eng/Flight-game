@@ -125,3 +125,18 @@ button,summary,input[type=checkbox]{cursor:pointer}
 @media(max-height:560px){#menu.inSession #quickGuide{gap:2px 12px;font-size:12px}}
 @media(max-width:560px){#hud #stats b{white-space:normal;overflow-wrap:anywhere}#hud #stats small{font-size:.81em}#hud #stats{max-width:47%}}
 @media(prefers-reduced-motion:reduce){button,#start svg,#hud #routeToast{transition:none}}
+
+/* Only show populated readouts. The navigation notch points to a world object. */
+#hud :is(#notice,#expReadout,#missionText,#shipProgress,#landCue,#routeToast):empty{display:none!important}
+#hud #aim{width:13px;height:8px;background:none;border:0;border-radius:0;box-shadow:none;filter:drop-shadow(0 1px 2px #000a);transform:translate(-50%,-145%)}
+#hud #aim:after{inset:0;border-radius:0;clip-path:polygon(0 0,50% 61%,100% 0,100% 35%,50% 100%,0 35%);background:var(--sw-hud-color)}
+#campaign{background:linear-gradient(110deg,#333b3d,#2b2d30);border:1px solid #ffffff20;border-radius:12px;padding:18px 20px;margin:14px 0}
+#campaign small{letter-spacing:.17em;font-size:10px;color:#cbd1d1}
+#expPanel #campaign h3{font-size:22px;letter-spacing:-.02em;margin:8px 0}
+#campaign .workOrder{border-left:2px solid #c1cec9;padding:3px 12px;margin:14px 0;font-size:14px}
+#campaign .workOrder span{display:block;margin-top:4px;color:#d1d6d5;font-size:13px}
+#campaign .tripActions{display:flex;flex-wrap:wrap;gap:8px}
+#expPanel #campaign button:first-child{background:#d9dedc;color:#202425}
+#campaign details,#legacy{font-size:13px;line-height:1.7;color:#ced2d2;margin-bottom:10px}
+#campaign summary,#legacy>summary{color:#d8dcdb;cursor:pointer;padding:5px 0}
+#hud #missionText.loose{border-right-color:#f6bd72;color:#ffe1b7}
