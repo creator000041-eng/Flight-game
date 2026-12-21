@@ -68,3 +68,28 @@ for (const quality of [0,1,2]) {
   assert.deepEqual(capture([1,0,0],[0,1,0]),capture([0,1,0],[-1,0,0]))
 }
 console.log('Cloud roll checks passed at all three detail levels.')
+
+// Follow a known three-reach stream across drainage cells and tile borders.
+const hydrology = {}
+const terrainLine = game.split('\n').find(line=>line.startsWith('const WORKER_CODE='))
+runInNewContext(JSON.parse(terrainLine.slice('const WORKER_CODE='.length,-1)),hydrology)
+let reach = hydrology.hydroEdge(7,-41)
+for(let n=0;n<3;n++){
+  assert.ok(reach && !(reach.source && reach.outlet))
+  for(let q=0;q<=40;q++){
+    const t=q/40, bend=hydrology.riverBend(reach,t)
+    const x=reach.x+reach.dx*t-reach.dz/reach.L*bend
+    const z=reach.z+reach.dz*t+reach.dx/reach.L*bend
+    assert.equal(hydrology.waterAt(x,z),1,'Dry channel at '+x+','+z)
+  }
+  const next=hydrology.hydroEdge(reach.to.i,reach.to.j)
+  if(next) assert.equal(next.y,reach.end)
+  reach=next
+}
+for(const q of JSON.parse(readFileSync('src/quests/surveys.json','utf8'))){
+  const pad=q[9]
+  for(const [x,z] of [[q[4],q[5]],[pad.x,pad.z],[pad.exit.x,pad.exit.z],...q[11].map(([x,,z])=>[x,z])]){
+    assert.equal(hydrology.waterAt(x,z),0,'Flooded route in '+q[7])
+  }
+}
+console.log('Stream continuity and dry survey sites passed.')

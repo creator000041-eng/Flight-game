@@ -5,6 +5,7 @@
     "core/controls",
     "world/biomes",
     "world/landforms",
+    "@reserves",
     "world/water",
     "world/settlements",
     "world/terrain",
@@ -67,6 +68,7 @@
   "terrain": [
     "world/biomes",
     "world/landforms",
+    "@reserves",
     "world/water",
     "world/settlements",
     "world/terrain",
@@ -75,6 +77,7 @@
   "scenery": [
     "world/biomes",
     "world/landforms",
+    "@reserves",
     "world/water",
     "world/settlements",
     "world/terrain",

@@ -57,7 +57,7 @@ function bikeDeepWater(x,z,y){
   if(!possible&&riverFactor(k)){
    for(const e of cellEdges(Math.floor(x/hydroGrid),Math.floor(z/hydroGrid))){
     const a=x-e.x,b=z-e.z,t=sat((a*e.dx+b*e.dz)/(e.L*e.L));
-    if((a-e.dx*t)**2+(b-e.dz*t)**2<=(1.16*e.width)**2){possible=true;break;}
+    if((e.outlet&&Math.hypot(x-e.to.x,z-e.to.z)<130)||riverOffset(e,x,z,t)<=1.16*e.width){possible=true;break;}
    }
   }
   if(!possible)return false;
