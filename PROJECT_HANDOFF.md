@@ -1,12 +1,35 @@
 # Sunward — Codex project handoff
 
-## Current development update
+## Current development build
 
-The owner authorized Stage 2 on development. The first implementation adds The Wilderness and Forgotten Worlds, bringing the campaign to 34 missions with 101 steps, 18 sites and four trails. The earlier plan below is historical. Stage 3 and release remain unauthorized.
+Stage 2 covers **The Wilderness** and **Forgotten Worlds** on `development`. There are now 34 missions, 101 steps, 18 stations and four bicycle trails. The original handoff below records the earlier state. Stage 3, release and changes to `main` still require separate authorization.
 
-The existing index, step, post and active fields still identify the checkpoint. A completed Stage 1 save at index 14 stays paused until the player selects Resume campaign in the journal. Rewards still unlock at indices 6 and 14. A canyon attempt restarts on reload. The photo objective checks camera alignment and range at capture time. It does not store photos in the save.
+### Playing the new chapters
 
-Run the Node suite for simulated checkpoint, trail, dive path, timing and framing checks. Browser spot checks used saved positions. Remaining work includes full journeys, tuning the timed run, broader world and audio polish, low-end profiling and live validation of mission duration. Site models reuse station structures. The current salvage sites are wreck fragments, not explorable interiors.
+A finished Stage 1 save remains paused at index 14. Select Resume campaign in the journal to fly to Juniper Station. The chapter log lists all four chapters. Field stations lists sites reached through completed operations and opens the map at each site.
+
+- The Wilderness adds a drifting weather balloon, intermittent rescue guidance, two wildlife surveys, a medicine drop, a timed gorge run, a trail ride and a mountain rescue. Aim from 8–45 m in photo mode. The capture key downloads a screenshot. The journal records species, biome and range.
+- South Gorge starts at the southern end and runs north. Stay between 35 and 380 m above terrain at each bend. The course has a 65-second limit with extra clearance tolerance between turns. After completion, pause the campaign to replay the run from the journal. The best time uses simulation seconds.
+- Forgotten Worlds includes a submerged listening room, a cargo hold, two engraved locks and the vault reading room. Walk between the shore posts, dive and descend before reaching the south entrance. Swim close to the orange case and interact. Use the dive binding again to return to shore. The vault shutters open once both locks are aligned.
+- Free flight remains available. The chapter themes Juniper in Rain and Tide Tables alternate with the existing soundtrack. Weather and environmental audio settings still apply.
+
+### Saves and implementation
+
+No save reset is needed. Existing mission order, checkpoint counts, loan bikes and rewards remain intact. A completed first Stage 2 build stays complete. An unfinished final checkpoint now points inside the vault. `expedition.album` holds field notes and `expedition.stats.gorgeBest` holds the fastest run. Replay mode and partial race times are transient. An interrupted replay returns to the paused campaign checkpoint.
+
+`src/campaign/sites.js` defines site-specific geometry and collision. A change to a lock or recovered case invalidates that station's mesh. The station lookup in `src/world/outposts.js` is shared with both workers. Keep the index margins and trail profiles consistent when moving or adding sites. On reload, exact pad and trail grades supply footing while coarse terrain tiles refine.
+
+### Verification and limitations
+
+Run `node tools/test.mjs` for the complete regression suite. The simulated checkpoint test covers all 34 missions, 101 steps and 84 bicycle posts. It also exercises saved progress, quota failures, retries, resets, photo framing, replay and mesh generation. The continuous traversal test checks 36 landing requests, every new survey pass, the gorge, both directions of the new bike trails and all three swims using production movement code. It uses scripted inputs and simplified surroundings. It cannot establish live handling or collisions with every streamed object.
+
+The optional Chromium harness loads normal saved positions and exercises one scenario per new mission. It uses WebGL software rendering, keyboard and mouse input, and a temporary loopback server. The standalone page is served over HTTP in that test. Browser checks are separate from the Node suite. See `src/README.md` for commands.
+
+On this build, all 20 Low scenarios passed. Ultra standalone checks covered the telescope, submerged recorder and final vault. The completed-save check opened the station map and entered and left a canyon replay without advancing the checkpoint. The scripted stock aircraft finished South Gorge in 25.1 simulation seconds.
+
+An isolated Node 24.22.3 benchmark over two million station queries per run gave a seven-run median of 532 ms before indexing and 44 ms after indexing. It used the same world points and returned 50 hits per run in both versions. This measures the lookup alone. In Chromium with SwiftShader the median animation interval over nine intervals on Low was about 383 ms in the listening room and 817 ms in the vault in a single-browser check. Timing varied considerably under concurrent load.
+
+Remaining validation includes uninterrupted human play from mission 1 through 34, perceived difficulty, the audio mix, long-session memory use and frame times on real low-end hardware. The original seven-hour target for these chapters has not been measured. The cloud software renderer was slow, particularly on Ultra. Do not extrapolate its timings to a Chromebook or claim a release benchmark.
 
 ## Original Stage 1 handoff
 
