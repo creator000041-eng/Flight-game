@@ -52,7 +52,7 @@ for(const type of [1,4,17,30,67,69,99]){
  assert.ok(proxy.length>0&&proxy.every(Number.isFinite))
  assert.ok(proxy.length<full.length,'Distant tree geometry must be cheaper')
  assert.deepEqual(proxy,repeat)
- assert.ok(proxy.filter((_,i)=>i%6===1).every(y=>y>=128&&y<=155))
+ assert.ok(proxy.filter((_,i)=>i%6===1).every(y=>y>=126&&y<=161))
 }
 const farContext={}
 runInNewContext(readFileSync('src/render/scenery.js','utf8'),farContext)
@@ -65,6 +65,21 @@ const distantTile={x:0,z:0,k:'far:0,0',size:480,segments:20,epoch:1}
 const distant=scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:null,kind:'distant'})
 assert.equal(distant.colliders.length,0)
 assert.deepEqual(scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:null,kind:'distant'}).vertices,distant.vertices)
+// The art profiles vary dimensions within the same topology. Tall redwoods,
+// wind-shaped coast trees and golden aspen each retain their tree budget.
+for(const type of [1,4,17,30,67,69,73,82,90,97,99]){
+ const profiles=Array.from({length:4},(_,tier)=>{
+  const a=[],b=[];treeContext.woodlandTree(a,100,100,100,15,type,12345,tier)
+  treeContext.woodlandTree(b,100,100,100,15,type,98765,tier)
+  assert.ok(a.every(Number.isFinite)&&b.every(Number.isFinite))
+  if(type!==1)assert.equal(a.length,b.length)
+  assert.notDeepEqual(a,b)
+  return a.length
+ })
+ assert.ok(profiles.every((n,i)=>i===0||n>=profiles[i-1]))
+}
+assert.notEqual(treeContext.woodlandStyle(82).width,treeContext.woodlandStyle(17).width)
+assert.notDeepEqual(treeContext.woodlandStyle(99).foliage,treeContext.woodlandStyle(30).foliage)
 console.log('Distant tree silhouette and quality budget checks passed.')
 // Deterministic terrain transitions and contact-shadow budget.
 const lodSource=readFileSync('src/render/streaming.js','utf8')

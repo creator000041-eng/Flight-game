@@ -1,6 +1,31 @@
 let seed=83;function hash(x,z){let n=Math.imul(x|0,374761393)+Math.imul(z|0,668265263)+seed|0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296}function noise(x,z){let i=Math.floor(x),j=Math.floor(z),a=x-i,b=z-j;a=a*a*(3-2*a);b=b*b*(3-2*b);return (hash(i,j)*(1-a)+hash(i+1,j)*a)*(1-b)+(hash(i,j+1)*(1-a)+hash(i+1,j+1)*a)*b}const names=['ALPINE GIANTS','TEMPERATE FOREST','SANDSTONE CANYONS','VOLCANIC BADLANDS','TROPICAL ARCHIPELAGO','GREAT PLAINS','DUNE SEA','FROZEN TUNDRA','KARST TOWERS','OCEAN ABYSS','RED MESAS','COASTAL FJORDS','SALT FLATS','EMERALD WETLANDS','BASALT PLATEAU','CRIMSON CRATERS','GLACIAL ICE SHEET','ROLLING SAVANNA','LAVENDER HIGHLANDS','CRYSTAL BARRENS','LAVA RIFTS','MUSHROOM BASIN','GOLDEN STEPPE','BLACK SAND COAST','MISTY MOORLANDS','OASIS BASIN','THORN SCRUB','MARBLE UPLANDS','CANYON LABYRINTH','STORM PEAKS','BOREAL TAIGA','BADLANDS','RIVER DELTA','TROPICAL RAINFOREST','LOESS HILLS','COASTAL DUNES','GLACIAL MORAINE','LIMESTONE PAVEMENT','HIGH DESERT','RIFT VALLEY','COASTAL CHALK CLIFFS','TABLE MOUNTAINS','LIMESTONE SINKHOLES','FLOODED KARST','FROST SHATTERED RIDGES','SANDSTONE DOMES','BRAIDED RIVER PLAINS','PAMPAS','CLOUD FOREST','BOULDER FIELDS','CALDERA LAKES','COASTAL LAGOONS','POLAR DESERT','RAIN SHADOW BASIN','SCORIA FIELDS','CUESTA RIDGES','SERRATED ALPINE RANGE','CORAL ATOLLS','LATERITE PLATEAU','HEATHER UPLANDS','MANGROVE COAST','WIND CARVED DESERT','GYPSUM DUNES','GLACIAL OUTWASH','MEANDERING FLOODPLAINS','RIVER GORGES','TEMPERATE RAINFOREST','ASPEN HIGHLANDS','COASTAL PRAIRIE','CYPRESS SWAMPS','GLACIAL LAKE DISTRICT','PINE BARRENS','KOPJE SAVANNA','BAMBOO HILLS','SANDSTONE ESCARPMENTS','ROCKY TIDAL FLATS','PERIGLACIAL STEPPE','VOLCANIC ISLANDS','DUNED GRASSLAND','LIMESTONE VALLEYS','HIMALAYAN MASSIFS','COASTAL SEA STACKS','REDWOOD VALLEYS','SALT CANYONS','ALPINE LAKE BASINS','BLACK BASALT COLUMNS','CLOUD-SWEPT TEPUI','MOSSY LAVA FIELDS','SANDSTONE SLOT CANYONS','SNOWY VOLCANIC RANGE','SILVER BIRCH HILLS','COASTAL MANGROVE ISLANDS','HIGH ANDES STEPPE','TROPICAL LIMESTONE RIDGES','PAINTED BADLANDS','INLAND SALT BASINS','WIND-SCULPTED GRANITE','FLOODED CYPRESS FOREST','GLACIAL CIRQUES','GOLDEN ASPEN CANYONS','CORAL SHELF','DESERT INSELBERGS','EMERALD ESCARPMENTS','ARCTIC FJORD WALLS'];
 const palettes=[[.40,.43,.46],[.19,.34,.17],[.70,.36,.20],[.23,.21,.20],[.21,.48,.25],[.46,.58,.27],[.78,.57,.30],[.46,.48,.43],[.43,.48,.32],[.07,.23,.32],[.60,.29,.18],[.27,.38,.29],[.84,.82,.72],[.26,.43,.25],[.29,.30,.31],[.51,.26,.21],[.70,.82,.88],[.55,.51,.25],[.45,.40,.49],[.43,.57,.58],[.28,.20,.18],[.40,.34,.27],[.63,.53,.28],[.17,.18,.19],[.32,.39,.27],[.60,.48,.25],[.42,.45,.25],[.68,.68,.62],[.65,.30,.17],[.40,.44,.48],[.20,.32,.24],[.57,.40,.29],[.36,.48,.29],[.15,.35,.20],[.56,.52,.32],[.73,.66,.46],[.45,.48,.47],[.56,.59,.51],[.53,.43,.32],[.48,.43,.30],[0.72, 0.75, 0.68],[0.47, 0.37, 0.26],[0.43, 0.49, 0.34],[0.27, 0.47, 0.38],[0.48, 0.52, 0.55],[0.68, 0.37, 0.22],[0.48, 0.56, 0.4],[0.52, 0.59, 0.34],[0.18, 0.37, 0.24],[0.48, 0.46, 0.4],[0.32, 0.39, 0.32],[0.47, 0.6, 0.43],[0.66, 0.7, 0.7],[0.65, 0.49, 0.3],[0.29, 0.24, 0.21],[0.58, 0.43, 0.29],[0.48, 0.51, 0.54],[0.72, 0.72, 0.5],[0.58, 0.28, 0.17],[0.43, 0.38, 0.42],[0.22, 0.39, 0.24],[0.74, 0.56, 0.35],[0.85, 0.82, 0.72],[0.55, 0.58, 0.55],[0.32, 0.48, 0.27],[0.47, 0.39, 0.29],[0.15, 0.31, 0.2],[0.4, 0.49, 0.24],[0.46, 0.55, 0.3],[0.21, 0.35, 0.24],[0.35, 0.44, 0.4],[0.37, 0.43, 0.26],[0.55, 0.48, 0.28],[0.22, 0.43, 0.23],[0.65, 0.4, 0.26],[0.48, 0.49, 0.43],[0.51, 0.52, 0.43],[0.28, 0.34, 0.27],[0.59, 0.56, 0.34],[0.4, 0.48, 0.31],[0.43,0.47,0.5],[0.48,0.47,0.41],[0.22,0.32,0.19],[0.72,0.63,0.48],[0.36,0.47,0.44],[0.23,0.25,0.28],[0.32,0.39,0.27],[0.27,0.33,0.25],[0.76,0.39,0.25],[0.53,0.56,0.6],[0.43,0.52,0.34],[0.27,0.42,0.29],[0.52,0.48,0.34],[0.34,0.48,0.27],[0.68,0.41,0.35],[0.8,0.78,0.65],[0.53,0.53,0.5],[0.24,0.36,0.24],[0.54,0.62,0.68],[0.57,0.51,0.29],[0.46,0.65,0.55],[0.62,0.47,0.31],[0.29,0.43,0.24],[0.49,0.57,0.62]];
 const flatBiomes=new Set([5,9,12,13,22,24,32,35,46,47,51,52,57,60,62,63,64,68,69,75,91,95,97,100]),wetBiomes=new Set([4,9,11,13,23,32,35,40,43,46,50,51,57,60,63,64,66,68,69,70,73,75,77,79,81,82,84,86,91,93,97,98,100,102,103]),snowBiomes=new Set([0,7,11,16,29,30,36,44,52,56,63,70,76,80,89,92,98,103]),dryBiomes=new Set([2,3,6,10,12,14,15,20,22,25,26,28,31,35,38,39,41,45,49,53,54,55,58,61,62,72,74,78,83,85,88,92,94,95,96,101]);
+// Visual-only geology families. The indices refer to the fixed biome table.
+// Shapes use the current terrain/scenery meshes and collision footprints.
+const geologyStyles=[
+ {stone:[.47,.48,.47],form:0,layer:.075,frequency:.21},
+ {stone:[.65,.36,.20],form:1,layer:.18,frequency:.115}, // layered sandstone
+ {stone:[.205,.225,.24],form:2,layer:.085,frequency:.29}, // fractured volcanic rock
+ {stone:[.69,.69,.61],form:3,layer:.075,frequency:.18}, // pale limestone
+ {stone:[.43,.49,.55],form:4,layer:.10,frequency:.28}, // granite and alpine scree
+ {stone:[.82,.78,.67],form:1,layer:.085,frequency:.14}, // salt / gypsum
+ {stone:[.57,.275,.205],form:1,layer:.15,frequency:.15} // iron-rich clay
+];
+const geologyByBiome=new Uint8Array(104);
+for(const [family,biomes] of [
+ [1,[2,10,28,31,41,45,55,74,88,94]],
+ [2,[3,14,20,23,54,77,85,87,89]],
+ [3,[8,27,37,40,42,43,57,79,93,100]],
+ [4,[0,7,11,29,36,44,49,52,56,63,70,76,80,81,84,92,96,98,103]],
+ [5,[12,62,83,95]],
+ [6,[15,58,53,61,101]]
+])for(const k of biomes)geologyByBiome[k]=family;
+function geologyStyle(k){return geologyStyles[geologyByBiome[k]||0]}
+function geologyColor(k,base,amount=.60){
+ const stone=geologyStyle(k).stone;
+ return base.map((v,i)=>v+(stone[i]-v)*amount);
+}
 function sat(v){return Math.max(0,Math.min(1,v))}function smooth(a,b,v){let t=sat((v-a)/(b-a));return t*t*(3-2*t)}function lerp(a,b,t){return a+(b-a)*t}function ridge(v){return 1-Math.abs(2*v-1)}
 // Domain-warped regions. Narrow transitions keep large regional interiors intact.
 // Cache the deterministic regional sites; only distances vary per sample.
