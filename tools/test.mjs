@@ -5,6 +5,9 @@ process.argv.push('--check')
 await import('./build.mjs')
 
 const game = readFileSync('dist/game.js','utf8')
+const page = readFileSync('index.html','utf8')
+assert.match(page, /id="settings"><article><header>.*id="gameVersion">v[0-9]+[.][0-9]+[.][0-9]+<[/]span>/)
+assert.doesNotMatch(page + game, /temporaryDevMenu|devMaxShip|devFreezeTime|devSetTime|devTimeLabel|devBackup|devMenuStatus/i)
 function worker(name) {
   const prefix = 'const '+name+'_CODE='
   const line = game.split('\n').find(s=>s.startsWith(prefix))

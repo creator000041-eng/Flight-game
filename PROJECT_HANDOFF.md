@@ -6,7 +6,7 @@ Stage 3 is authorized and in progress on `development`. **The Last Expedition** 
 
 A completed Stage 2 save opens paused at mission 35. Select Resume campaign in the journal. Tune the vault radio to Thunderhead, fly the weather survey and relay the forecast from Windgap Saddle. Ride the new trail both ways, recover a filter underwater at Starwatch Point and align the telescope at Sunrise Observatory. Return to Sandstone Field, stop on the strip and transmit the atlas from the radio cabinet. Homeward Light alternates with the regular score.
 
-Runway approaches refine terrain before the strip enters draw range. Keep a full terrain cell of level ground beyond the threshold to prevent interpolated terrain clipping the pavement. The temporary recording controls inherited from development are now in source so rebuilding preserves them. Review their removal before release.
+Runway approaches refine terrain before the strip enters draw range. Keep a full terrain cell of level ground beyond the threshold to prevent interpolated terrain clipping the pavement. Sunward v1.0.0 shows its version in Settings. The temporary recording controls have been removed. Existing saves are unchanged.
 
 ### Working with objective equipment
 
