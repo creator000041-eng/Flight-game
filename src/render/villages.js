@@ -1,4 +1,4 @@
-function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walkGround(X+x,Z+z):ground(X+x,Z+z),shade=(c,f)=>c.map(v=>v*f);function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){let a=[x-sx,y,z-sz],b=[x+sx,y,z-sz],c=[x+sx,y,z+sz],d=[x-sx,y,z+sz],e=[x-sx,y+h,z-sz],f=[x+sx,y+h,z-sz],g=[x+sx,y+h,z+sz],j=[x-sx,y+h,z+sz];quad(a,b,f,e,shade(col,.82));quad(b,c,g,f,shade(col,.68));quad(c,d,j,g,shade(col,.90));quad(d,a,e,j,shade(col,.76));quad(e,f,g,j,col);}
+function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walkGround(X+x,Z+z):ground(X+x,Z+z),shade=artShade;function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){let a=[x-sx,y,z-sz],b=[x+sx,y,z-sz],c=[x+sx,y,z+sz],d=[x-sx,y,z+sz],e=[x-sx,y+h,z-sz],f=[x+sx,y+h,z-sz],g=[x+sx,y+h,z+sz],j=[x-sx,y+h,z+sz];quad(a,b,f,e,shade(col,.82));quad(b,c,g,f,shade(col,.68));quad(c,d,j,g,shade(col,.90));quad(d,a,e,j,shade(col,.76));quad(e,f,g,j,col);}
 let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
@@ -14,10 +14,12 @@ roof=[[.13,.245,.293],[.64,.228,.13],[.15,.345,.325]][style];
  const accent=[[.146,.29,.239],[.63,.255,.143],[.68,.55,.39],[.18,.24,.31],[.33,.48,.44]][p.district];
  roof=roof.map((a,i)=>a*.28+accent[i]*.72);
  if(s.id==='lumen'&&p.index%3===0)roof=[.66,.236,.132];
+ roof=artMaterial(16,roof);
 let color=walls[Math.floor(hash(s.i+p.index*113,s.j+97)*walls.length)];const plaster=[[.46,.335,.235],[.85,.687,.51],[.82,.78,.67],[.51,.56,.59],[.56,.36,.235]][p.district];
- color=color.map((v,i)=>v*.25+plaster[i]*.67+palette[i]*.08);if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
+ const localPlaster=geologyColor(biome,plaster,.23);
+ color=artMaterial(14,color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
  for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
- block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,[.32,.29,.25]);block(x-sx+1.1,floor,z,.55,1.15,1.8,[.33,.25,.17]);block(x+sx-1.2,floor,z,.65,.72,1.25,[.38,.31,.23]);}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6],E=[x-sx-.6,top+3.8,z],F=[x+sx+.6,top+3.8,z];const timber=[.25,.178,.13],trim=[.78,.68,.49],windowColor=p.index%2?[.91,4.,.36]:[.27,.44,.5];
+ block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,[.32,.29,.25]);block(x-sx+1.1,floor,z,.55,1.15,1.8,[.33,.25,.17]);block(x+sx-1.2,floor,z,.65,.72,1.25,[.38,.31,.23]);}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6],E=[x-sx-.6,top+3.8,z],F=[x+sx+.6,top+3.8,z];const timber=artMaterial(18,[.25,.178,.13]),trim=[.78,.68,.49],windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
 if(p.roofKind===0){
  quad(A,B,F,E,roof);quad(E,F,C,D,shade(roof,.8));tri(arr,A,E,D,shade(color,.76));tri(arr,B,C,F,shade(color,.84));
  block(x,top+3.73,z,sx+.72,.26,.24,timber);
@@ -166,7 +168,7 @@ if(grounded){
   for(const sign of [-1,1]){
     let wz=z+sign*sz*.43;
     block(wallX,y+2.15,wz,.13,2.64,1.47,timber);
-    block(wallX+d*.14,y+2.31,wz,.04,2.29,1.28,style===1?[.88,.575,.285]:[.29,.42,.475]);
+    block(wallX+d*.14,y+2.31,wz,.04,2.29,1.28,artMaterial(24,style===1?[.88,.575,.285]:[.29,.42,.475]));
     block(wallX+d*.19,y+2.2,wz,.038,2.49,.07,timber);
     block(wallX+d*.19,y+3.5,wz,.038,.13,1.45,timber);
     block(wallX,y+2.11,wz,.32,.15,1.67,trim);
@@ -228,7 +230,7 @@ if(grounded){
  }
  block(wx,y+2.5,face, .055,1.8,.07,timber);
  block(wx,y+3.35,face,1.25,.085,.07,timber);
- if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],glass);}}}
+ if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],artMaterial(24,glass));}}}
 // Landmark mast and sealed salvage cache in an open central square.
 if(workshop(s)){
  if(!progress.floodlights)lampKit(block,-2.8,s.y+1.17,2);
@@ -237,7 +239,7 @@ if(workshop(s)){
 }
 if(s.id==='lumen'){
  // Radial apron and stone footpath on the level part of the shelf.
- const slate=[.22,.30,.31],rim=[.54,.60,.54],paint=[.97,.68,.29];
+ const slate=artMaterial(20,[.22,.30,.31]),rim=[.54,.60,.54],paint=[.97,.68,.29];
  const pt=(r,a)=>[-50+r*Math.cos(a),202.058,r*Math.sin(a)];
  for(let n=0;n<40;n++){
   const a=n*Math.PI/20,b=(n+1)*Math.PI/20;
@@ -249,7 +251,7 @@ if(s.id==='lumen'){
  if(grounded){
   for(let j=0;j<13;j++){
    const x=-35.05+j*2;
-   block(x,201.89,0,.962,.17,2.08,j%2?[.46,.461,.392]:[.443,.452,.38]);
+   block(x,201.89,0,.962,.17,2.08,artMaterial(20,j%2?[.46,.461,.392]:[.443,.452,.38]));
    for(let d of [-1,1]){
     block(x,201.92,2.28*d,.96,.17,.153,j%4===0?paint:slate);
     if(j===2||j===6||j===9){
@@ -275,7 +277,7 @@ let my=at(21,0);
    const edge=p.z-p.side*(p.sz+2);
    for(let i=1;i<6;i++){
     const z=edge-p.side*(i*.995),y=at(p.x,z);
-    block(p.x,y-.16,z,1.82,.192,.45,i%2?[.47,.403,.304]:[.53,.46,.353]);
+    block(p.x,y-.16,z,1.82,.192,.45,artMaterial(20,i%2?[.47,.403,.304]:[.53,.46,.353]));
    }
   }
  }

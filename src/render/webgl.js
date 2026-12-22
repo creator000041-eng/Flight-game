@@ -6,7 +6,7 @@ const derivatives=!!gl.getExtension("OES_standard_derivatives");const derivative
 // moves the far clip plane through large triangles that straddle the camera.
 // The fragment shader still writes logarithmic depth when supported.
 const projection="z*1.0000005-0.16";
-const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&groundTextures>1.5&&dot(d,d)<40000.){
+const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&color.r<14.&&groundTextures>1.5&&dot(d,d)<40000.){
  float ripple=sin(worldTime*1.71+detailXZ.x*.53+detailXZ.y*.34+altitude*.9);
  float sway=sin(worldTime*.85+detailXZ.x*.19+detailXZ.y*.21);
  d.xz+=vec2(.048,.022)*(sway+ripple*(color.r>=12.?.63:.23))*(1.-smoothstep(120.,200.,length(d)));
@@ -67,10 +67,13 @@ if(d>90.&&qualityFX>.5&&underSea<.5&&rangeM*density<5.30){
  else {a=mist(mix(eye.xz,worldXZ,.6),mix(eye.y,altitude,.6));b=a;}
  density+=(a+b)*.5*smoothstep(90.,400.,rangeM)*mix(1.,.30,clearView);
 }
-float f=1.-exp(-rangeM*density);float timber=v.r>=8.?v.r:0.;vec3 surface=v;
+float f=1.-exp(-rangeM*density);float timber=v.r>=8.&&v.r<14.?v.r:0.;
+float artTag=v.r>=14.&&v.r<28.?2.*floor(v.r*.5):0.;
+vec3 surface=v;
+if(timber>0.||artTag>0.)surface.r=mod(v.r,2.);
 bool windowPane=v.g>2.;
 if(windowPane)surface.g=.714*surface.r;
-if(timber>0.)surface.r=mod(v.r,2.);
+vec3 baseColor=surface;
 if(landPass>.5&&underSea<.5&&rangeM>22000.&&f>.998){
  ${depthWrite}
  gl_FragColor=vec4(mix(clamp(surface,0.,1.),fog,.995),effectAlpha);return;
@@ -102,6 +105,43 @@ if(groundTextures>1.5&&footprint<.65){float grit=gn3(q*2.,16384.);float stones=s
 if(groundTextures>1.5&&footprint<.14){float fine=gn3(q*8.,65536.);relief+=(fine-.5)*.32*(1.-smoothstep(.025,.14,footprint));}
 if(groundTextures>2.5&&footprint<.045){float micro=gn3(q*32.,262144.);relief+=(micro-.5)*.25*(1.-smoothstep(.008,.045,footprint));}
 vec3 mineral=mix(vec3(.065,.047,.026),vec3(.023,.064,.018),green);mineral=mix(mineral,vec3(.075,.069,.060),rock);surface=clamp(surface*(1.+relief*fade*groundMaterial)+mineral*(patch-.5)*fade*groundMaterial,0.,1.);
+}
+// Tagged architecture stays rigid; material grain is world-anchored and
+// fades before its seams/grain become sub-pixel. No extra geometry or assets.
+if(artTag>0.&&groundTextures>1.5&&opticalD<420.){
+ vec3 q=mod(materialPos,8192.);
+ float rangeFade=1.-smoothstep(artTag>=20.&&artTag<=22.?110.:48.,artTag>=20.&&artTag<=22.?420.:185.,opticalD);
+ float fineFade=1.-smoothstep(.075,.48,pixelFoot);
+ if(rangeFade>.001){
+  vec2 wall=vec2(q.x+q.z*.97,q.y);
+  if(artTag==14.){
+   float plaster=n(wall*.80);
+   surface*=1.+(plaster-.5)*.16*rangeFade;
+   if(fineFade>.01&&groundTextures>1.5)surface*=1.+(n(wall*9.)-.5)*.11*fineFade*rangeFade;
+  }else if(artTag==16.){
+   float seam=1.-smoothstep(.025,.085,abs(fract(q.x*1.15)-.5));
+   float panel=n(q.xz*.20);
+   surface*=1.+rangeFade*((panel-.5)*.18-seam*.16*fineFade);
+  }else if(artTag==18.){
+   float plank=1.-smoothstep(.025,.10,abs(fract(q.y*2.2)-.5));
+   float grain=n(wall*vec2(6.8,.8));
+   surface*=1.+rangeFade*((grain-.5)*.24*fineFade-.17*plank*fineFade);
+  }else if(artTag==20.||artTag==22.){
+   vec2 xy=q.xz;
+   float worn=n(xy*.24), grit=fineFade>.01?n(xy*(artTag==22.?5.1:2.5)):.5;
+   float amount=artTag==22.?.13:.28;
+   surface*=1.+rangeFade*((worn-.5)*amount+(grit-.5)*amount*fineFade);
+  }else if(artTag==24.&&!windowPane){
+   float skyReflect=clamp(.5+.5*normalize(eyeDelta).y,0.,1.);
+   vec3 skyGlass=mix(vec3(.15,.23,.28),vec3(.48,.67,.74),skyReflect)*(.40+.60*dayLight);
+   float shine=pow(max(0.,dot(normalize(eyeDelta),sunDir)),18.)*dayLight;
+   surface=mix(surface,skyGlass,.20*rangeFade)+vec3(.07,.08,.08)*shine*rangeFade;
+  }else if(artTag==26.){
+   float strata=1.-smoothstep(.022,.085,abs(fract(q.y*1.35+.10*n(wall*.3))-.5));
+   float stone=n(wall*1.2);
+   surface*=1.+rangeFade*((stone-.5)*.22-.13*strata*fineFade);
+  }
+ }
 }
 if(timber>0.&&opticalD<165.&&groundTextures>.5){
  vec3 woodPos=mod(materialPos,2048.);
@@ -222,7 +262,7 @@ if(waterMask<-.5){
   vec3 transmission=exp(-meters*vec3(.095,.037,.024));
   float lamp=1.-smoothstep(1.5,9.,d);
   surface*=mix(transmission,vec3(.91,.97,.98),lamp);
-  surface+=v*lamp*(.22+.48*(1.-dayLight));
+  surface+=baseColor*lamp*(.22+.48*(1.-dayLight));
   if(qualityFX>.5&&d<55.){
    vec2 q=materialPos.xz*.85+vec2(.24,-.19)*worldTime;
    float l=sin(q.x+sin(1.4*q.y))+.75*sin(1.6*q.y+.6*sin(q.x-worldTime*.4));
@@ -264,7 +304,7 @@ if(shipLamp.w>0.0||cycleLamp.w>0.0){
  vec3 light=vec3(0.0);
  if(shipLamp.w>0.0)light+=vec3(.88,.96,1.0)*spotlight(shipLamp,shipBeam,.971,.835)*1.85;
  if(cycleLamp.w>0.0)light+=vec3(1.,.94,.81)*spotlight(cycleLamp,cycleBeam,.945,.74)*1.42;
- surface+=light*(.11+.75*min(v,vec3(1.)))*(1.-.68*dayLight);
+ surface+=light*(.11+.75*min(baseColor,vec3(1.)))*(1.-.68*dayLight);
 }
 if(underSea<.5){
  // Tagged amber panes and hot exhaust cores retain their own radiance.
@@ -272,7 +312,7 @@ if(underSea<.5){
  if(v.b>1.35&&v.g>1.)surface=max(surface,vec3(.38,.91,1.));
 }
 if(runwayLight>.5){
-  surface=v;
+  surface=baseColor;
   f=min(f,.16+.62*smoothstep(2000.,19000.,d));
 }
 // Subtle aerial perspective: distant ridges cool toward sky color.

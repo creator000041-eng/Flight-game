@@ -27,19 +27,19 @@ function makeStation(s,detail,lights=false,submerged=false){
  const pole=(x,b,z,r,h,c,r2=r)=>column(x,y+b,z,r,h,r2,c,8);
  function house(x,b,z,w,d,roof){
   box(x,b-.9,z,w,1.35,d,iron);
-  box(x,b+.45,z,w,3.7,d,wood);
+  box(x,b+.45,z,w,3.7,d,artMaterial(18,wood));
   for(const side of [-1,1]){
    const a=[x-w-.6,y+b+4,z+side*(d+.6)],c=[x+w+.6,y+b+4,z+side*(d+.6)];
-   quad(a,c,[c[0],y+b+6,z],[a[0],y+b+6,z],roof);
+   quad(a,c,[c[0],y+b+6,z],[a[0],y+b+6,z],artMaterial(16,roof));
    const ex=x+side*w;
-   tri(arr,[ex,y+b+4,z-d],[ex,y+b+4,z+d],[ex,y+b+6,z],wood);
+   tri(arr,[ex,y+b+4,z-d],[ex,y+b+4,z+d],[ex,y+b+6,z],artMaterial(18,wood));
    if(detail){
     box(x+side*w*.58,b+1.55,z-d-.09,w*.23,1.5,.09,slate);
-    for(const k of [-1,1])box(x+side*w*.58+k*w*.105,b+1.68,z-d-.2,w*.092,1.22,.04,[.78,.56,.28]);
+    for(const k of [-1,1])box(x+side*w*.58+k*w*.105,b+1.68,z-d-.2,w*.092,1.22,.04,artMaterial(24,[.78,.56,.28]));
     box(x+side*(w-.18),b,z-d-.05,.14,4.12,.13,slate);
    }
   }
-  box(x,b+.38,z-d-.1,1,2.7,.12,sea);
+  box(x,b+.38,z-d-.1,1,2.7,.12,artMaterial(18,sea));
   box(x,b-.24,z-d-.65,1.45,.7,.55,wood);
   box(x+w*.6,b+4,z+1,.45,2.4,.4,iron);
   if(detail)for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,[.32,.21,.14]);
@@ -93,7 +93,7 @@ function makeStation(s,detail,lights=false,submerged=false){
   for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,amber);
  }
  if(s.strip){
-  box(0,-.45,0,runwayHalfLength,.56,18,[.20,.23,.24]);
+  box(0,-.45,0,runwayHalfLength,.56,18,artMaterial(22,[.20,.23,.24]));
   // Expansion joints and rubber laid down in the touchdown zones.
   if(detail){
    for(let j=-9;j<=9;j++)box(j*16,.11,0,.036,.009,15.7,[.145,.16,.17]);
@@ -113,7 +113,7 @@ function makeStation(s,detail,lights=false,submerged=false){
   pole(100,0,-30,.22,8,ash,.09);
  }else{
   // Landing cross on a packed gravel apron.
-  box(0,-.4,0,23,.51,21,[.38,.37,.30]);
+  box(0,-.4,0,23,.51,21,artMaterial(20,[.38,.37,.30]));
   for(const i of [-1,1])box(i*6,.11,0,.78,.05,9,chalk);
   box(0,.11,0,6,.05,.8,chalk);
   for(const i of [-1,1]){
@@ -144,6 +144,7 @@ function makeStation(s,detail,lights=false,submerged=false){
   for(let k=0;k<6;k++)box(-31+k*.36,1.32,34.59,.10,.19,.04,k%3?amber:chalk);
  }
  if(s.trail){
+  const trailDirt=artMaterial(20,geologyColor(region(s.x,s.z),[.47,.35,.22],.32));
   const [x,b,z]=s.trail.at(-1);
   house(x,b,z+10,5,4,rust);
   for(const [i,[a,h,c]] of s.trail.entries()){
@@ -167,7 +168,7 @@ function makeStation(s,detail,lights=false,submerged=false){
    for(let j=0;j<n;j++){
     const start=j/n,end=(j+(planks?.96:1))/n;
     quad(v(start,-2.7,.07),v(end,-2.7,.07),v(end,2.7,.07),v(start,2.7,.07),
-      planks?(j%2?wood:[.53,.37,.23]):[.47,.35,.22]);
+      planks?artMaterial(18,j%2?wood:[.53,.37,.23]):trailDirt);
    }
   }
  }

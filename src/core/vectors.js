@@ -1,1 +1,10 @@
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],sub=(a,b)=>a.map((x,i)=>x-b[i]),norm=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)},dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);function tri(arr,a,b,d,col){for(let p of [a,b,d])arr.push(...p,...col)}function mesh(arr){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr instanceof Float32Array?arr:new Float32Array(arr),gl.STATIC_DRAW);return {b,n:arr.length/6}}let currentCamera=[0,0,0];function draw(m){if(!m.n)return;gl.uniform3f(u.tileOrigin,m.x0||0,0,m.z0||0);gl.uniform3f(u.tileOffset,(m.x0||0)-currentCamera[0],-currentCamera[1],(m.z0||0)-currentCamera[2]);gl.uniform1f(u.tileMode,m.local||m.ib?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(pa,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(ca,3,gl.FLOAT,false,24,12);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0)}else gl.drawArrays(gl.TRIANGLES,0,m.n)}
+
+// Settlement surface materials: 14 plaster, 16 roofing, 18 boards,
+ // 20 packed gravel, 22 asphalt, 24 glazing, 26 carved landmark stone.
+function artMaterial(kind,color){return [kind+Math.max(0,Math.min(.999,color[0])),color[1],color[2]];}
+function artShade(color,f){
+ const tag=color[0]>=14&&color[0]<28?2*Math.floor(color[0]/2):0;
+ if(!tag)return color.map(v=>v*f);
+ return artMaterial(tag,[(color[0]-tag)*f,color[1]*f,color[2]*f]);
+}

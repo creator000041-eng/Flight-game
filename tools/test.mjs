@@ -81,6 +81,23 @@ for(const type of [1,4,17,30,67,69,73,82,90,97,99]){
 assert.notEqual(treeContext.woodlandStyle(82).width,treeContext.woodlandStyle(17).width)
 assert.notDeepEqual(treeContext.woodlandStyle(99).foliage,treeContext.woodlandStyle(30).foliage)
 console.log('Distant tree silhouette and quality budget checks passed.')
+// Material tags must survive geometry face shading without leaking into
+// foliage IDs, and ordinary colors must remain unmodified.
+const vectorSource=readFileSync('src/core/vectors.js','utf8')
+const artContext={}
+runInNewContext(vectorSource.slice(vectorSource.indexOf('function artMaterial')),artContext)
+for(const id of [14,16,18,20,22,24,26]){
+ const c=artContext.artMaterial(id,[.53,.38,.21]);
+ for(const gain of [.65,.8,1,1.6]){
+  const shaded=artContext.artShade(c,gain)
+  assert.equal(2*Math.floor(shaded[0]/2),id)
+  assert.ok(Math.abs(shaded[0]-id-Math.min(.999,.53*gain))<1e-9)
+  assert.ok(Math.abs(shaded[1]-.38*gain)<1e-9)
+ }
+}
+assert.equal(JSON.stringify(artContext.artShade([.3,.5,.8],.5)),JSON.stringify([.15,.25,.4]))
+console.log('Settlement material tag and shade checks passed.')
+
 // Deterministic terrain transitions and contact-shadow budget.
 const lodSource=readFileSync('src/render/streaming.js','utf8')
 const lodContext={}
