@@ -19,7 +19,11 @@ Object.assign(stations,{
  wreck:{name:'Keel Sound',x:60000,y:11,z:-254895,sea:true},
  archive:{name:'Stone Archive',x:210000,y:1102,z:-296000,ruins:true},
  pass:{name:'Survey Pass',x:180000,y:946,z:-290000,trail:[[0,0,55],[-42,-1,66],[-78,-4,88],[-98,-6,130],[-142,-9,151],[-182,-11,123],[-216,-13,90],[-261,-14,88],[-300,-16,121]]},
- cape:{name:'Starwatch Point',x:60000,y:15,z:-250705,lens:true},
+ cape:{name:'Starwatch Point',x:60000,y:15,z:-250705,lens:true,sea:true},
+ saddle:{name:'Windgap Saddle',x:140000,y:1962,z:-279000,trail:[
+  [0,0,55],[38,-4,78],[67,-10,121],[112,-15,147],[158,-15,122],[191,-11,79],
+  [239,-6,69],[281,-1,99],[309,4,149],[358,10,159],[401,16,122],[451,21,105]]},
+ summit:{name:'Sunrise Observatory',x:100000,y:3403,z:-135000,lens:true},
  vault:{name:'Vault of Tides',x:120000,y:864,z:-260000,ruins:true}
 });
 const stationList=Object.values(stations);

@@ -5,6 +5,7 @@ const siteStone=[.64,.57,.42],siteDark=[.14,.21,.23],siteGold=[.95,.61,.19],
 function siteState(s){
  if(s===stations.vault)return routeState.index>33||routeState.index===33&&routeState.step>=3?1:0;
  if(s===stations.bay)return Number(pastStep(25,0))+2*Number(pastStep(32,2));
+ if(s===stations.cape)return Number(pastStep(37,1));
  if(s===stations.wreck)return Number(pastStep(28,0));
  return 0;
 }
@@ -60,7 +61,7 @@ function buildSalvage(s,offset){
  const b=salvagePoint(s,offset)[1]-s.y-1.3;
  const add=(x,y,z,w,h,d,color,options)=>siteBox(s,offset+x,b+y,170+z,w,h,d,color,{wet:true,...options});
  // Open bow to the south. A submerged listening room and a ribbed cargo hold.
- const lab=s===stations.bay&&!offset;
+ const lab=s!==stations.wreck&&!offset;
  for(const k of [-1,1]){
   for(let j=-3;j<=3;j++){
    add(k*3,-1,j*1.6,.22,4.8,.19,lab?siteGreen:siteWood);
@@ -124,10 +125,12 @@ function buildTrailLandmarks(s){
  }
 }
 buildVault(stations.vault);
+buildSalvage(stations.cape,0);
 buildSalvage(stations.bay,0);
 buildSalvage(stations.bay,16);
 buildSalvage(stations.wreck,0);
 buildTrailLandmarks(stations.pass);
+buildTrailLandmarks(stations.saddle);
 buildTrailLandmarks(stations.pine);
 
 // Tether-free sonde. Its mesh and the flight instrument share the same drift.
@@ -162,7 +165,7 @@ function fieldLandmarks(){
   siteBox(ice,x,-.2,44,.16,3,.16,siteDark);
   siteBox(ice,x+.8,2,44,.76,.72,.07,siteGold,{trim:true});
  }
- for(const s of [stations.peak,stations.cape]){
+ for(const s of [stations.peak,stations.cape,stations.summit]){
   for(let j=0;j<7;j++){
    const r=Math.sqrt(49-j*j);
    siteBox(s,39,4+j,-36,r,1,r,j%2?siteSnow:siteStone);
@@ -180,6 +183,8 @@ function fieldLandmarks(){
    const low=2+j*.85+(j===2?1.7:0);
    siteBox(s,mast+.55+j*.62,-s.y+low,174.6,.31,9.5-low,.09,j===4?siteGold:siteSnow);
   }
+ }
+ for(const s of stationList.filter(s=>s.sea)){
   // Shore beacons leave an unobstructed lane north from the apron.
   for(const x of [-6,6]){
    const y=height(s.x+x,s.z+94)-s.y;

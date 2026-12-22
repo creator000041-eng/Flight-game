@@ -96,8 +96,8 @@ function campaignJournal(){
 
  add('small','CAMPAIGN   /   '+index+' OF '+operationsBook.length+' COMPLETE');
  if(!m){
-  add('h3','The vault is open');
-  add('p','The expedition archive is safe. Your improved airbrakes and landing jets stay with you in free flight.');
+  add('h3','The Last Expedition is complete');
+  add('p','Sandstone has shared your atlas with every field station. Your improved airbrakes and landing jets stay with you in free flight.');
  }else{
   add('h3',fieldChapters[chapter]+'  /  '+m.name);
   add('p',m.brief);
@@ -108,7 +108,7 @@ function campaignJournal(){
   if(job.site)add('span',(job.type==='race'?'South Gorge':stations[job.site].name)+'   ·   '+Math.round(localDistance(campaignTarget())/100)/10+' km',next);
   if(job.beacon)add('span','The beacon pulses every four seconds. Hold course during a gap.',next);
   if(job.type==='scan')add('span','Within '+job.radius+' m · Altitude '+(stations[job.site].y+70)+'–'+(stations[job.site].y+job.ceiling)+' m · Below '+job.limit+' km/h · Bank under 31° for '+job.seconds+' s',next);
-  if(job.point==='tower')add('span','Stand by the cabinet and turn toward the signal until it locks.',next);
+  if(job.point==='tower'||job.bearing!==undefined)add('span','Stand beside the instrument and turn toward the indicated bearing.',next);
   if(job.type==='ride')add('span','Post '+(routeState.post+1)+' of '+stations[job.site].trail.length+' · '+bindText('bike')+' to mount or dismount',next);
   if(job.type==='dive')add('span','Between the two shore posts, dive and follow the marker north. Descend before the roof. '+bindText('sprint')+' down · '+bindText('jump')+' up · '+bindText('dive')+' return',next);
   if(job.type==='touch')add('span','On foot · '+bindText('loot')+' at the marked object',next);

@@ -1,7 +1,7 @@
 // The next interaction is the checkpoint. Payloads are derived from that
 // checkpoint, so a reload cannot duplicate a delivery or lose a passenger.
-const fieldChapters=['First Flight','Beyond the Valley','The Wilderness','Forgotten Worlds'];
-const chapterStarts=[0,6,14,24];
+const fieldChapters=['First Flight','Beyond the Valley','The Wilderness','Forgotten Worlds','The Last Expedition'];
+const chapterStarts=[0,6,14,24,34];
 function chapterOf(i){return chapterStarts.findLastIndex(start=>i>=start)}
 const operationsBook=(()=>{
  const mission=(name,brief,...steps)=>({name,brief,steps});
@@ -9,6 +9,10 @@ const operationsBook=(()=>{
  const land=(site,load='',radius=110)=>({type:'land',site,load,radius,text:'Land at '+stations[site].name});
  const survey=(site,text,ceiling,radius,seconds,limit)=>({type:'scan',site,text,ceiling,radius,seconds,limit});
  const trail=(site,back=false)=>({site,type:'ride',back,text:back?'Return along the marked trail':'Follow the striped trail posts'});
+ const align=(site,point,to,text)=>{
+  const a=stations[site],b=stations[to];
+  return {...touch(site,point,text),bearing:Math.atan2(b.x-a.x,b.z-a.z)};
+ };
  const picture=(site,species)=>({type:'picture',site,text:'Photograph the '+species});
  const dive=(site,text,offset=0)=>({type:'dive',site,text,offset});
  return [
@@ -90,7 +94,19 @@ const operationsBook=(()=>{
   mission('The Lost Expedition','A torn sail is visible off Lantern Bay. Search underwater for the expedition seal and compare it with the archive.',
    survey('bay','Find the torn sail',520,1200,3,650),land('bay'),dive('bay','Recover the seal from the stern',16),land('archive','Seal'),touch('archive','east','Match the expedition seal')),
   mission('The Vault','The tide vault has two locks. Face sunrise at the eastern pillar and sunset at the western one. When the shutters open, walk inside.',
-   land('vault'),{...touch('vault','east','Set the dawn lock'),bearing:Math.PI/2},{...touch('vault','west','Set the dusk lock'),bearing:-Math.PI/2},touch('vault','vault','Enter the vault and recover the tide atlas'))
+   land('vault'),{...touch('vault','east','Set the dawn lock'),bearing:Math.PI/2},{...touch('vault','west','Set the dusk lock'),bearing:-Math.PI/2},touch('vault','vault','Enter the vault and recover the tide atlas')),
+  mission('The Final Coordinates','The atlas has a second chart sewn into its spine. Take it outside and tune the vault radio to the weather crew at Thunderhead.',
+   align('vault','tower','storm','Lock onto Thunderhead'),survey('storm','Trace the weather signal',690,1600,5,720),land('storm'),touch('storm','dock','Collect the weather log')),
+  mission('Beyond the Storm','A break in the cloud leads south. Read the instruments from the cockpit, then carry the forecast to Windgap Saddle.',
+   {...survey('storm','Record the cloud base',780,1500,5,720),cockpit:true},land('saddle','Weather log'),touch('saddle','tower','Relay the forecast to Sandstone')),
+  mission('The Lost Passage','The keeper hid a chart in the trail shelter. Ride out from the rack and bring it back before leaving the pass.',
+   touch('saddle','rack','Borrow a trail bike'),trail('saddle'),touch('saddle','cabin','Read the keeper’s chart'),trail('saddle',true)),
+  mission('Into the Abyss','The chart marks a submerged instrument room north of Starwatch Point. Swim between the shore lights and enter from the south.',
+   land('cape','Keeper’s chart'),dive('cape','Recover the solar filter'),touch('cape','lens','Read the summit bearing through the filter')),
+  mission('The Summit','Follow the bearing inland. Survey the ridge before landing at Sunrise Observatory and aim its telescope at Sandstone Field.',
+   survey('summit','Survey the summit shelf',850,1500,5,720),land('summit','Solar filter'),touch('summit','power','Power the observatory'),align('summit','lens','mesa','Sight Sandstone Field')),
+  mission('Sunward','Bring the finished atlas home. Fly a steady survey over the runway, land on the strip and send the route back to the summit.',
+   survey('mesa','Chart the home strip',520,1200,4,650),{...land('mesa','Completed atlas'),strip:true},align('mesa','tower','summit','Transmit the expedition atlas'))
 
  ];
 })();
@@ -163,7 +179,8 @@ function advanceRoute(){
  $('missionText').textContent='';
  saveRoute(routeState.index===6?'First Flight complete · Airbrakes improved':
   routeState.index===14?'Beyond the Valley complete · Landing jets improved':
-  routeState.index===24?'The Wilderness complete':!mission()?'Forgotten Worlds complete':
+  routeState.index===24?'The Wilderness complete':routeState.index===34?'Forgotten Worlds complete · The Last Expedition':
+  !mission()?'The Last Expedition complete · Atlas transmitted':
   previous.name+' complete · '+mission().name);
 }
 function trailLoan(){

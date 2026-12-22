@@ -22,8 +22,13 @@ runInNewContext([
   read('src/world/landmarks.js'),
   ...modules,
   `
-  assert.deepEqual([0,5,6,13,14,23,24,33].map(chapterOf),[0,0,1,1,2,2,3,3])
-  assert.equal(readCampaign({index:34,active:true}).active,false)
+  assert.deepEqual([0,5,6,13,14,23,24,33,34,39].map(chapterOf),[0,0,1,1,2,2,3,3,4,4])
+  assert.equal(readCampaign({index:40,active:true}).active,false)
+  routeState=readCampaign({index:34,active:false})
+  assert.equal(mission().name,'The Final Coordinates')
+  assert.equal(campaignOn(),false)
+  assert.equal(siteState(stations.vault),1)
+  routeState=readCampaign(null)
   let expDistancePos,walkVX,walkVZ,jumpVelocity,groundZoom
   const footGround=height
   routeState.active=true
@@ -65,7 +70,7 @@ runInNewContext([
     }
   }
   while(campaignOn()){
-    assert.ok(++steps<=101)
+    assert.ok(++steps<=122)
     const op=operation(),s=stations[op.site],target=campaignTarget()
     assert.deepEqual(readCampaign(JSON.parse(JSON.stringify(routeState))),routeState)
     if(steps===38){
@@ -116,7 +121,12 @@ runInNewContext([
       }
       riding=false
     }else if(op.type==='land'||op.type==='escort'){
-      mode='landed';pos=[s.x,s.y+3,s.z];campaignTick(.05)
+      mode='landed'
+      if(op.strip){
+        pos=[s.x,s.y+3,s.z+25];campaignTick(.05)
+        assert.equal(operation(),op,'A stop beside the strip must not count')
+      }
+      pos=[s.x,s.y+3,s.z];campaignTick(.05)
     }else{
       mode='flight';if(target)pos=target
       if(op.type==='drop'){
@@ -128,10 +138,13 @@ runInNewContext([
     }
     assert.notEqual(operation(),op,op.text)
   }
-  assert.equal(routeState.index,34)
-  assert.equal(steps,101)
+  assert.equal(routeState.index,40)
+  assert.equal(steps,122)
   assert.equal(chartedStations().size,stationList.length)
-  assert.equal(posts,84)
+  assert.equal(posts,108)
+  assert.equal(siteState(stations.cape),1)
+  assert.equal(readCampaign(routeState).active,false)
+  assert.equal(mission(),undefined)
   for(let z=-28;z>=-46;z--)assert.equal(stationBlocked(vault.x,vault.z+z,vault.y),false)
   assert.ok(stationBlocked(vault.x+6,vault.z-42,vault.y))
   assert.equal(expedition.stats.gorgeBest,30)
@@ -192,6 +205,10 @@ play=resume()
 blocked=true
 play(`
   assert.equal(scoreForBar(0).name,'Tide Tables')
+  const savedRoute=routeState
+  routeState=readCampaign({index:34,active:true})
+  assert.equal(scoreForBar(0).name,'Homeward Light')
+  routeState=savedRoute
   assert.equal(expedition.stats.gorgeBest,29.4)
   assert.equal(expedition.album.eagle.range,22)
   assert.ok(!expedition.album.invalid)

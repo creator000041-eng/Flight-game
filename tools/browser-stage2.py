@@ -35,6 +35,12 @@ cases = [
     (31, 3, 179700, 931.72, -289877, 0, 'f', (31, 4)),
     (32, 1, 60000, 16.72, -250731, math.pi, 'f', (32, 2)),
     (33, 2, 60016, -6.65, -275932, 0, 'f', (33, 3)),
+    (35, 0, 119970, 865.72, -259969, math.atan2(70000,26000), 'f', (35, 1)),
+    (36, 2, 139970, 1963.72, -278969, math.atan2(-178921,300434), 'f', (37, 0)),
+    (37, 2, 140451, 1984.72, -278893, 0, 'f', (37, 3)),
+    (38, 1, 60000, -8.25, -250537, 0, 'f', (38, 2)),
+    (39, 3, 100000, 3404.72, -135026, math.atan2(-138921,156434), 'f', (40, 0)),
+    (40, 2, -38951, 1128.72, 21465, math.atan2(138921,-156434), 'f', (41, 0)),
     (34, 3, 120000, 865.72, -260044, math.pi, 'f', (35, 0)),
 ]
 
@@ -84,19 +90,19 @@ def run(browser, case, preset, url):
                 for(let i=0;i<10;i++)t.push(await new Promise(requestAnimationFrame));
                 return t.slice(1).map((v,i)=>v-t[i])}""")
             print('median animation interval (ms)', round(statistics.median(samples), 1))
-        if number == 34:
+        if number == 40:
             page.keyboard.press('j')
             journal = page.locator('#campaign')
-            journal.get_by_text('The vault is open', exact=True).wait_for()
-            journal.get_by_text('Field stations · 18', exact=True).click()
+            journal.get_by_text('The Last Expedition is complete', exact=True).wait_for()
+            journal.get_by_text('Field stations · 20', exact=True).click()
             journal.get_by_role('button', name='Lantern Bay').click()
             page.locator('#chartMap').wait_for()
             page.keyboard.press('j')
             journal.get_by_role('button', name='Replay Canyon Run').click()
             journal.get_by_role('button', name='End time trial').click()
-            journal.get_by_text('The vault is open', exact=True).wait_for()
+            journal.get_by_text('The Last Expedition is complete', exact=True).wait_for()
             checkpoint = page.evaluate("JSON.parse(localStorage.getItem('flight.discovery.v2')).campaign")
-            assert checkpoint['index'] == 34 and not checkpoint['active']
+            assert checkpoint['index'] == 40 and not checkpoint['active']
         assert not errors, errors
         print('PASS', number, preset, flush=True)
     except Exception:

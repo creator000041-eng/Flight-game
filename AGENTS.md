@@ -5,7 +5,7 @@
 These are project-wide instructions for coding agents. Read [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) before changing anything. The repository is `creator000041-eng/Flight-game`; the game is now called **Sunward** (formerly Flight).
 
 - Work on `development`. Check the current branch, working tree and recent commits before editing. Preserve user changes. Never push to, merge into, force-update, or deploy `main` without explicit authorization.
-- The overhaul is deliberately staged. Stage 1 is implemented; retired Meridian code has been removed. The owner authorized Stage 2 on development. **Do not start Stage 3 without explicit authorization.**
+- The overhaul is deliberately staged. Stage 1 is implemented; retired Meridian code has been removed. The owner authorized Stage 3 on development. Release and main remain separate decisions.
 - Keep the game original. Do not use copyrighted game assets or reproduce another game's specific maps, UI or designs.
 - Do not add a secret testing key, URL test mode (including `?test=1`), production cheats, or a retry-ring system. Put regression harnesses in `tools/`.
 - Do not create a CrazyGames ZIP unless requested. Keep GitHub Pages and offline HTML playable. Do not assume portal acceptance.
@@ -38,7 +38,7 @@ node tools/build.mjs --standalone
 - `src/manifest.json` determines concatenation order for game and worker code. Source files share one private lexical scope; they are not independently imported ES modules. Preserve initialization ordering, function hoisting, shared units and state ownership. Add files to the correct manifest arrays if splitting a subsystem.
 - Terrain/scenery workers assemble shared deterministic generation code. Keep shared terrain, water, station geometry and collision independent of browser-only APIs. Keep mesh/accounting agreement across physics, renderer and workers.
 - `src/campaign/` owns the new campaign: mission definitions/checkpoints (`routes.js`), execution conditions (`operations.js`), visible structures and collision (`structures.js` and `sites.js`), HUD/journal/warp targets (`panel.js`). Shared station terrain is `src/world/outposts.js`. Do not resurrect the retired ring routes or create competing quest state.
-- Preserve stable mission IDs/order and checkpoint semantics, or explicitly migrate/reset campaign progress when changing them. Update the campaign panel's chapter/completion handling and tests when adding chapters; they currently cover four chapters.
+- Preserve stable mission IDs/order and checkpoint semantics, or explicitly migrate/reset campaign progress when changing them. Update the campaign panel's chapter/completion handling and tests when adding chapters; they currently cover five chapters.
 - Other ownership: `core/` for input/session/frame/save location; `flight/` for flight dynamics; `bike/` for bicycle simulation; `game/` for walking, diving, upgrades, settlements, progression; `world/` for deterministic generation; `render/` for WebGL/streaming; `audio/` for music/ambience; `ui/` under src for instruments, guide and notifications; `quests/` only for warp and optional rewards.
 - Retain asset licenses and relative paths suitable for GitHub project Pages and file-based offline play. Avoid new remote dependencies where possible.
 
@@ -53,4 +53,4 @@ node tools/build.mjs --standalone
 
 ## Current milestone
 
-Stage 1 covers First Flight and Beyond the Valley (14 missions, 37 checkpoints/steps, 48 bike posts exercised by the current test). Stage 2 is implemented on development with 34 missions, 101 steps and 84 posts across the full campaign. Stage 3 remains gated. The full recovered campaign outline, implementation inventory, future-stage boundaries and known risks are in PROJECT_HANDOFF.md. Use the actual checked-out source as the authority if this historical handoff and code disagree.
+Stage 1 covers First Flight and Beyond the Valley (14 missions, 37 checkpoints/steps, 48 bike posts exercised by the current test). Stage 2 is implemented on development with 34 missions, 101 steps and 84 posts across the full campaign. Stage 3 is in progress with 40 missions, 122 steps and 108 posts in total. The full recovered campaign outline, implementation inventory, future-stage boundaries and known risks are in PROJECT_HANDOFF.md. Use the actual checked-out source as the authority if this historical handoff and code disagree.
