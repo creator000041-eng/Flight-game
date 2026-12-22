@@ -38,12 +38,12 @@ void main(){
 const cloudFS=`${depthHeader}precision highp float;varying float depth;varying vec2 local;varying vec3 relative;uniform vec3 fog;uniform float phase,flightSpeed,slice,kind,opacity,fade,dayLight;
 float hash2(vec2 p){p=mod(p,4096.);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),mix(hash2(i+vec2(0.,1.)),hash2(i+vec2(1.,1.)),f.x),f.y);}
-void main(){if(depth<.08)discard;float d=length(relative);float detail=(1.-smoothstep(1400.,6500.,flightSpeed))*(1.-smoothstep(18000.,65000.,d));vec2 p=local;float edge=1.-smoothstep(.40,.98,length(p)+.16*(n(p*4.+phase)-.5));float f=0.;float z=abs(slice);vec2 shift=vec2(phase,phase*.71);if(kind<.5){vec2 q=p*3.3+shift;f=.65*n(q)+.24*n(q*2.1+9.)+.11*mix(.5,n(q*5.),detail);f=smoothstep(.25,.63,f);}
+void main(){if(depth<.08)discard;float d=length(relative);float detail=(1.-smoothstep(1400.,6500.,flightSpeed))*(1.-smoothstep(18000.,65000.,d));vec2 p=local;float edge=1.-smoothstep(.34,.90,length(p)+.16*(n(p*4.+phase)-.5));float f=0.;float z=abs(slice);vec2 shift=vec2(phase,phase*.71);if(kind<.5){vec2 q=p*3.3+shift;f=.65*n(q)+.24*n(q*2.1+9.)+.11*mix(.5,n(q*5.),detail);f=smoothstep(.25,.63,f);}
 else if(kind<1.5){vec2 q=p*vec2(3.,5.)+shift;f=smoothstep(.32,.66,.72*n(q)+.28*n(q*2.1));}
 else if(kind<2.5){vec2 q=vec2(p.x*2.4,p.y*15.+sin(p.x*3.+phase)*1.6+p.x*p.x*2.)+shift;float fibers=n(q*vec2(1.,2.3));float body=n(q*vec2(.85,.43));f=smoothstep(.35,.75,.57*body+.43*fibers)*smoothstep(.18,.55,n(p*vec2(2.,4.)+shift));}
 else if(kind<3.5){vec2 q=p*vec2(4.,5.)+shift;f=smoothstep(.38,.70,.72*n(q)+.28*n(q*2.3));}
 else{vec2 q=p*3.8+shift;f=smoothstep(.23,.64,.73*n(q)+.27*n(q*2.2));}
-float profile=1.-z*z*.60;float alpha=f*edge*profile*opacity*fade*smoothstep(20.,160.,d);float haze=1.-exp(-d*.000017);alpha*=1.-haze*.83;if(alpha<.008)discard;float top=smoothstep(-100.,100.,-relative.y);float shade=n(p*3.+shift+vec2(.4,-.2));vec3 dark=kind>3.5?vec3(.38,.43,.51):vec3(.62,.67,.73);vec3 light=kind>3.5?vec3(.87,.89,.91):vec3(.99,.99,.97);vec3 cloud=mix(dark,light,clamp(.38+shade*.43+top*.25+slice*.13,0.,1.));${depthWrite}cloud*=mix(vec3(.40,.52,.76),vec3(1.),dayLight)*(.24+.76*dayLight);gl_FragColor=vec4(mix(cloud,fog,haze),alpha);}`;
+float profile=1.-z*z*.60;float alpha=f*edge*profile*opacity*fade*smoothstep(35.,260.,d);float haze=1.-exp(-d*.000017);alpha*=1.-haze*.83;if(alpha<.008)discard;float top=smoothstep(-100.,100.,-relative.y);float shade=n(p*3.+shift+vec2(.4,-.2));vec3 dark=kind>3.5?vec3(.38,.43,.51):vec3(.62,.67,.73);vec3 light=kind>3.5?vec3(.87,.89,.91):vec3(.99,.99,.97);vec3 cloud=mix(dark,light,clamp(.38+shade*.43+top*.25+slice*.13,0.,1.));${depthWrite}cloud*=mix(vec3(.40,.52,.76),vec3(1.),dayLight)*(.24+.76*dayLight);gl_FragColor=vec4(mix(cloud,fog,haze),alpha);}`;
 const cloudProgram=gl.createProgram();gl.attachShader(cloudProgram,shader(gl.VERTEX_SHADER,cloudVS));gl.attachShader(cloudProgram,shader(gl.FRAGMENT_SHADER,cloudFS));gl.linkProgram(cloudProgram);if(!gl.getProgramParameter(cloudProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(cloudProgram));const cloudA=gl.getAttribLocation(cloudProgram,'corner'),cloudU={};for(const n of ['eye','forward','right','up','fog','aspect','focal','level','angle','center','radii','phase','flightSpeed','slice','kind','opacity','fade','rise','dayLight'])cloudU[n]=gl.getUniformLocation(cloudProgram,n);const cloudBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,cloudBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,-1,1,1,-1,1]),gl.STATIC_DRAW);
 // Stable, sparse weather cells. Cloud bases and dimensions vary independently by formation.
 function cloudRandom(x,z,k){let n=Math.imul(x+Math.imul(k,317),374761393)^Math.imul(z-Math.imul(k,911),668265263);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;}
@@ -73,7 +73,13 @@ for(const s of systems){
  const u=(dx*c+dz*sn)/s.rx,v=(dz*c-dx*sn)/s.rz;
  cloudEntry=Math.max(cloudEntry,.8*clamp((.9-u*u-v*v)*5,0,1)*Math.min(1,dy*8,(1-dy)*8));
 }
-systems.sort((a,b)=>a.dist-b.dist);let cq=onGround()&&cfg.groundClouds===1?0:cfg.quality;let layers=[];for(let s of [...systems.filter(s=>s.kind!==2).slice(0,[4,9,20][cq]),...systems.filter(s=>s.kind===2).slice(0,[3,7,15][cq])]){let count=s.kind===2?2:s.kind===4?6:s.kind===0?5:3;if(s.dist>35000||cq===0)count=Math.min(count,cq===0?2:3);else if(cq===1)count=Math.min(count,4);if(s.dist>65000)count=Math.min(count,2);for(let i=0;i<count;i++){let t=count===1?.5:i/(count-1),slice=t*2-1,shape=s.kind===4?(t>.8?1.12:.65+.4*Math.sin(t*2.7)):s.kind===0?.67+.33*Math.sin(t*Math.PI):.94+.06*Math.sin(t*Math.PI),level=s.base+t*s.thick;
+systems.sort((a,b)=>a.dist-b.dist);let cq=onGround()&&cfg.groundClouds===1?0:cfg.quality;let layers=[];
+let lowBudget=[4,9,20][cq],highBudget=[3,7,15][cq];
+for(const s of systems){
+ if(!lowBudget&&!highBudget)break;
+ if(s.kind===2){if(!highBudget)continue;highBudget--}
+ else{if(!lowBudget)continue;lowBudget--}
+ let count=s.kind===2?2:s.kind===4?6:s.kind===0?5:3;if(s.dist>35000||cq===0)count=Math.min(count,cq===0?2:3);else if(cq===1)count=Math.min(count,4);if(s.dist>65000)count=Math.min(count,2);for(let i=0;i<count;i++){let t=count===1?.5:i/(count-1),slice=t*2-1,shape=s.kind===4?(t>.8?1.12:.65+.4*Math.sin(t*2.7)):s.kind===0?.67+.33*Math.sin(t*Math.PI):.94+.06*Math.sin(t*Math.PI),level=s.base+t*s.thick;
  // Opposing slopes give volume from the side and retain coverage overhead.
  const puff=s.kind===0||s.kind===4;
  const rise=(i%2?-1:1)*(puff?Math.max(.62*s.thick,.22*s.rx):s.thick*.48);
@@ -82,7 +88,10 @@ systems.sort((a,b)=>a.dist-b.dist);let cq=onGround()&&cfg.groundClouds===1?0:cfg
  const angle=s.angle+(puff?i*1.2:0),width=s.rz*shape;
  const facing=Math.abs(width*(level-camera[1])+rise*(Math.sin(angle)*(x-camera[0])-Math.cos(angle)*(z-camera[2])));
  const incidence=facing/(Math.hypot(width,rise)*Math.max(1,Math.hypot(x-camera[0],level-camera[1],z-camera[2])));
- const edgeFade=clamp(incidence/(puff?.15:.035),0,1);
+ // Soften grazing views and skip sheets below the shader's alpha cutoff.
+ const weight=clamp(incidence/(puff?.23:.075),0,1);
+ const edgeFade=weight*weight*(3-2*weight);
+ if(edgeFade*s.fade*s.opacity<.008)continue;
  layers.push({...s,x,z,level,slice,shape,rise,angle,fade:s.fade*edgeFade,
    depth:(x-camera[0])*cf[0]+(level-camera[1])*cf[1]+(z-camera[2])*cf[2]});
 }}

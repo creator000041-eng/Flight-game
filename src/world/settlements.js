@@ -35,5 +35,14 @@ function townLayout(t){
 function townSite(t){if(!t)return null;if(TOWN_CACHE.has(t.id))return TOWN_CACHE.get(t.id);let result=null;const center=rawHeight(t.x,t.z);if(center>8&&center<12000){let lo=center,hi=center,valid=true;for(let dx of [-64,-32,0,32,64])for(let dz of [-48,0,48]){let h=rawHeight(t.x+dx,t.z+dz);lo=Math.min(lo,h);hi=Math.max(hi,h);}if(hi-lo>52)valid=false;let buildings=townLayout(t);if(valid){for(let p of [{x:0,z:0,sx:12,sz:12},...buildings]){let x=t.x+p.x,z=t.z+p.z,h=rawHeight(x,z);if(h<5||!dryFootprint(x,z,Math.max(p.sx,p.sz)+3)){valid=false;break;}for(let dx of [-p.sx,p.sx])for(let dz of [-p.sz,p.sz])if(Math.abs(rawHeight(x+dx,z+dz)-h)>11)valid=false;if(!valid)break;}}if(valid){for(let p of buildings){let x=t.x+p.x,z=t.z+p.z,hs=[];for(let dx of [-p.sx,0,p.sx])for(let dz of [-p.sz,0,p.sz])hs.push(rawHeight(x+dx,z+dz));hs.sort((a,b)=>a-b);p.floor=Math.max(5,hs[2]);}result={...t,buildings,y:center};}}TOWN_CACHE.set(t.id,result);if(TOWN_CACHE.size>768)TOWN_CACHE.delete(TOWN_CACHE.keys().next().value);return result;}
 let townI=NaN,townJ=NaN,townLast=null;function townAt(x,z,pad=0){const i=Math.floor(x/TOWN_CELL),j=Math.floor(z/TOWN_CELL);if(i!==townI||j!==townJ){townI=i;townJ=j;townLast=townCandidate(i,j);}const t=townLast;if(!t||Math.abs(x-t.x)>TOWN_RADIUS+pad||Math.abs(z-t.z)>TOWN_RADIUS+pad)return null;return townSite(t);}
 function townClearing(x,z,pad=0){return !!townAt(x,z,pad)||stationClearing(x,z,pad);}
+// A neighbouring terrace can overlap a lot. Bound every supporting
+// vertex, including those just outside the walls, by the lowest floor.
+function foundationHeight(t,x,z,h,step){
+ for(const p of t.buildings){
+  if(Math.abs(x-t.x-p.x)<=p.sx+step&&Math.abs(z-t.z-p.z)<=p.sz+step)
+   h=Math.min(h,p.floor);
+ }
+ return h;
+}
 function terraceHeight(x,z,h,paint){const site=outpostAt(x,z);if(site)return stationGrade(site,x,z,h,paint);let t=townAt(x,z);if(!t)return h;let X=x-t.x,Z=z-t.z,best=0,out=h;{let w=1-smooth(6,14,Math.hypot(X,Z));out=lerp(h,t.y,w);}for(let p of t.buildings){let dx=Math.max(0,Math.abs(X-p.x)-p.sx-3),dz=Math.max(0,Math.abs(Z-p.z)-p.sz-3),d=Math.hypot(dx,dz),w=1-smooth(0,10,d);if(w>best){best=w;out=lerp(h,p.floor,w);}}return out;}
 

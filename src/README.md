@@ -46,4 +46,4 @@ node tools/build.mjs --standalone
 SUNWARD_PAGE=dist/Sunward.html SUNWARD_PRESET=Ultra python tools/browser-stage2.py 23 26 34
 ```
 
-Omit mission numbers to check all 26 Stage 2 and 3 scenarios. Set `SUNWARD_SHOTS` to a local directory to capture selected scenes. The harness checks saved interactions and journal behavior. A full playthrough and device profiling remain separate tasks.
+Omit mission numbers to check all 27 Stage 2 and 3 scenarios, including a walk-in arrival at Juniper Station. Set `SUNWARD_SHOTS` to a local directory to capture selected scenes. The harness checks saved interactions and journal behavior. A full playthrough and device profiling remain separate tasks.

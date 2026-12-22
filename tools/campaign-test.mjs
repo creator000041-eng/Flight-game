@@ -121,7 +121,19 @@ runInNewContext([
       }
       riding=false
     }else if(op.type==='land'||op.type==='escort'){
-      mode='landed'
+      mode='walk';park={p:[s.x+320,s.y+3,s.z]}
+      pos=[s.x+5,s.y+1.72,s.z]
+      riding=true;campaignTick(.05);assert.equal(operation(),op)
+      riding=false
+      if(op.type==='escort'||op.strip||op.load==='Courier'){
+        campaignTick(.05);assert.equal(operation(),op)
+      }else{
+        assert.equal(jobPosition(op)[0],s.x)
+        const checkpoint={...routeState}
+        campaignTick(.05);assert.notEqual(operation(),op)
+        routeState=checkpoint
+      }
+      park=null;mode='landed'
       if(op.strip){
         pos=[s.x,s.y+3,s.z+25];campaignTick(.05)
         assert.equal(operation(),op,'A stop beside the strip must not count')

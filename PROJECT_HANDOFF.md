@@ -8,6 +8,13 @@ A completed Stage 2 save opens paused at mission 35. Select Resume campaign in t
 
 Runway approaches refine terrain before the strip enters draw range. Keep a full terrain cell of level ground beyond the threshold to prevent interpolated terrain clipping the pavement. The temporary recording controls inherited from development are now in source so rebuilding preserves them. Review their removal before release.
 
+### Stage 3 field checks
+
+- Settlement floors sit 24 cm above their lot grade. Terrain tiles of 60–480 m cap supporting vertices under each building while the detailed mesh streams. Recheck doorways and stairs on sloped lots after changing tile resolution.
+- Use linear clip coordinates for terrain, buildings, trails, pavement and cloud sheets. Logarithmic depth belongs in the fragment shader. Applying the logarithm to vertices behind the camera clipped large triangles directly ahead of the player.
+- For ordinary field arrivals, land nearby and walk within the marked radius on foot. Dismount first. A loose lens still needs securing at the aircraft. Runway drills and courier transport require the aircraft at the destination.
+- Cloud sheets fade at grazing angles and near the eye. A 100-view scripted sample at 1,800 m with an 85 km view reduced submitted cloud draws from 1,400 to 1,335 on Low and 5,042 to 4,776 on Ultra. This measures submission counts only. Profile frame times on hardware separately.
+
 ### Playing the new chapters
 
 A finished Stage 1 save remains paused at index 14. Select Resume campaign in the journal to fly to Juniper Station. The chapter log lists all five chapters. Field stations lists sites reached through completed operations and opens the map at each site.

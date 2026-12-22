@@ -43,6 +43,16 @@ console.log('Terrain, water, ground and scenery worker checks passed.')
 const sky = readFileSync('src/render/sky.js','utf8')
 const vertex = sky.split('const cloudVS=\x60')[1].split('\x60;')[0]
 assert.doesNotMatch(vertex.slice(vertex.indexOf('void main'),vertex.indexOf('float z=')),/\b(right|up|forward)\b/)
+// Even when a runway or cloud spans the eye, geometry in front of
+// the near plane must stay between both clip planes before depth writes.
+const shaderSource=readFileSync('src/render/webgl.js','utf8')
+const projection=shaderSource.match(/const projection="([^"]+)"/)[1]
+const clip=z=>runInNewContext(projection,{z})
+for(const extent of [30,152,7000]){
+  const t=(extent+1)/(2*extent)
+  const z=clip(-extent)*(1-t)+clip(extent)*t
+  assert.ok(z>=-1&&z<=1,'Missing surface one metre ahead')
+}
 const layers = []
 const gl = new Proxy({
   uniform1f:(key,value)=>layers.push([key,value]),
@@ -99,6 +109,26 @@ runInNewContext([
   'const SIZE=960,cfg={};',
   startup.slice(startup.indexOf('function runwayApproachTile'),startup.indexOf('const initialTiles')),
   `
+  // A sloped settlement, including walls that cross grid boundaries.
+  const village=townSite(townCandidate(-5,5))
+  for(const size of [60,120,240,480]){
+    cfg.groundDetail=0
+    const p=village.buildings[0]
+    const x=Math.floor((village.x+p.x)/size),z=Math.floor((village.z+p.z)/size)
+    const n=resolutionFor(x,z,size),cell=size/n
+    assert.ok(cell<=10)
+    const {vertices}=buildTerrain(x,z,n,size)
+    let checked=0
+    for(let i=0;i<(n+1)**2;i++){
+      const dx=vertices[i*6]+x*size-village.x,dz=vertices[i*6+2]+z*size-village.z
+      for(const house of village.buildings){
+        if(Math.abs(dx-house.x)>house.sx+cell||Math.abs(dz-house.z)>house.sz+cell)continue
+        assert.ok(vertices[i*6+1]<house.floor+.24)
+        checked++
+      }
+    }
+    assert.ok(checked)
+  }
   for(const s of runways){
     for(const size of [15360,7680,3840,1920,960,480,240,120,60]){
       for(let x=Math.floor((s.x-152)/size);x<=Math.floor((s.x+152)/size);x++)

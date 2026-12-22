@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 
 # Mission, step, world coordinates (eye height), heading, input, expected save.
 cases = [
+    (15, 1, 110028, 1011.72, -255967, 0, '', (15, 2)),
     (15, 2, 110028, 1011.72, -255967, 0, 'f', (16, 0)),
     (16, 3, 189946, 2198.72, -233971, 0, 'f', (17, 0)),
     (17, 0, 190000, 2198.72, -234005, math.pi, 'ph', (18, 0)),
@@ -61,6 +62,8 @@ def run(browser, case, preset, url):
         loc = dict(p=[x, y, z], yaw=yaw, pitch=.39 if number == 17 else 0,
                    roll=0, speed=130 if mode == 'flight' else 0, mode=mode,
                    berth=dict(p=[x+16, max(y, 14)+1, z+10], yaw=0))
+        if (number, step) == (15, 1):
+            loc['berth']['p'] = [110280, 1013, -256000]
         if y < 0:
             loc.update(shore=[60000, z-69], berth=dict(p=[60000, 17, z-168], yaw=0))
         save = dict(campaign=dict(index=number-1, step=step, active=True))

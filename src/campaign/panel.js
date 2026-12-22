@@ -17,6 +17,7 @@ function routePrompt(job){
  if(mode==='takeoff')return 'Climbing away';
  if(mode==='landed'){
   if(!groundReady())return 'Loading local terrain';
+  if(allowsFootArrival(job)&&townDist(s)<900)return key('board')+' · Walk to '+s.name+' or reposition';
   if(job.type==='land')return key('land')+' · Take off and reposition';
   return ['touch','ride','escort','picture','dive'].includes(job.type)?key('board')+' · Step outside':key('land')+' · Take off';
  }
@@ -28,6 +29,7 @@ function routePrompt(job){
   if(swim)return key('dive')+' · Return to shore';
   if(tumble)return 'Recover your footing';
   if(routeState.loose&&park)return localDistance(park.p)<24?key('loot')+' · Tighten the straps':'Return to your ship to secure the lens';
+  if(park&&allowsFootArrival(job))return riding?key('bike')+' · Dismount at the field':'Walk to '+s.name+' · Within '+job.radius+' m';
   if(s&&townDist(s)<900){
    if(job.type==='ride'){
     if(!riding)return key('bike')+' · Ride from open ground';
