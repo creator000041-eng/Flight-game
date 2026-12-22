@@ -40,13 +40,7 @@ function audioImpact(kind,force){
  }
 }
 function movementAudio(enabled,now,habitat){
- const bus=expAudio.game,flight=enabled&&['flight','landing','takeoff'].includes(mode);
- const launch=mode==='takeoff',landingNow=mode==='landing';
- const thrust=flight?(launch?.96:landingNow?.35+.54*air.brake:clamp(air.spool,0,1)):0;
- const velocity=clamp(speed/350,0,1);
- loopVoice('engine',bus,flight?.032+.055*thrust:0,300+550*thrust,49+42*thrust+27*velocity,null,'triangle');
- loopVoice('jet',bus,flight?.024+.14*thrust*thrust:0,245+thrust*960,1+thrust*.65);
- loopVoice('boost',bus,flight&&held('boost')?.056*thrust:0,1900,123+thrust*60,null,'sine');
+ const bus=expAudio.game;
  const bike=enabled&&riding&&!swim&&!ride.air&&bikeSpeed>.25;
  const v=bike?clamp(bikeSpeed/15,0,1):0;
  const [,hz,pitch,rough]=surfaces[bike?audioSurface(pos[0],pos[2],habitat):'road'];

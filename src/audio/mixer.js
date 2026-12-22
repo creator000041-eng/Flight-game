@@ -31,26 +31,23 @@ function targetAudio(param,value,time=.18){
  param._sunwardTarget=value;
  param.setTargetAtTime(value,ac.currentTime,time);
 }
-function loopVoice(id,bus,level,hz,rate,dir=null,wave=''){
+function loopVoice(id,bus,level,hz,rate,dir=null){
  if(id==="forest"&&bankPending)return;
  const loops=expAudio.loops;
  let voice=loops.get(id);
  if(!voice&&level<.0001)return;
  if(!voice){
-  const src=wave?ac.createOscillator():ac.createBufferSource();
+  const src=ac.createBufferSource();
   const filter=ac.createBiquadFilter(),gain=ac.createGain(),p=dir?audioPanner(bus.gain):null;
   const forest=id==='forest'&&fieldSamples;
-  if(wave)src.type=wave;
-  else{
-   src.buffer=forest||expAudio.noise;src.loop=true;
-   if(forest){src.loopStart=13.5;src.loopEnd=25.5}
-  }
-  gain.gain.value=0;filter.type=wave||forest?'lowpass':'bandpass';
-  filter.Q.value=wave||forest?.45:.66;filter.frequency.value=hz;
-  const pitch=wave?src.frequency:src.playbackRate;
+  src.buffer=forest||expAudio.noise;src.loop=true;
+  if(forest){src.loopStart=13.5;src.loopEnd=25.5}
+  gain.gain.value=0;filter.type=forest?'lowpass':'bandpass';
+  filter.Q.value=forest?.45:.66;filter.frequency.value=hz;
+  const pitch=src.playbackRate;
   pitch.value=rate;
   src.connect(filter);filter.connect(gain);gain.connect(p||bus.gain);
-  if(wave)src.start();else src.start(0,forest?13.5:Math.random()*2);
+  src.start(0,forest?13.5:Math.random()*2);
   voice={src,filter,gain,p,pitch,quiet:null};
   loops.set(id,voice);
  }

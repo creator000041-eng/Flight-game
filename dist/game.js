@@ -1844,7 +1844,7 @@ function updateExp(t,dt){if(active&&!photo){
  }
 }
 worldWeather={kind,strength,storm:kind==='Thunderstorm'?strength:0};}if(tick%8===1){scanLandmarks(t);let visited=townList.find(v=>townDist(v)<350);if(visited&&!expedition.sites['town:'+visited.id]){expedition.sites['town:'+visited.id]={name:visited.id==='lumen'?'Lumen Outpost':'Settlement',kind:'town',x:visited.x,z:visited.z,looted:!!progress.claimed[visited.id]};dirtyExp();}}}
-let clock=expDay?expedition.clock:.5,sun=Math.sin((clock-.25)*Math.PI*2);worldLight=.20+.80*smooth(-.14,.22,sun);worldTwilight=(1-smooth(.04,.32,Math.abs(sun)))*smooth(-.27,.02,sun);worldAurora=(1-smooth(-.35,-.04,sun))*((snowBiomes.has(expedition.cells[expCell])||Math.abs(pos[2])>900000)&&noise(pos[0]/55000,Math.floor(clock*4))>.48?1:0);if(!expWeather)worldWeather={kind:'Clear',strength:0,storm:0};weatherClock+=active?dt:0;shock=Math.max(0,shock-dt);const sonic=soundSpeed();let mach=speed>sonic*(wasMach?.978:1);if(active&&mode==='flight'&&!photo&&mach&&!wasMach){shock=1.25;sonicSound();}wasMach=mach;}
+let clock=expDay?expedition.clock:.5,sun=Math.sin((clock-.25)*Math.PI*2);worldLight=.20+.80*smooth(-.14,.22,sun);worldTwilight=(1-smooth(.04,.32,Math.abs(sun)))*smooth(-.27,.02,sun);worldAurora=(1-smooth(-.35,-.04,sun))*((snowBiomes.has(expedition.cells[expCell])||Math.abs(pos[2])>900000)&&noise(pos[0]/55000,Math.floor(clock*4))>.48?1:0);if(!expWeather)worldWeather={kind:'Clear',strength:0,storm:0};weatherClock+=active?dt:0;shock=Math.max(0,shock-dt);const sonic=soundSpeed();let mach=speed>sonic*(wasMach?.978:1);if(active&&mode==='flight'&&!photo&&mach&&!wasMach){shock=1.25;}wasMach=mach;}
 function worldFog(){let n=worldLight,w=worldWeather.strength,tw=worldTwilight;return [(.62*n+.035*(1-n))*(1-w*.24)+tw*.285,(.74*n+.055*(1-n))*(1-w*.22)+tw*.093,Math.max(.025,(.85*n+.105*(1-n))*(1-w*.18)-tw*.044)];}
 // Wildlife: deterministic habitat groups; geometry cached once per species/pose.
 const animalSpecs={
@@ -1995,26 +1995,23 @@ function targetAudio(param,value,time=.18){
  param._sunwardTarget=value;
  param.setTargetAtTime(value,ac.currentTime,time);
 }
-function loopVoice(id,bus,level,hz,rate,dir=null,wave=''){
+function loopVoice(id,bus,level,hz,rate,dir=null){
  if(id==="forest"&&bankPending)return;
  const loops=expAudio.loops;
  let voice=loops.get(id);
  if(!voice&&level<.0001)return;
  if(!voice){
-  const src=wave?ac.createOscillator():ac.createBufferSource();
+  const src=ac.createBufferSource();
   const filter=ac.createBiquadFilter(),gain=ac.createGain(),p=dir?audioPanner(bus.gain):null;
   const forest=id==='forest'&&fieldSamples;
-  if(wave)src.type=wave;
-  else{
-   src.buffer=forest||expAudio.noise;src.loop=true;
-   if(forest){src.loopStart=13.5;src.loopEnd=25.5}
-  }
-  gain.gain.value=0;filter.type=wave||forest?'lowpass':'bandpass';
-  filter.Q.value=wave||forest?.45:.66;filter.frequency.value=hz;
-  const pitch=wave?src.frequency:src.playbackRate;
+  src.buffer=forest||expAudio.noise;src.loop=true;
+  if(forest){src.loopStart=13.5;src.loopEnd=25.5}
+  gain.gain.value=0;filter.type=forest?'lowpass':'bandpass';
+  filter.Q.value=forest?.45:.66;filter.frequency.value=hz;
+  const pitch=src.playbackRate;
   pitch.value=rate;
   src.connect(filter);filter.connect(gain);gain.connect(p||bus.gain);
-  if(wave)src.start();else src.start(0,forest?13.5:Math.random()*2);
+  src.start(0,forest?13.5:Math.random()*2);
   voice={src,filter,gain,p,pitch,quiet:null};
   loops.set(id,voice);
  }
@@ -2112,13 +2109,7 @@ function audioImpact(kind,force){
  }
 }
 function movementAudio(enabled,now,habitat){
- const bus=expAudio.game,flight=enabled&&['flight','landing','takeoff'].includes(mode);
- const launch=mode==='takeoff',landingNow=mode==='landing';
- const thrust=flight?(launch?.96:landingNow?.35+.54*air.brake:clamp(air.spool,0,1)):0;
- const velocity=clamp(speed/350,0,1);
- loopVoice('engine',bus,flight?.032+.055*thrust:0,300+550*thrust,49+42*thrust+27*velocity,null,'triangle');
- loopVoice('jet',bus,flight?.024+.14*thrust*thrust:0,245+thrust*960,1+thrust*.65);
- loopVoice('boost',bus,flight&&held('boost')?.056*thrust:0,1900,123+thrust*60,null,'sine');
+ const bus=expAudio.game;
  const bike=enabled&&riding&&!swim&&!ride.air&&bikeSpeed>.25;
  const v=bike?clamp(bikeSpeed/15,0,1):0;
  const [,hz,pitch,rough]=surfaces[bike?audioSurface(pos[0],pos[2],habitat):'road'];
@@ -2208,10 +2199,12 @@ function updateEnvAudio(){
  const velocity=riding?bikeSpeed:ground?Math.hypot(walkVX,walkVZ):speed;
  const wx=windX-velocity*Math.sin(yaw),wz=windZ-velocity*Math.cos(yaw);
  const heightFactor=clamp(y/8500,0,1);
- const wind=clamp(Math.log1p(Math.hypot(wx,wz)/24)/3.6,0,1);
+ // Flight speed is already air-relative. Keep the wind soft even at Mach speeds.
+ const wind=ground?clamp(Math.log1p(Math.hypot(wx,wz)/24)/3.6,0,1)
+                  :clamp(Math.log1p(Math.max(0,speed)/65)/3.6,0,1);
  const gust=.89+.08*Math.sin(now*.69)+.03*Math.sin(now*1.87);
- const airGain=(.035+wind*.25)*gust*(1-.42*heightFactor)*(cock?.38:1);
- loopVoice('wind',env,enabled&&!swim?airGain:0,240+950*wind+350*heightFactor,.7+wind,[wx,.4,wz]);
+ const airGain=(ground?.035+wind*.25:.018+wind*.085)*gust*(1-.42*heightFactor)*(cock?.38:1);
+ loopVoice('wind',env,enabled&&!swim?airGain:0,ground?240+950*wind+350*heightFactor:220+520*wind+120*heightFactor,.7+wind,[wx,.4,wz]);
  const [level,freq]=climates[habitat]||climates.plains;
  const storm=worldWeather.strength;
  const wet=['Rain','Thunderstorm'].includes(worldWeather.kind);
@@ -2230,8 +2223,6 @@ function updateEnvAudio(){
  const state=swim?'swim':mode;
  if(audioMode!==state){
   if(swim||audioMode==='swim')cue('water',.21,.48,2900,.78);
-  if(state==='takeoff')cue('rumble',.17,1.4,380,.65);
-  if(state==='landing')cue('jet',.13,1.15,1150,1.12);
   audioMode=state;
  }
  if(!enabled)return;
@@ -2250,7 +2241,6 @@ function updateEnvAudio(){
   cue('rumble',.23,1.9,155,.48,[windX,2,windZ]);
  }
 }
-function sonicSound(){cue('rumble',.22,.75,165,.68)}
 window.addEventListener('pagehide',saveExp);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(active)window.onblur();saveProgress();saveExp();}});
 let riding=false,bikeSpeed=0,bikeModel=null,bikeWheel=null,bikeSpin=0;

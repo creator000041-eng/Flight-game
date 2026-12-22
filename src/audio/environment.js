@@ -71,10 +71,12 @@ function updateEnvAudio(){
  const velocity=riding?bikeSpeed:ground?Math.hypot(walkVX,walkVZ):speed;
  const wx=windX-velocity*Math.sin(yaw),wz=windZ-velocity*Math.cos(yaw);
  const heightFactor=clamp(y/8500,0,1);
- const wind=clamp(Math.log1p(Math.hypot(wx,wz)/24)/3.6,0,1);
+ // Flight speed is already air-relative. Keep the wind soft even at Mach speeds.
+ const wind=ground?clamp(Math.log1p(Math.hypot(wx,wz)/24)/3.6,0,1)
+                  :clamp(Math.log1p(Math.max(0,speed)/65)/3.6,0,1);
  const gust=.89+.08*Math.sin(now*.69)+.03*Math.sin(now*1.87);
- const airGain=(.035+wind*.25)*gust*(1-.42*heightFactor)*(cock?.38:1);
- loopVoice('wind',env,enabled&&!swim?airGain:0,240+950*wind+350*heightFactor,.7+wind,[wx,.4,wz]);
+ const airGain=(ground?.035+wind*.25:.018+wind*.085)*gust*(1-.42*heightFactor)*(cock?.38:1);
+ loopVoice('wind',env,enabled&&!swim?airGain:0,ground?240+950*wind+350*heightFactor:220+520*wind+120*heightFactor,.7+wind,[wx,.4,wz]);
  const [level,freq]=climates[habitat]||climates.plains;
  const storm=worldWeather.strength;
  const wet=['Rain','Thunderstorm'].includes(worldWeather.kind);
@@ -93,8 +95,6 @@ function updateEnvAudio(){
  const state=swim?'swim':mode;
  if(audioMode!==state){
   if(swim||audioMode==='swim')cue('water',.21,.48,2900,.78);
-  if(state==='takeoff')cue('rumble',.17,1.4,380,.65);
-  if(state==='landing')cue('jet',.13,1.15,1150,1.12);
   audioMode=state;
  }
  if(!enabled)return;
@@ -113,6 +113,5 @@ function updateEnvAudio(){
   cue('rumble',.23,1.9,155,.48,[windX,2,windZ]);
  }
 }
-function sonicSound(){cue('rumble',.22,.75,165,.68)}
 window.addEventListener('pagehide',saveExp);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(active)window.onblur();saveProgress();saveExp();}});

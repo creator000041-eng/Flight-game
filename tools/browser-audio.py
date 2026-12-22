@@ -45,7 +45,7 @@ with sync_playwright() as pw:
       const a=new Float32Array(2048);m.getFloatTimeDomainData(a);return a.some(x=>Math.abs(x)>.001)}""")
     page.keyboard.up('w')
     assert not page.locator('#hud').is_visible()
-    assert page.evaluate('graphs.length===1&&graphs[0].oscs<=2')
+    assert page.evaluate('graphs.length===1&&graphs[0].oscs===0')
     assert not errors,errors
     print('Recording, volume persistence and audible effects passed.',flush=True)
     page.close()

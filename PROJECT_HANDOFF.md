@@ -320,6 +320,6 @@ The handoff intentionally documents both recovered prior intent and the real bra
 
 The three volume sliders and recording mode live in Settings under Audio & input preferences. Recording mode persists in `flight.audio.mix`, hides the HUD and mutes music. It does not capture video. Older mixes default gameplay to 70%. Progress and controls are unchanged.
 
-The mixer decodes one embedded bank after audio unlock. See [audio credits and repacking](assets/AUDIO.md). It uses at most 11 continuous layers, six short effects and 20 scheduled music sources. Muted loops retire after a fade. Environment probes run at most twice per audio update, about 13 updates per second in play.
+The mixer decodes one embedded bank after audio unlock. See [audio credits and repacking](assets/AUDIO.md). It uses at most eight continuous layers, six short effects and 20 scheduled music sources. Muted loops retire after a fade. Environment probes run at most twice per audio update, about 13 updates per second in play.
 
 After building, run `python tools/browser-audio.py` with Python Playwright and Chromium. Repeat with `SUNWARD_PAGE=dist/Sunward.html` to check the standalone UI. The isolated second test renders a synthetic 26-second sequence through the production Web Audio modules. Check subjective levels, spatial direction and sustained frame rate on a physical Chromebook separately.
