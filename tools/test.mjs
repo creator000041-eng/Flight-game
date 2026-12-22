@@ -40,6 +40,32 @@ for (const x of [-1,0,3]) {
   assert.ok(Array.isArray(ground.colliders))
   scenery({...params,kind:'detail'})
 }
+// Cheap tree cards preserve world anchoring and have bounded geometry
+// for every common tree type (including palms and firs).
+const treeContext={hash:(a,b)=>{const x=Math.sin(a*12.9898+b*78.233)*43758.5453;return x-Math.floor(x)},
+ tri:(arr,a,b,c,col)=>{for(let pt of [a,b,c])arr.push(...pt,...col)}}
+runInNewContext(readFileSync('src/world/trees.js','utf8'),treeContext)
+for(const type of [1,4,17,30,67,69,99]){
+ const full=[],proxy=[],repeat=[]
+ for(const [arr,tier] of [[full,1],[proxy,-1],[repeat,-1]])
+  treeContext.woodlandTree(arr,400,135,800,18,type,12345,tier)
+ assert.ok(proxy.length>0&&proxy.every(Number.isFinite))
+ assert.ok(proxy.length<full.length,'Distant tree geometry must be cheaper')
+ assert.deepEqual(proxy,repeat)
+ assert.ok(proxy.filter((_,i)=>i%6===1).every(y=>y>=128&&y<=155))
+}
+const farContext={}
+runInNewContext(readFileSync('src/render/scenery.js','utf8'),farContext)
+assert.equal(farContext.forestDetailRadius(1000,0,1,0),1000)
+assert.equal(farContext.forestDetailRadius(1000,2,0,0),1000)
+assert.ok(farContext.forestDetailRadius(2400,1,2,0)>2400)
+assert.equal(farContext.forestDetailRadius(5000,2,3,0),8000)
+assert.equal(farContext.forestDetailRadius(1000,2,3,1),1000)
+const distantTile={x:0,z:0,k:'far:0,0',size:480,segments:20,epoch:1}
+const distant=scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:null,kind:'distant'})
+assert.equal(distant.colliders.length,0)
+assert.deepEqual(scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:null,kind:'distant'}).vertices,distant.vertices)
+console.log('Distant tree silhouette and quality budget checks passed.')
 console.log('Terrain, water, ground and scenery worker checks passed.')
 
 // Roll must affect projection alone, including the low-detail cloud budget.

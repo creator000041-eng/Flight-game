@@ -58,7 +58,22 @@ float f=1.-exp(-rangeM*density);float timber=v.r>=8.?v.r:0.;vec3 surface=v;
 bool windowPane=v.g>2.;
 if(windowPane)surface.g=.714*surface.r;
 if(timber>0.)surface.r=mod(v.r,2.);
-if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detailXZ.y);float pixelFoot=max(.004,opticalD/max(100.,groundPixels)*1.9);float cliffWeight=0.;float landLight=1.;${derivatives?`if(groundMaterial>.001&&groundTextures>.5){vec3 ddx=dFdx(materialPos),ddy=dFdy(materialPos);vec3 nn=cross(ddx,ddy);float lenN=max(length(nn),.0000001);cliffWeight=1.-smoothstep(.30,.78,abs(nn.y)/lenN);vec3 normLand=nn/lenN;if(normLand.y<0.)normLand=-normLand;landLight=mix(1.,.77+.37*max(0.,dot(normLand,sunDir)),groundMaterial*dayLight);pixelFoot=max(.004,max(length(ddx),length(ddy)));}`:''}if(surfaceDetail>.5&&d<6500.&&(groundMaterial>.001||waterMask>.05||d>150.)){float nearFade=1.-smoothstep(700.,6500.,d);if(waterMask>.25){vec2 q=mod(detailXZ,8192.);float wave=sin(q.x*.022+q.y*.013+worldTime*.7)*sin(q.y*.047-q.x*.021-worldTime*.4);surface+=vec3(.012,.019,.023)*wave*nearFade*waterMask;}else if(altitude>0.){vec2 q=mod(detailXZ,8192.);float grain=n(q/9.);surface*=1.+(grain-.5)*.11*nearFade;}}if(groundTextures>.5&&groundMaterial>.001&&(altitude>.02||underSea>.5)&&waterMask<.25&&opticalD<4500.){
+if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detailXZ.y);float pixelFoot=max(.004,opticalD/max(100.,groundPixels)*1.9);float cliffWeight=0.;float landLight=1.;${derivatives?`if(groundMaterial>.001&&groundTextures>.5){vec3 ddx=dFdx(materialPos),ddy=dFdy(materialPos);vec3 nn=cross(ddx,ddy);float lenN=max(length(nn),.0000001);cliffWeight=1.-smoothstep(.30,.78,abs(nn.y)/lenN);vec3 normLand=nn/lenN;if(normLand.y<0.)normLand=-normLand;landLight=mix(1.,.77+.37*max(0.,dot(normLand,sunDir)),groundMaterial*dayLight);pixelFoot=max(.004,max(length(ddx),length(ddy)));}`:''}if(surfaceDetail>.5&&d<6500.&&(groundMaterial>.001||waterMask>.05||d>150.)){float nearFade=1.-smoothstep(700.,6500.,d);if(waterMask>.25){vec2 q=mod(detailXZ,8192.);float wave=sin(q.x*.022+q.y*.013+worldTime*.7)*sin(q.y*.047-q.x*.021-worldTime*.4);surface+=vec3(.012,.019,.023)*wave*nearFade*waterMask;}else if(altitude>0.){vec2 q=mod(detailXZ,8192.);float grain=n(q/9.);surface*=1.+(grain-.5)*.11*nearFade;}}// Cheap, stable landscape-scale variation visible from the aircraft,
+ // overlapping the existing close-range mineral grains without UV seams.
+ if(landPass>.5&&groundTextures>.5&&waterMask<.05&&altitude>.02&&underSea<.5){
+  float coverage=(1.-smoothstep(8500.,18500.,rangeM))*(1.-groundMaterial*.65);
+  if(coverage>.001){
+   vec2 q=mod(worldXZ,8192.);
+   float broad=n(q/128.);
+   float mottled=n(q/32.);
+   float detailFade=1.-smoothstep(4.,20.,pixelFoot);
+   float green=smoothstep(.015,.16,v.g-v.r);
+   float texture=(broad-.5)*.21+(mottled-.5)*.19*detailFade;
+   surface*=1.+texture*coverage;
+   surface+=vec3(.012,.031,.008)*(broad-.5)*green*coverage;
+  }
+ }
+ if(groundTextures>.5&&groundMaterial>.001&&(altitude>.02||underSea>.5)&&waterMask<.25&&opticalD<4500.){
 vec3 q=mod(materialPos,8192.);float footprint=pixelFoot;
 float wide=gn3(q*.125,1024.);float patch=gn3(q*.5,4096.);float fade=1.-smoothstep(800.,4500.,opticalD);
 float green=smoothstep(.015,.16,v.g-v.r);float sand=smoothstep(.025,.20,v.r-v.b)*(1.-green);float rock=max(cliffWeight,1.-max(green,sand));
@@ -210,4 +225,9 @@ if(runwayLight>.5){
   surface=v;
   f=min(f,.16+.62*smoothstep(2000.,19000.,d));
 }
-gl_FragColor=vec4(mix(surface,fog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.enable(gl.DEPTH_TEST);
+// Subtle aerial perspective: distant ridges cool toward sky color.
+ // Fade the extra tint out at night, in weather and underwater; preserve
+ // the existing horizon color and full fog at the far limit.
+ float airDepth=(smoothstep(900.,18000.,rangeM)*(1.-smoothstep(.77,1.,f)))*dayLight*(1.-weatherHaze)*(.45+.55*(1.-down));
+ vec3 aerialFog=underSea>.5?fog:mix(fog,fog*vec3(.92,1.015,1.09),airDepth*.70*(1.-dawn*.7));
+ gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.enable(gl.DEPTH_TEST);

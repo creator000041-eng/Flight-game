@@ -25,6 +25,31 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier){
  const thickness=palm?.023:pale?.027:k===82?.046:.035;
  const lean=palm?.116:.028*rand(8),top=palm?.78:fir?.94:.68;
  const stem=t=>pt(phase,lean*(t/top)**2,t);
+ // Three crossed, opaque silhouette cards for far-away trees. No texture
+ // lookups, alpha sorting or camera-dependent orientation. Use the same seed,
+ // crown palette and dimensions as the nearby mesh.
+ if(tier===-1){
+  const crown=palm?.37:fir?.24:flat?.45:swamp?.22:pale?.24:.32;
+  for(let i=0;i<3;i++){
+   const a=phase+i*pi2/6,at=(r,t)=>pt(a,r,t),cross=(r,t)=>pt(a+Math.PI,r,t);
+   const base=at(.027,-.34),other=cross(.027,-.34),L=at(.019,top),R=cross(.019,top);
+   emit(base,other,L,paint(bark,.79,8));emit(other,R,L,paint(bark,.79,8));
+   if(fir){
+    for(let j=0;j<3;j++){
+     const u=j/2,b=.23+.24*j,w=crown*(1-.55*u),tip=stem(Math.min(1.045,b+.43-.12*u));
+     emit(at(w,b),cross(w,b),tip,green(.84+.16*u));
+    }
+   }else if(palm){
+    const mid=stem(top);
+    emit(at(crown,top-.13),cross(crown,top-.13),mid,green(.87));
+    emit(at(crown*.67,top+.065),cross(crown*.67,top+.065),stem(top+.13),green(1.08));
+   }else{
+    const t=flat?.70:.64,bottom=stem(t-(flat?.12:.25)),peak=stem(t+(flat?.14:.30)),l=at(crown,t),r=cross(crown,t);
+    emit(bottom,l,r,green(.73));emit(l,peak,r,green(1.05));
+   }
+  }
+  return;
+ }
  const sides=[3,4,6,9][tier];
  if(tier>=2){
   wood(stem(-.055),stem(.09),thickness*1.65,thickness,sides,.80);
