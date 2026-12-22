@@ -6,13 +6,19 @@ const derivatives=!!gl.getExtension("OES_standard_derivatives");const derivative
 // moves the far clip plane through large triangles that straddle the camera.
 // The fragment shader still writes logarithmic depth when supported.
 const projection="z*1.0000005-0.16";
-const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&groundTextures>1.5&&dot(d,d)<40000.){
+const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&groundTextures>1.5&&dot(d,d)<40000.){
  float ripple=sin(worldTime*1.71+detailXZ.x*.53+detailXZ.y*.34+altitude*.9);
  float sway=sin(worldTime*.85+detailXZ.x*.19+detailXZ.y*.21);
  d.xz+=vec2(.048,.022)*(sway+ripple*(color.r>=12.?.63:.23))*(1.-smoothstep(120.,200.,length(d)));
 }
 eyeDelta=d;float z=dot(d,forward);float x=dot(d,right),y=dot(d,up);gl_Position=vec4(x/aspect*focal,y*focal,${projection},z);v=abs(color);
-waterMask=color.b<0.?-1.:(color.r<0.?1.:0.);depth=z;}`;const fs=`${depthHeader}${derivativeHeader}precision highp float;varying vec3 v;varying float waterMask;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;uniform vec3 fog;uniform vec3 eye;uniform float runwayLight,cloudShade,landPass;
+waterMask=color.b<0.?-1.:(color.r<0.?1.:0.);
+ waterEdge=0.;
+ if(waterMask>.5&&color.g>=2.){
+  waterEdge=clamp((floor(color.g)-2.)*.01,0.,1.);
+  v.g=fract(color.g);
+ }
+ depth=z;}`;const fs=`${depthHeader}${derivativeHeader}precision highp float;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;uniform vec3 fog;uniform vec3 eye;uniform float runwayLight,cloudShade,landPass;
 uniform vec4 shipLamp,cycleLamp;
 uniform vec4 treeShade[8];
 uniform vec4 shipShade,bikeShade;
@@ -29,7 +35,7 @@ float spotlight(vec4 source,vec3 axis,float innerCos,float outerCos){
  float fall=1.0-smoothstep(.04,1.0,sqrt(dist2)/source.w);
  return edge*(.52+.48*core)*fall;
 }
-uniform float lodFade;
+uniform float lodFade,cloudVeil;
 uniform float surfaceDetail,worldTime,groundMaterial,groundZoomFactor,qualityFX,sceneryReveal,groundTextures,groundPixels,effectAlpha,dayLight,weatherHaze,underSea,solarPhase;
 float h(vec2 p){return fract(sin(dot(mod(p,4096.),vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
@@ -51,7 +57,7 @@ if(underSea>.5&&waterMask>.5)discard;if(sceneryReveal<.999){vec2 p=mod(floor(gl_
 float lowLayer=1.-smoothstep(80.,1650.,max(0.,mix(eye.y,altitude,.58)));
 float patch=(a+b)*.5*smoothstep(90.,400.,rangeM);
 float density=mix(.000029,.000006,clearView)+.000055*weatherHaze;
-density+=(patch+.000023*lowLayer*lowLayer)*mix(1.,.30,clearView);
+density+=(patch+.000023*lowLayer*lowLayer)*mix(1.,.30,clearView)+cloudVeil*.00115;
 float dawn=1.-smoothstep(.09,.42,abs(sin((solarPhase-.25)*6.283185)));
 density+=.00009*dawn*(1.-clearView);
 float f=1.-exp(-rangeM*density);float timber=v.r>=8.?v.r:0.;vec3 surface=v;
@@ -119,29 +125,44 @@ if(waterMask<-.5){
   surface=mix(v,vec3(.91,.99,1.),.48*spray+.28*(1.-smoothstep(170.,235.,altitude)));
  }
  if(waterMask>.05){float wet=smoothstep(.12,.82,waterMask);vec2 q=mod(detailXZ,8192.);float distFade=1.-smoothstep(120.,1800.,opticalD);float ripple=0.;
- if(distFade>.001&&pixelFoot<1.9){
-  ripple=sin(q.x*.64964+q.y*.36049-worldTime*1.45)*.6+sin(q.x*1.23025-q.y*.53996+worldTime*1.8)*.4;
- }float viewUp=abs(altitude-eye.y)/max(1.,length(eyeDelta));float skyMix=pow(1.-clamp(viewUp,0.,1.),3.);vec3 liquid=mix(surface,mix(vec3(.12,.22,.31),vec3(.47,.66,.78),dayLight),skyMix*.60);liquid+=vec3(.030,.041,.047)*ripple*distFade*(1.-smoothstep(.25,1.9,pixelFoot));liquid=mix(liquid,liquid*vec3(.84,.94,.92),.12*(1.-skyMix));if(qualityFX>.5&&distFade>.01){
+ float micro=0.;
+ if(distFade>.001&&pixelFoot<2.2){
+  vec2 wave=q*(6.283185307/8192.);
+  float phaseA=dot(wave,vec2(843.,470.))-worldTime*1.28;
+  float phaseB=dot(wave,vec2(1604.,-704.))-worldTime*1.77;
+  float irregular=.34*sin(dot(wave,vec2(32.,19.))+worldTime*.23);
+  ripple=.61*sin(phaseA+irregular)+.32*sin(phaseB-irregular);
+  if(qualityFX>.5&&pixelFoot<.75)micro=sin(dot(wave,vec2(2371.,1847.))+worldTime*1.91)*(1.-smoothstep(.15,.75,pixelFoot));
+ }float viewUp=abs(altitude-eye.y)/max(1.,length(eyeDelta));float skyMix=pow(1.-clamp(viewUp,0.,1.),3.);vec3 liquid=mix(surface,mix(vec3(.12,.22,.31),vec3(.47,.66,.78),dayLight),skyMix*.60);liquid+=vec3(.025,.039,.044)*(ripple+.18*micro)*distFade*(1.-smoothstep(.25,2.2,pixelFoot));liquid=mix(liquid,liquid*vec3(.84,.94,.92),.12*(1.-skyMix));if(qualityFX>.5&&distFade>.01){
   float glint=max(0.,dot(normalize(eyeDelta)*vec3(1.,-1.,1.),sunDir)+ripple*.024);
   liquid+=vec3(.23,.20,.14)*smoothstep(.935,1.02,glint)*dayLight*distFade*(1.-weatherHaze);
  }
- if(groundTextures>2.5&&underSea<.5&&distFade>.005){
+ if(qualityFX>.5&&groundTextures>1.5&&underSea<.5&&distFade>.005){
    // Reflect the sky gradient and sun across animated wave normals.
    vec3 incoming=normalize(eyeDelta);
-   float fineWave=(1.-smoothstep(.16,.68,pixelFoot))*sin(q.x*1.82+q.y*.77+worldTime*1.43)*sin(q.y*2.51-worldTime*.83);
-   vec3 normal=normalize(vec3(.046*ripple,1.,.037*(ripple+fineWave*distFade)));
+   float fineWave=groundTextures>2.5?micro:0.;
+   vec3 normal=normalize(vec3(.042*ripple+.025*fineWave,1.,.032*(ripple-fineWave*distFade)));
    vec3 reflected=reflect(incoming,normal);
    float skyHeight=sqrt(clamp(reflected.y,0.,1.));
    vec3 skyTint=mix(fog,vec3(.126,.366,.578)*dayLight,skyHeight);
-   float fresnel=.064+.46*pow(1.-clamp(-dot(incoming,normal),0.,1.),4.);
+   float fresnel=.045+.58*pow(1.-clamp(-dot(incoming,normal),0.,1.),5.);
    float horizon=pow(1.-skyHeight,3.);
    skyTint+=vec3(.28,.105,.045)*horizon*dayLight*(1.-smoothstep(.0,.44,abs(sunDir.y)));
    liquid=mix(liquid,skyTint,fresnel*distFade);
    float flare=clamp(dot(reflected,sunDir),0.,1.);
-   liquid+=vec3(.54,.43,.30)*pow(flare,196.)*(1.-weatherHaze)*dayLight*distFade;
+   liquid+=mix(vec3(.48,.47,.36),vec3(.70,.37,.16),dawn)*pow(flare,groundTextures>2.5?140.:90.)*(1.-weatherHaze)*dayLight*distFade;
   }
- float foam=smoothstep(.39,.75,v.r)*smoothstep(.28,.72,v.g);if(qualityFX>.5&&distFade>.01&&foam>.01){float streak=sin(q.x*.91+q.y*1.37-worldTime*3.)*.5+.5;liquid=mix(liquid,vec3(.82,.89,.89),foam*streak*.34*distFade);}surface=mix(surface,liquid,wet);}${depthWrite}
- surface*=mix(vec3(1.),vec3(1.16,1.025,.92),dawn*dayLight);
+ float foam=smoothstep(.39,.75,v.r)*smoothstep(.28,.72,v.g);
+ if(qualityFX>.5&&distFade>.01&&(foam>.01||waterEdge>.01)){
+  vec2 wave=q*(6.283185307/8192.);
+  float streak=.5+.5*sin(dot(wave,vec2(1186.,1786.))-worldTime*2.6);
+  float breakup=.5+.5*sin(dot(wave,vec2(391.,-641.))+worldTime*.91);
+  float shore=smoothstep(.16,.80,waterEdge)*(.34+.66*smoothstep(.22,.72,streak*breakup));
+  float whitecap=foam*streak*.32;
+  liquid=mix(liquid,mix(vec3(.64,.73,.72),vec3(.90,.95,.94),dayLight),min(.70,shore*.58+whitecap)*distFade);
+ }
+ surface=mix(surface,liquid,wet);}${depthWrite}
+ surface*=mix(vec3(1.),vec3(1.12,1.015,.94),dawn*dayLight);
 
  ${derivatives?`
  if(landPass>.5&&qualityFX>.5&&groundMaterial<.999){
@@ -153,14 +174,16 @@ if(waterMask<-.5){
   float strength=(1.-groundMaterial)*dayLight*(1.-smoothstep(7500.,43000.,d))*(1.-weatherHaze*.7);
   float slopeLight=(light-sunDir.y)*.21*strength;
   vec3 cool=vec3(.73,.85,1.)*(.036*hill*(1.-smoothstep(.02,.57,light)));
-  surface=surface*(1.+slopeLight)+cool*strength;
+  float golden=dawn*dayLight*(1.-weatherHaze)*hill;
+  vec3 directional=mix(vec3(.90,.96,1.12),vec3(1.19,1.055,.86),smoothstep(-.04,.67,light));
+  surface=(surface*(1.+slopeLight)+cool*strength)*mix(vec3(1.),directional,golden*.72);
  }`:''}
  // Face normals from the camera-relative position follow moving meshes.
  // Terrain and water have their own light models.
  if(landPass<.5&&underSea<.5&&waterMask<.05&&timber<.5){
   float sunWeight=dayLight*(1.-.76*weatherHaze);
-  vec3 skyFill=mix(vec3(.90,.97,1.10),vec3(.97,1.,1.05),dayLight);
-  vec3 keyTint=mix(vec3(1.,.98,.91),vec3(1.,.70,.42),dawn);
+  vec3 skyFill=mix(vec3(.90,.97,1.10),vec3(.97,1.,1.05),dayLight);skyFill*=mix(vec3(1.),vec3(.91,.96,1.12),dawn*dayLight*.55);
+  vec3 keyTint=mix(vec3(1.,.98,.91),vec3(1.16,.77,.45),dawn);
   ${derivatives?`
   vec3 face=cross(dFdx(eyeDelta),dFdy(eyeDelta));
   face*=inversesqrt(max(dot(face,face),1.e-12));
@@ -245,4 +268,4 @@ if(runwayLight>.5){
  // the existing horizon color and full fog at the far limit.
  float airDepth=(smoothstep(900.,18000.,rangeM)*(1.-smoothstep(.77,1.,f)))*dayLight*(1.-weatherHaze)*(.45+.55*(1.-down));
  vec3 aerialFog=underSea>.5?fog:mix(fog,fog*vec3(.92,1.015,1.09),airDepth*.70*(1.-dawn*.7));
- gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['lodFade','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);
+ gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);

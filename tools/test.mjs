@@ -172,6 +172,42 @@ for (const quality of [0,1,2]) {
   assert.deepEqual(capture([1,0,0],[0,1,0]),capture([0,1,0],[-1,0,0]))
 }
 console.log('Cloud roll checks passed at all three detail levels.')
+// Cloud-enter/exit visibility is continuous at sides, top and bottom,
+// and does not change according to the direction the camera is pointing.
+const cloudEnv={clamp:(x,a,b)=>Math.max(a,Math.min(b,x))}
+runInNewContext(sky.slice(sky.indexOf('function cloudEnvelope'),sky.indexOf('function drawClouds')),cloudEnv)
+const puff={x:0,z:0,base:1000,thick:1000,rx:2000,rz:1200,angle:0}
+assert.equal(cloudEnv.cloudEnvelope(puff,[0,1500,0]),.82)
+assert.equal(cloudEnv.cloudEnvelope(puff,[3000,1500,0]),0)
+assert.equal(cloudEnv.cloudEnvelope(puff,[0,2200,0]),0)
+let veil=cloudEnv.cloudEnvelope(puff,[0,1500,0])
+let prior=veil
+for(let i=0;i<130;i++){
+ veil=cloudEnv.advanceCloudVeil(veil,0,1/60)
+ assert.ok(veil>=0&&veil<prior);prior=veil
+}
+assert.ok(veil<.001)
+assert.ok(cloudEnv.cloudEnvelope(puff,[2000,1500,0])>0)
+assert.ok(cloudEnv.cloudEnvelope(puff,[0,2000,0])>0)
+assert.ok(cloudEnv.cloudEnvelope(puff,[0,2000,0])<cloudEnv.cloudEnvelope(puff,[0,1800,0]))
+// River shoreline metadata restores the original green channel on decode;
+// coarse mesh triangles receive much less shoreline intensity.
+const terrainSource=readFileSync('src/world/terrain.js','utf8')
+const shoreContext={smooth:(a,b,v)=>{let x=Math.max(0,Math.min(1,(v-a)/(b-a)));return x*x*(3-2*x)}}
+runInNewContext(terrainSource.slice(terrainSource.indexOf('function shoreMaterial'),terrainSource.indexOf('function buildTerrain')),shoreContext)
+function unpackShore(packed){
+ const color=Math.fround(packed)
+ return [(Math.floor(color)-2)/100,color-Math.floor(color)]
+}
+for(const green of [.21,.32,.74,.79]){
+ let [edge,g]=unpackShore(shoreContext.shoreMaterial(0,1,green))
+ assert.equal(edge,1);assert.ok(Math.abs(g-green)<1e-5)
+ edge=unpackShore(shoreContext.shoreMaterial(1,1,green))[0];assert.equal(edge,0)
+ const coarse=unpackShore(shoreContext.shoreMaterial(0,80,green))[0]
+ assert.ok(coarse<=.1)
+}
+console.log('Cloud veil and water shoreline material checks passed.')
+
 
 // Follow a known three-reach stream across drainage cells and tile borders.
 const hydrology = {}
