@@ -49,3 +49,9 @@ SUNWARD_PAGE=dist/Sunward.html SUNWARD_PRESET=Ultra python tools/browser-stage2.
 ```
 
 Omit mission numbers to check all 27 Stage 2 and 3 scenarios, including a walk-in arrival at Juniper Station. Set `SUNWARD_SHOTS` to a local directory to capture selected scenes. The harness checks saved interactions and journal behavior. A full playthrough and device profiling remain separate tasks.
+
+## Lighting checks
+
+Run `python tools/browser-lighting.py` from the root to capture day, dusk, night and flight views. The default output directory is `/tmp/lighting`. Set `SUNWARD_SHOTS`, `SUNWARD_PAGE`, `SUNWARD_PRESET` or `SUNWARD_VIEW` to choose the directory, entry page, preset or individual view.
+
+The main shader uses camera-relative face normals for sun, sky fill and rim lighting when standard derivatives are available. Without them it uses a simpler tint. Distance fog uses radial range and a low-altitude layer. In `render/lights.js`, one depth-tested additive point batch draws halos before clouds. Its depth projection must match the scene. Window panes with green above 2 encode warm indoor light. Keep other materials below that threshold.

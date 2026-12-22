@@ -157,3 +157,29 @@ runInNewContext([
   `
 ].join('\n'),{assert,Math})
 console.log('Sandstone and Cypress runway support passed across terrain detail levels.')
+
+// Run the actual source selection and camera-relative emitter positions.
+runInNewContext(readFileSync('src/render/lights.js','utf8')+`
+ const camera=[1000,5,2000],s={x:1000,y:0,z:2000};
+ let worldLight=1,swim=false;
+ const smooth=(a,b,x)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
+ queueRunwayLights(s,camera,2000);
+ assert.equal(haloCount,0);
+ queueRunwayLights(s,camera,5);
+ assert.equal(haloCount,50);
+ const day=haloData[4];
+ haloCount=0;worldLight=.2;
+ queueRunwayLights(s,camera,5);
+ assert.ok(haloData[4]>day);
+ assert.equal(haloData[0],-144);
+ assert.equal(haloData[2],-19);
+ const pos=camera,progress={skin:'stock'},air={spool:.5},nozzleSpan=new Map([['stock',3]]);
+ let mode='landed';
+ const emit=()=>queueExhaust([1,0,0],[0,1,0],[0,0,1],camera);
+ emit();assert.equal(haloCount,50);
+ mode='flight';emit();
+ assert.equal(haloCount,52);
+ assert.equal(haloData[350],-3);assert.equal(haloData[357],3);
+ assert.ok(haloData.every(Number.isFinite));
+`,{assert})
+console.log('Runway and engine light placement passed.')

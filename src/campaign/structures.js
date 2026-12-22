@@ -220,7 +220,7 @@ function drawStations(camera){
   }
   draw(m.base);
   const powered=s===stations.mesa?routeState.index>=3:routeState.index>=12;
-  if(m.lights&&powered){gl.uniform1f(u.runwayLight,1);draw(m.lights);gl.uniform1f(u.runwayLight,0)}
+  if(m.lights&&powered){queueRunwayLights(s,camera,d);gl.uniform1f(u.runwayLight,1);draw(m.lights);gl.uniform1f(u.runwayLight,0)}
   if(!detail)continue;
   if(!swim&&d<160)drawInstalled(s,camera);
   if(!swim&&s.lens)drawOptics(s,camera);
