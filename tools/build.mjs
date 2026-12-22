@@ -18,6 +18,8 @@ for (const key of ['terrain','scenery']) {
   const id = key==='terrain' ? 'WORKER_CODE' : 'SCENERY_CODE'
   generated.set('@'+key,'const '+id+'='+JSON.stringify(code)+';\n')
 }
+// Embed the compressed bank once for Pages and offline play.
+generated.set('@sound',"const fieldBank='"+readFileSync('assets/field.mp3').toString('base64')+"';\n")
 // Preserve hoisting and a private game scope, including when opened from disk.
 const game = source('platform')+'(function(){\n'+manifest.main.map(source).join('')+'})();\n'
 new Script(game,{filename:'dist/game.js'})

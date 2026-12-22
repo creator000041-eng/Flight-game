@@ -28,7 +28,7 @@ const townDist=s=>Math.hypot(s.x-pos[0],s.z-pos[2])
 const groundBlocked=(x,z,solid,bottom)=>stationBlocked(x,z,bottom)
 const landmarkFlightObstacle=()=>false,landmarkBlocked=()=>false,houseAt=()=>false
 const townObstacle=(x,z)=>!!townAt(x,z),bindText=x=>x
-const msg=()=>{},audioFootstep=()=>{},saveExp=()=>{},saveLocation=()=>{},toast=()=>{}
+const msg=()=>{},audioImpact=()=>{},saveExp=()=>{},saveLocation=()=>{},toast=()=>{}
 const $=()=>({classList:{remove(){}}}),syncSession=()=>assert.fail('impact at '+pos)
 function begin(index,step){
  routeState=readCampaign({index,step,active:true})

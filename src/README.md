@@ -22,7 +22,7 @@ The root page owns markup. The stylesheets, assets and HUD preferences script lo
 - `game/` handles exploration modes, equipment, progression and interactions.
 - `quests/` contains warp navigation and optional field rewards.
 - `ui/` handles in-game instruments, guidance, maps and notifications.
-- `audio/` handles music and environmental sound.
+- `audio/` owns music, shared mixing and sample playback, movement effects and spatial ambience. See [audio credits](../assets/AUDIO.md).
 
 The build replaces @terrain and @scenery with worker scripts assembled from the same world sources. Keep shared generation code deterministic and independent of the DOM. Worker-only context and message handlers live under `workers/`. Preserve the font license in the fonts stylesheet.
 

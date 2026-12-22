@@ -52,7 +52,7 @@ function bikeSuspension(dt,groundDelta,slope,ds){
   if(ride.vY<-2.1&&ride.cooldown<=0){
    ride.compression=Math.min(.115,-ride.vY*.016);
    ride.cooldown=.22;
-   audioFootstep(true);
+   audioImpact('spring',-ride.vY);
   }
   ride.lift=support;
   ride.vY=0;

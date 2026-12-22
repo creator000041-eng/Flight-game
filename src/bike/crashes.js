@@ -10,7 +10,7 @@ function bikeImpact(dx,dz,face,grade,braking){
  const v=bikeSpeed,kmh=Math.round(v*3.6);
  riding=false;bikeSpeed=0;walkVX=walkVZ=jumpVelocity=jumpHeight=0;
  jumpQueued=false;ride.impact=.55;
- audioFootstep(true);
+ audioImpact('bikeCrash',v*face);
  const groundY=footGround(pos[0],pos[2]);
  if(!ride.air&&!overBars(v,face,grade,braking)){
   landingBob=.48;pos[1]=groundY+1.72;
@@ -68,8 +68,8 @@ function riderStep(dt){
   }
   pos[0]=x;pos[2]=z;
   if(!t.landed&&t.feet<=floor){
-   t.landed=step;t.vx*=.32;t.vz*=.32;t.vy=0;
-   ride.impact=t.bail?.13:.46;audioFootstep(true);
+   audioImpact('hit',Math.abs(t.vy));t.landed=step;t.vx*=.32;t.vz*=.32;t.vy=0;
+   ride.impact=t.bail?.13:.46;
   }else if(t.landed)t.landed+=step;
   if(t.landed)t.feet=floor;
   const brace=smooth(0,.25,t.time),recover=smooth(.12,.68,t.landed);

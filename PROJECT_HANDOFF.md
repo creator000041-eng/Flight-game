@@ -315,3 +315,11 @@ Add deterministic regression cases in tools where possible, plus a repeatable br
 5. Keep documentation, source, generated bundle and tests synchronized. Commit on development only. Share tests performed, caveats and actual results. Wait again before Stage 3 and before any main merge or release.
 
 The handoff intentionally documents both recovered prior intent and the real branch state. The source is authoritative for current behavior; the owner's future instructions govern design decisions.
+
+### Development audio
+
+The three volume sliders and recording mode live in Settings under Audio & input preferences. Recording mode persists in `flight.audio.mix`, hides the HUD and mutes music. It does not capture video. Older mixes default gameplay to 70%. Progress and controls are unchanged.
+
+The mixer decodes one embedded bank after audio unlock. See [audio credits and repacking](assets/AUDIO.md). It uses at most 11 continuous layers, six short effects and 20 scheduled music sources. Muted loops retire after a fade. Environment probes run at most twice per audio update, about 13 updates per second in play.
+
+After building, run `python tools/browser-audio.py` with Python Playwright and Chromium. Repeat with `SUNWARD_PAGE=dist/Sunward.html` to check the standalone UI. The isolated second test renders a synthetic 26-second sequence through the production Web Audio modules. Check subjective levels, spatial direction and sustained frame rate on a physical Chromebook separately.

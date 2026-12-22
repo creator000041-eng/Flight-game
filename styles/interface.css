@@ -166,3 +166,5 @@ body:not(.playing) #hud{visibility:hidden}
 #hud #missionText{position:absolute;bottom:3%;right:2%;width:max-content;max-width:36%;text-align:right;white-space:pre-line;font-size:clamp(12px,1vw,16px);background:var(--glass);padding:9px 13px;border-radius:7px;line-height:1.5;color:#e2e5e3}
 #hud #missionText:empty,#hud #missionText:not(:empty)~#expReadout{display:none}
 @media(max-width:620px){#hud #missionText{max-width:45%;font-size:11px}}
+
+body.recording #hud,body.recording #photoHelp{display:none!important}
