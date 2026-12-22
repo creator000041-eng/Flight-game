@@ -18,7 +18,10 @@ function clearTerrain(){if(!begun)prepareValley();epoch++;pending.clear();finish
 function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let bytes=data.vertices.byteLength+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,ib,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size:data.vertices[segments*6]};}
 function makeWorker(){try{workerURL=URL.createObjectURL(new Blob([WORKER_CODE],{type:'text/javascript'}));worker=new Worker(workerURL);worker.onmessage=e=>{let d=e.data;if(d.epoch!==epoch)return;if(d.error){worker.terminate();worker=null;pending.clear();return}finished.push(d)};worker.onerror=()=>{worker.terminate();worker=null;pending.clear()};}catch(e){worker=null;}}
 makeWorker();
-function flushTerrain(){let start=performance.now(),n=0;while(finished.length&&n<6&&(n===0||performance.now()-start<3)){let d=finished.shift();if(d.epoch!==epoch)continue;pending.delete(d.key);if(chunks.has(d.key))continue;chunks.set(d.key,uploadTerrain(d));n++;}}
+function terrainUploadBudget(ms){
+ return ms>45?{count:1,time:1}:ms>24?{count:2,time:1.5}:{count:4,time:2.5};
+}
+function flushTerrain(ms=16){const budget=terrainUploadBudget(ms);let start=performance.now(),n=0;while(finished.length&&n<budget.count&&(n===0||performance.now()-start<budget.time)){let d=finished.shift();if(d.epoch!==epoch)continue;pending.delete(d.key);if(chunks.has(d.key))continue;chunks.set(d.key,uploadTerrain(d));n++;}}
 // Sparse deterministic settlement sites. Shared by main renderer and scenery worker.
 
 
@@ -41,4 +44,12 @@ function terrainLodMix(previous,split,seconds){
  const step=Math.max(0,Math.min(.075,seconds))/.45;
  if(Math.abs(target-previous)<=step+1e-9)return target;
  return target>previous?previous+step:previous-step;
+}
+
+// Visual transitions are opportunistic. During frame stalls, render the
+// ready leaf directly rather than multiplying geometry and fragment work.
+function lodTransitionBudget(quality,seconds){
+ if(quality===0||seconds>.075)return 0;
+ if(seconds>.033)return quality===2?2:1;
+ return quality===2?5:3;
 }

@@ -42,7 +42,7 @@ float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h
 // Periodic, world-anchored mineral grains and mottled ground.
 float gh3(vec3 p,float period){p=mod(p,period);p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float gn3(vec3 p,float period){vec3 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(mix(gh3(i,period),gh3(i+vec3(1,0,0),period),q.x),mix(gh3(i+vec3(0,1,0),period),gh3(i+vec3(1,1,0),period),q.x),q.y),mix(mix(gh3(i+vec3(0,0,1),period),gh3(i+vec3(1,0,1),period),q.x),mix(gh3(i+vec3(0,1,1),period),gh3(i+vec3(1,1,1),period),q.x),q.y),q.z);}
-float mist(vec2 p,float y){float weather=n(p/18000.+vec2(13.,81.));float patch=smoothstep(.31,.67,weather)*smoothstep(.18,.57,n(p/6300.+vec2(5.,17.)));float ceiling=400.+1750.*n(p/11000.+vec2(19.,23.));float low=exp(-max(y-100.,0.)/max(160.,ceiling*.48));float layer=exp(-pow((y-ceiling)/(160.+ceiling*.22),2.));return patch*(.000092*low+.000060*layer);}
+float mist(vec2 p,float y){float weather=n(p/18000.+vec2(13.,81.));float patch=smoothstep(.31,.67,weather)*smoothstep(.18,.57,n(p/6300.+vec2(5.,17.)));float ceiling=400.+1750.*n(p/11000.+vec2(19.,23.));float low=exp(-max(y-100.,0.)/max(160.,ceiling*.48));float yNorm=(y-ceiling)/(160.+ceiling*.22);float layer=exp(-yNorm*yNorm);return patch*(.000092*low+.000060*layer);}
 float lodThreshold(vec2 p){
  vec2 a=mod(floor(p),2.),b=mod(floor(p*.5),2.);
  return (4.*(2.*a.x+3.*a.y-4.*a.x*a.y)+(2.*b.x+3.*b.y-4.*b.x*b.y)+.5)/16.;
@@ -52,18 +52,30 @@ if(lodFade!=0.){
  float threshold=lodThreshold(gl_FragCoord.xy);
  if(lodFade>0.?threshold>=lodFade:threshold< -lodFade)discard;
 }
-if(underSea>.5&&waterMask>.5)discard;if(sceneryReveal<.999){vec2 p=mod(floor(gl_FragCoord.xy),4.);float threshold=mod(p.x*2.+p.y*3.+mod(p.x+p.y,2.)*7.,16.)/16.;if(sceneryReveal<=threshold)discard;}float d=max(depth,0.);float opticalD=d/max(1.,groundZoomFactor);float a=0.,b=0.;if(d>90.&&qualityFX>1.5){a=mist(mix(eye.xz,worldXZ,.35),mix(eye.y,altitude,.35));b=mist(mix(eye.xz,worldXZ,.78),mix(eye.y,altitude,.78));}else if(d>90.&&qualityFX>.5){a=mist(mix(eye.xz,worldXZ,.6),mix(eye.y,altitude,.6));b=a;}float rangeM=length(eyeDelta);float down=clamp((eye.y-altitude)/max(1.,rangeM),0.,1.);float clearView=smoothstep(1800.,8500.,eye.y)*smoothstep(.12,.75,down);// Radial distance keeps the fog stable as the view turns. Approximate
-// the low layer along the sightline rather than fogging a whole mountain.
+if(underSea>.5&&waterMask>.5)discard;if(sceneryReveal<.999){vec2 p=mod(floor(gl_FragCoord.xy),4.);float threshold=mod(p.x*2.+p.y*3.+mod(p.x+p.y,2.)*7.,16.)/16.;if(sceneryReveal<=threshold)discard;}float d=max(depth,0.);float opticalD=d/max(1.,groundZoomFactor);
+float rangeM=length(eyeDelta);float down=clamp((eye.y-altitude)/max(1.,rangeM),0.,1.);
+float clearView=smoothstep(1800.,8500.,eye.y)*smoothstep(.12,.75,down);
 float lowLayer=1.-smoothstep(80.,1650.,max(0.,mix(eye.y,altitude,.58)));
-float patch=(a+b)*.5*smoothstep(90.,400.,rangeM);
-float density=mix(.000029,.000006,clearView)+.000055*weatherHaze;
-density+=(patch+.000023*lowLayer*lowLayer)*mix(1.,.30,clearView)+cloudVeil*.00115;
 float dawn=1.-smoothstep(.09,.42,abs(sin((solarPhase-.25)*6.283185)));
-density+=.00009*dawn*(1.-clearView);
+float density=mix(.000029,.000006,clearView)+.000055*weatherHaze;
+density+=.000023*lowLayer*lowLayer*mix(1.,.30,clearView)+cloudVeil*.00115+.00009*dawn*(1.-clearView);
+// Base haze that transmits less than 0.5% can't benefit from more noise.
+// Keep the original two samples on High/Ultra and one on Balanced.
+if(d>90.&&qualityFX>.5&&underSea<.5&&rangeM*density<5.30){
+ float a=0.,b=0.;
+ if(qualityFX>1.5){a=mist(mix(eye.xz,worldXZ,.35),mix(eye.y,altitude,.35));b=mist(mix(eye.xz,worldXZ,.78),mix(eye.y,altitude,.78));}
+ else {a=mist(mix(eye.xz,worldXZ,.6),mix(eye.y,altitude,.6));b=a;}
+ density+=(a+b)*.5*smoothstep(90.,400.,rangeM)*mix(1.,.30,clearView);
+}
 float f=1.-exp(-rangeM*density);float timber=v.r>=8.?v.r:0.;vec3 surface=v;
 bool windowPane=v.g>2.;
 if(windowPane)surface.g=.714*surface.r;
 if(timber>0.)surface.r=mod(v.r,2.);
+if(landPass>.5&&underSea<.5&&rangeM>22000.&&f>.998){
+ ${depthWrite}
+ gl_FragColor=vec4(mix(clamp(surface,0.,1.),fog,.995),effectAlpha);return;
+}
+
 if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detailXZ.y);float pixelFoot=max(.004,opticalD/max(100.,groundPixels)*1.9);float cliffWeight=0.;float landLight=1.;${derivatives?`if(groundMaterial>.001&&groundTextures>.5){vec3 ddx=dFdx(materialPos),ddy=dFdy(materialPos);vec3 nn=cross(ddx,ddy);float lenN=max(length(nn),.0000001);cliffWeight=1.-smoothstep(.30,.78,abs(nn.y)/lenN);vec3 normLand=nn/lenN;if(normLand.y<0.)normLand=-normLand;landLight=mix(1.,.77+.37*max(0.,dot(normLand,sunDir)),groundMaterial*dayLight);pixelFoot=max(.004,max(length(ddx),length(ddy)));}`:''}if(surfaceDetail>.5&&d<6500.&&(groundMaterial>.001||waterMask>.05||d>150.)){float nearFade=1.-smoothstep(700.,6500.,d);if(waterMask>.25){vec2 q=mod(detailXZ,8192.);float wave=sin(q.x*.022+q.y*.013+worldTime*.7)*sin(q.y*.047-q.x*.021-worldTime*.4);surface+=vec3(.012,.019,.023)*wave*nearFade*waterMask;}else if(altitude>0.){vec2 q=mod(detailXZ,8192.);float grain=n(q/9.);surface*=1.+(grain-.5)*.11*nearFade;}}// Cheap, stable landscape-scale variation visible from the aircraft,
  // overlapping the existing close-range mineral grains without UV seams.
  if(landPass>.5&&groundTextures>.5&&waterMask<.05&&altitude>.02&&underSea<.5){
@@ -71,8 +83,8 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
   if(coverage>.001){
    vec2 q=mod(worldXZ,8192.);
    float broad=n(q/128.);
-   float mottled=n(q/32.);
    float detailFade=1.-smoothstep(4.,20.,pixelFoot);
+   float mottled=detailFade>.001?n(q/32.):.5;
    float green=smoothstep(.015,.16,v.g-v.r);
    float texture=(broad-.5)*.21+(mottled-.5)*.19*detailFade;
    surface*=1.+texture*coverage;

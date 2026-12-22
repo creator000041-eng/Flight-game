@@ -1,3 +1,10 @@
+// Decide whether this deterministic cell can contain a tree before doing
+// expensive height, bank and water checks for a distant-only tile.
+const detailTreeBiomes=new Set([1,4,8,11,13,17,18,24,25,30,32,33,43,48,51,59,60,66,67,69,71,73,82,84,86,90,91,93,97,99,102]);
+const detailDenseTrees=new Set([1,30,33,48,66,67,69,71,73,82,84,86,90,91,93,97,99,102]);
+function detailTreeCandidate(k,chance){
+ return detailTreeBiomes.has(k)&&chance<(detailDenseTrees.has(k)?.94:k===17?.18:k===25?.14:.36);
+}
 function detailTile(ix,iz,distant=false){let arr=[];const x0=ix*DETAIL,z0=iz*DETAIL,groundCache=new Map(),wetCache=new Map();function wetVertex(x,z){let key=x+","+z;if(!wetCache.has(key))wetCache.set(key,waterAt(x,z)>.5||ground(x,z)<=0?1:0);return wetCache.get(key)}function ground(x,z){let k=x+","+z;if(groundCache.has(k))return groundCache.get(k);let h=Math.max(0,height(x,z));groundCache.set(k,h);return h;}
 function cone(x,y,z,r,h,col,n=6){let top=[x,y+h,z];for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n;tri(arr,[x+r*Math.cos(a),y,z+r*Math.sin(a)],[x+r*Math.cos(b),y,z+r*Math.sin(b)],top,col.map(v=>v*(.78+.22*(i%3)/2)))}}
 function rock(x,y,z,r,h,col){let pts=Array.from({length:6},(_,i)=>[x+r*Math.cos(i*Math.PI/3),y,z+r*Math.sin(i*Math.PI/3)]);for(let i=0;i<6;i++)tri(arr,pts[i],pts[(i+1)%6],[x+r*.21,y+h,z-r*.13],col.map(v=>v*(.74+.26*(i%3)/2)))}
@@ -5,9 +12,9 @@ function box(x,y,z,sx,sy,sz,col){let p=[[x-sx,y,z-sz],[x+sx,y,z-sz],[x+sx,y,z+sz
 function hoodoo(x,y,z,r,h,col){for(let n=0;n<3;n++)rock(x,y+h*n*.22,z,r*(1-.18*n),h*.28,col.map(v=>v*(1+.05*n)));rock(x,y+h*.72,z,r*.85,h*.18,col.map(v=>v*1.08));}
 function mushroom(x,y,z,r,h){cone(x,y,z,r*.16,h*.72,[.76,.68,.57],6);for(let i=0;i<8;i++){let a=i*Math.PI/4,b=(i+1)*Math.PI/4;tri(arr,[x,y+h,z],[x+Math.cos(a)*r,y+h*.84,z+Math.sin(a)*r],[x+Math.cos(b)*r,y+h*.84,z+Math.sin(b)*r],[.67,.24,.58])}}
 const grove=lumenRange(x0+240,z0+240)<2850;let grid=(grove?[0,7,13,16]:[0,4,7,11])[cfg.density]||4;for(let j=0;j<grid;j++)for(let i=0;i<grid;i++){
-let gx=ix*grid+i,gz=iz*grid+j,x=x0+(i+.12+.76*hash(gx+98,gz))*DETAIL/grid,z=z0+(j+.12+.76*hash(gx,gz+81))*DETAIL/grid;if(hash(gx+913,gz-721) > (grove?.18+1.18*noise(x/194,z/194)**2:.28+.65*noise(x/850,z/850)**2))continue;let mx=biomeMix(x,z),pick=hash(gx+100,gz-25),k=mx[0];for(let q=0;q<mx[1].length;q++){pick-=mx[2][q];if(pick<=0){k=mx[1][q];break}}let y=height(x,z,mx),chance=hash(gx+11,gz-43),h=(7+hash(gx-21,gz+31)*17)*(grove?1.42:1);if(y<4||townClearing(x,z,Math.max(4,h*.34))||!dryFootprint(x,z,Math.max(4,h*.34),mx[0]))continue;let slope=Math.max(Math.abs(height(x+8,z)-y),Math.abs(height(x,z+8)-y));if(slope>(grove?6:13)&&![2,8,20,28,29].includes(k))continue;
+let gx=ix*grid+i,gz=iz*grid+j,x=x0+(i+.12+.76*hash(gx+98,gz))*DETAIL/grid,z=z0+(j+.12+.76*hash(gx,gz+81))*DETAIL/grid;if(hash(gx+913,gz-721) > (grove?.18+1.18*noise(x/194,z/194)**2:.28+.65*noise(x/850,z/850)**2))continue;let mx=biomeMix(x,z),pick=hash(gx+100,gz-25),k=mx[0];for(let q=0;q<mx[1].length;q++){pick-=mx[2][q];if(pick<=0){k=mx[1][q];break}}let chance=hash(gx+11,gz-43),treeCandidate=detailTreeCandidate(k,chance);if(distant&&!treeCandidate)continue;let y=height(x,z,mx),h=(7+hash(gx-21,gz+31)*17)*(grove?1.42:1);if(y<4||townClearing(x,z,Math.max(4,h*.34))||!dryFootprint(x,z,Math.max(4,h*.34),mx[0]))continue;let slope=Math.max(Math.abs(height(x+8,z)-y),Math.abs(height(x,z+8)-y));if(slope>(grove?6:13)&&![2,8,20,28,29].includes(k))continue;
 let st=SIZE/[20,40,60][cfg.quality],ax=Math.floor(x/st)*st,az=Math.floor(z/st)*st,fx=(x-ax)/st,fz=(z-az)/st;let wa=wetVertex(ax,az),wb=wetVertex(ax+st,az),wc=wetVertex(ax,az+st),wd=wetVertex(ax+st,az+st),wet=fx+fz<=1?wa*(1-fx-fz)+wb*fx+wc*fz:wd*(fx+fz-1)+wc*(1-fx)+wb*(1-fz);if(wet>.08)continue;let A=ground(ax,az),B=ground(ax+st,az),C=ground(ax,az+st),D=ground(ax+st,az+st);y=fx+fz<=1?A+(B-A)*fx+(C-A)*fz:D+(C-D)*(1-fx)+(B-D)*(1-fz);y-=1;
-if([1,4,8,11,13,17,18,24,25,30,32,33,43,48,51,59,60,66,67,69,71,73,82,84,86,90,91,93,97,99,102].includes(k)&&y<2200&&chance<([1,30,33,48,66,67,69,71,73,82,84,86,90,91,93,97,99,102].includes(k)?.94:k===17?.18:k===25?.14:.36)){
+if(treeCandidate&&y<2200){
   woodlandTree(arr,x,y,z,h,k,Math.floor(hash(gx-44,gz+31)*1000000),distant?-1:cfg.groundTextures===3&&cfg.density===3?1:0);
 }
 else if(distant)continue;

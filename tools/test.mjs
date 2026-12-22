@@ -70,6 +70,10 @@ console.log('Distant tree silhouette and quality budget checks passed.')
 const lodSource=readFileSync('src/render/streaming.js','utf8')
 const lodContext={}
 runInNewContext(lodSource.slice(lodSource.indexOf('function terrainDetailReach')),lodContext)
+assert.equal(lodContext.lodTransitionBudget(0,.016),0)
+assert.equal(lodContext.lodTransitionBudget(2,.2),0)
+assert.equal(lodContext.lodTransitionBudget(1,.05),1)
+assert.ok(lodContext.lodTransitionBudget(2,.016)>lodContext.lodTransitionBudget(2,.05))
 assert.equal(lodContext.terrainDetailReach(0,false),1)
 assert.equal(lodContext.terrainDetailReach(2,false),1.2)
 assert.equal(lodContext.terrainDetailReach(2,true),1)
@@ -108,7 +112,7 @@ const lodFrameContext={
  SIZE:960,chunks:chunksLod,node:makeNode,visible:()=>true,ready:tile=>chunksLod.has(tile.k),
  gl:{uniform1f:(name,value)=>{currentMask=value}},u:{lodFade:'lodFade'},
  draw:m=>events.push([m.id,currentMask]),runwayApproachTile:()=>false,
- terrainDetailReach:lodContext.terrainDetailReach,terrainLodMix:lodContext.terrainLodMix,
+ terrainDetailReach:lodContext.terrainDetailReach,terrainLodMix:lodContext.terrainLodMix,lodTransitionBudget:lodContext.lodTransitionBudget,
  cfg:{quality:2,groundDetail:1},grounded:false,active:true,realDt:.075,tick:1,
  zoomLOD:1,localVillage:null,nextGroundLeaves:new Map(),groundVisible:[]
 }
@@ -129,6 +133,11 @@ lodFrameContext.grounded=true;events.length=0
 lodFrameContext.drawTest(parent)
 assert.deepEqual(events,[['parent',0]])
 assert.equal(lodFrameContext.nextGroundLeaves.size,1)
+const uploadBudgetContext={}
+runInNewContext(lodSource.slice(lodSource.indexOf('function terrainUploadBudget'),lodSource.indexOf('function flushTerrain')),uploadBudgetContext)
+assert.equal(uploadBudgetContext.terrainUploadBudget(16).count,4)
+assert.equal(uploadBudgetContext.terrainUploadBudget(80).count,1)
+assert.equal(uploadBudgetContext.terrainUploadBudget(28).count,2)
 console.log('Terrain LOD blend and contact shadow checks passed.')
 
 console.log('Terrain, water, ground and scenery worker checks passed.')
@@ -206,7 +215,18 @@ for(const green of [.21,.32,.74,.79]){
  const coarse=unpackShore(shoreContext.shoreMaterial(0,80,green))[0]
  assert.ok(coarse<=.1)
 }
-console.log('Cloud veil and water shoreline material checks passed.')
+let sampleCalls=0,heightCalls=0
+const cacheTest={biomeMix:()=>[0,[0],[1]],lowlandSites:new Set(),sample:(x,z,mix,water,streams)=>({h:x+z,water,streams,col:[.1,.2,.3],tag:++sampleCalls}),height:(x,z)=>{heightCalls++;return x+z},naturalHeight:(x,z)=>x+z,terraceHeight:(x,z,h)=>h}
+runInNewContext(terrainSource.slice(terrainSource.indexOf('const terrainVertexCache'),terrainSource.indexOf('function buildTerrain')),cacheTest)
+const aCache=cacheTest.terrainVertexSample(12,18,24,960)
+assert.equal(cacheTest.terrainVertexSample(12,18,24,960),aCache)
+assert.notEqual(cacheTest.terrainVertexSample(12,18,60,960),aCache)
+assert.equal(cacheTest.terrainEdgeHeight(12,18,true),30)
+assert.equal(cacheTest.terrainEdgeHeight(12,18,true),30)
+assert.equal(heightCalls,1)
+for(let i=0;i<30000;i++)cacheTest.terrainVertexSample(i,1,24,960)
+assert.ok(runInNewContext('terrainVertexCache.size',cacheTest)<=24000)
+console.log('Cloud veil, shoreline material and bounded terrain cache checks passed.')
 
 
 // Follow a known three-reach stream across drainage cells and tile borders.

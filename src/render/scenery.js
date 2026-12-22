@@ -3,7 +3,7 @@
 function forestDetailRadius(radius,quality,density,tail){
  return density<2||quality===0?radius:radius+Math.min(radius*.75,quality===2?3000:1800)*(1-tail);
 }
-function drawDetails(camera,cf,cr,cu,aspect){
+function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016){
  let kmh=onGround()?0:speed*3.6;
  if(!cfg.density||kmh>=cfg.off||pos[1]>18000+cfg.alt||pos[1]-ground(pos[0],pos[2])>cfg.alt)return;
  let fade=Math.max(0,Math.min(1,(kmh-cfg.cutoff*.8)/(cfg.cutoff*.2))),tail=Math.max(0,Math.min(1,(kmh-cfg.cutoff)/(cfg.off-cfg.cutoff))),radius=(cfg.near*(1-fade)+cfg.far*fade)*1000*(1-tail);
@@ -35,7 +35,7 @@ function drawDetails(camera,cf,cr,cu,aspect){
   // Keep the proxy while the full detail mesh streams, then crossfade
   // between the two silhouettes with complementary pixel coverage.
   let proxy=detailCache.get('far:'+key);
-  if(proxy&&m){
+  if(proxy&&m&&fps>=20&&frameSeconds<=.075){
    if(m.proxyBlendAt===undefined)m.proxyBlendAt=sceneClock;
    let mix=smooth(0,450,sceneClock-m.proxyBlendAt);
    if(mix<1){if(mix>0)render(t,m,outer,mix,true);else m.used=tick;render(t,proxy,outer,mix>0?-mix:0,true);}
@@ -48,8 +48,8 @@ function drawDetails(camera,cf,cr,cu,aspect){
  if(outer>radius){
   const cap=cfg.quality===2?92:56;
   for(let t of far.slice(0,cap)){
-   let base=t.x+','+t.z,key='far:'+base,m=detailCache.get(base)||detailCache.get(key);
-   if(!m&&made<2){requestScene("distant",key,t,null);made++}
+   let base=t.x+','+t.z,key='far:'+base,proxy=detailCache.get(key),m=proxy||detailCache.get(base);
+   if(!proxy&&made<2){requestScene("distant",key,t,null);made++}
    if(m)render(t,m,outer);
   }
  }
