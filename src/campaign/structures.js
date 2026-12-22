@@ -93,7 +93,7 @@ function makeStation(s,detail,lights=false,submerged=false){
   for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,amber);
  }
  if(s.strip){
-  box(0,-.45,0,152,.56,18,[.20,.23,.24]);
+  box(0,-.45,0,runwayHalfLength,.56,18,[.20,.23,.24]);
   for(const side of [-1,1]){
    box(0,.11,side*16,151,.045,.19,chalk);
    for(let i=-4;i<=4;i++)box(side*140,.11,i*3,6,.05,.72,chalk);

@@ -23,6 +23,16 @@ Object.assign(stations,{
  vault:{name:'Vault of Tides',x:120000,y:864,z:-260000,ruins:true}
 });
 const stationList=Object.values(stations);
+const runways=stationList.filter(s=>s.strip);
+// Keep a full terrain cell of flat shoulder beyond the pavement. Otherwise
+// a triangle interpolating from outside the grade can bury the threshold.
+const runwayHalfLength=152,runwayCell=20,runwayGrade=runwayHalfLength+runwayCell;
+function runwayTile(cx,cz,size){
+ for(const s of runways){
+  if(Math.abs(cx-s.x)<=size/2+runwayHalfLength&&Math.abs(cz-s.z)<=size/2+20)return true;
+ }
+ return false;
+}
 stations.aspen.trail=[[0,0,55],[-28,-3,92],[-67,-5,132],[-110,-6,138],[-147,-6,108],
  [-182,-6,73],[-222,-6,68],[-264,-4,97],[-294,-3,129],[-329,-5,130],[-362,-8,121]];
 stations.braid.trail=[[0,0,55],[43,0,83],[88,0,120],[140,0,116],[191,0,75],
@@ -56,7 +66,7 @@ function trailProfile(s,x,z){
 }
 function stationGrade(s,wx,wz,h,paint){
  const x=wx-s.x,z=wz-s.z;
- const east=Math.abs(x)-(s.strip?162:54),north=Math.abs(z)-58;
+ const east=Math.abs(x)-(s.strip?runwayGrade:54),north=Math.abs(z)-58;
  const yard=Math.max(east,s.sea&&north>0&&z>0?north*65/40:north);
  let value=lerp(s.y,h,smooth(0,65,yard));
  if(s.trail&&z>20){
@@ -75,7 +85,7 @@ function stationGrade(s,wx,wz,h,paint){
 // Coarse terrain tiles during resume can be tens of metres off the pad.
 function fieldSurface(s,x,z){
  const a=x-s.x,b=z-s.z;
- if(Math.abs(a)<=(s.strip?162:54)&&Math.abs(b)<=58)return stationGrade(s,x,z,s.y);
+ if(Math.abs(a)<=(s.strip?runwayGrade:54)&&Math.abs(b)<=58)return stationGrade(s,x,z,s.y);
  if(s.trail&&b>20){
   const end=s.trail.at(-1);
   if(Math.hypot(a-end[0],b-end[2])<=13)return s.y+end[1];
