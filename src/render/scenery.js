@@ -19,24 +19,29 @@ function drawDetails(camera,cf,cr,cu,aspect){
  }
  near.sort((a,b)=>a.d-b.d);far.sort((a,b)=>a.d-b.d);
  let made=0;
- function render(t,m,bound){
+ function render(t,m,bound,mask=0,paired=false){
   m.used=tick;
   if(m.visibleAt===undefined)m.visibleAt=sceneClock;
-  const reveal=Math.min(1,(sceneClock-m.visibleAt)/720)*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
+  const reveal=(paired?1:Math.min(1,(sceneClock-m.visibleAt)/720))*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
   if(reveal<1)gl.uniform1f(u.sceneryReveal,reveal);
+  if(mask!==0)gl.uniform1f(u.lodFade,mask);
   draw(m);
+  if(mask!==0)gl.uniform1f(u.lodFade,0);
   if(reveal<1)gl.uniform1f(u.sceneryReveal,1);
  }
  for(let t of near){
   let key=t.x+','+t.z,m=detailCache.get(key);
   if(!m&&made<2){requestScene("flight",key,t,null);made++}
-  // Reuse the outer mesh while full detail streams in; never draw two trees.
-  if(m&&sceneClock-(m.visibleAt??sceneClock)>=720)render(t,m,outer);
-  else {
-   let proxy=detailCache.get('far:'+key);
-   if(proxy){render(t,proxy,outer);if(m){m.used=tick;if(m.visibleAt===undefined)m.visibleAt=sceneClock}}
-   else if(m)render(t,m,outer);
-  }
+  // Keep the proxy while the full detail mesh streams, then crossfade
+  // between the two silhouettes with complementary pixel coverage.
+  let proxy=detailCache.get('far:'+key);
+  if(proxy&&m){
+   if(m.proxyBlendAt===undefined)m.proxyBlendAt=sceneClock;
+   let mix=smooth(0,450,sceneClock-m.proxyBlendAt);
+   if(mix<1){if(mix>0)render(t,m,outer,mix,true);else m.used=tick;render(t,proxy,outer,mix>0?-mix:0,true);}
+   else {m.visibleAt=Math.min(m.visibleAt??sceneClock,sceneClock-720);render(t,m,outer);}
+  }else if(m)render(t,m,outer);
+  else if(proxy)render(t,proxy,outer);
  }
  // Limit extra tiles and give near/ground work priority. Keep the far ring
  // subordinate to the existing quality settings, including adaptive low mode.

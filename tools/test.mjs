@@ -66,6 +66,71 @@ const distant=scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:nu
 assert.equal(distant.colliders.length,0)
 assert.deepEqual(scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:null,kind:'distant'}).vertices,distant.vertices)
 console.log('Distant tree silhouette and quality budget checks passed.')
+// Deterministic terrain transitions and contact-shadow budget.
+const lodSource=readFileSync('src/render/streaming.js','utf8')
+const lodContext={}
+runInNewContext(lodSource.slice(lodSource.indexOf('function terrainDetailReach')),lodContext)
+assert.equal(lodContext.terrainDetailReach(0,false),1)
+assert.equal(lodContext.terrainDetailReach(2,false),1.2)
+assert.equal(lodContext.terrainDetailReach(2,true),1)
+let mix=0
+for(let i=0;i<6;i++)mix=lodContext.terrainLodMix(mix,true,.075)
+assert.equal(mix,1)
+for(let i=0;i<6;i++)mix=lodContext.terrainLodMix(mix,false,.075)
+assert.equal(mix,0)
+assert.ok(lodContext.terrainLodMix(0,true,5)<.2,'Long pauses must not jump through transitions')
+const masks=new Set()
+for(let x=0;x<4;x++)for(let y=0;y<4;y++){
+ const a=x%2,b=y%2,c=Math.floor(x/2),d=Math.floor(y/2)
+ const t=(4*(2*a+3*b-4*a*b)+(2*c+3*d-4*c*d)+.5)/16
+ masks.add(t)
+ for(const blend of [.1,.3,.5,.8,.99])assert.notEqual(t>=blend,t<blend)
+}
+assert.equal(masks.size,16)
+const shadowSource=readFileSync('src/render/ground.js','utf8')
+const shadowContext={}
+runInNewContext(shadowSource.slice(shadowSource.indexOf('function groundShadowSources'),shadowSource.indexOf('function updateCanopy')),shadowContext)
+const objects=[{x:2,z:0,treeHeight:15},{x:1,z:0,rock:2},{x:0,z:0,r:1},{x:45,z:0,rock:2},...Array.from({length:12},(_,i)=>({x:i+4,z:0,treeHeight:8}))]
+const shadows=shadowContext.groundShadowSources(objects,[0,100,0])
+assert.equal(shadows.length,8)
+assert.equal(shadows[0].size,-2)
+assert.equal(shadows[1].size,15)
+assert.ok(shadows.every((p,i)=>i===0||p.d>=shadows[i-1].d))
+// Exercise the real quadtree presentation branch for split, merge and
+// grounding, not just the interpolation helper.
+const frameSource=readFileSync('src/core/frame.js','utf8')
+const frameLod=frameSource.slice(frameSource.indexOf('let terrainTransitions=0;'),frameSource.indexOf('\nlet roots='))
+const parent={x:0,z:0,size:1920,dist:1000,cx:960,cz:960,k:'0,0,1920'}
+const chunksLod=new Map(),events=[]
+let currentMask=0
+const makeNode=(x,z,size)=>({x,z,size,dist:1000,cx:(x+.5)*size,cz:(z+.5)*size,k:x+','+z+','+size})
+const lodFrameContext={
+ SIZE:960,chunks:chunksLod,node:makeNode,visible:()=>true,ready:tile=>chunksLod.has(tile.k),
+ gl:{uniform1f:(name,value)=>{currentMask=value}},u:{lodFade:'lodFade'},
+ draw:m=>events.push([m.id,currentMask]),runwayApproachTile:()=>false,
+ terrainDetailReach:lodContext.terrainDetailReach,terrainLodMix:lodContext.terrainLodMix,
+ cfg:{quality:2,groundDetail:1},grounded:false,active:true,realDt:.075,tick:1,
+ zoomLOD:1,localVillage:null,nextGroundLeaves:new Map(),groundVisible:[]
+}
+chunksLod.set(parent.k,{id:'parent'})
+for(let z=0;z<2;z++)for(let x=0;x<2;x++)chunksLod.set(makeNode(x,z,960).k,{id:'child'})
+runInNewContext(frameLod+';function drawTest(tile){terrainTransitions=0;visit(tile,true)}',lodFrameContext)
+lodFrameContext.drawTest(parent)
+assert.equal(events.length,5)
+assert.ok(events[0][1]<0&&events.slice(1).every(e=>e[1]===-events[0][1]))
+assert.equal(currentMask,0)
+for(let i=0;i<5;i++)lodFrameContext.drawTest(parent)
+assert.equal(chunksLod.get(parent.k).lodMix,1)
+parent.dist=10000;events.length=0
+lodFrameContext.drawTest(parent)
+assert.equal(events.length,5)
+assert.ok(events[0][1]<0&&events.slice(1).every(e=>e[1]===-events[0][1]))
+lodFrameContext.grounded=true;events.length=0
+lodFrameContext.drawTest(parent)
+assert.deepEqual(events,[['parent',0]])
+assert.equal(lodFrameContext.nextGroundLeaves.size,1)
+console.log('Terrain LOD blend and contact shadow checks passed.')
+
 console.log('Terrain, water, ground and scenery worker checks passed.')
 
 // Roll must affect projection alone, including the low-detail cloud budget.

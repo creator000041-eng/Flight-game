@@ -1,23 +1,27 @@
 function drawLandingGear(camera){if(mode!=="landed"&&mode!=="walk"&&!(mode==="landing"&&landing.t>landing.alignEnd&&pos[1]-landing.y<18))return;let p=mode==="walk"&&park?park.p:pos,heading=mode==="walk"&&park?park.yaw:yaw,cs=Math.cos(heading),sn=Math.sin(heading),key=(mode==="landing"?p.map(v=>Math.round(v*4)/4).join(","):p.join(","))+":"+heading+":"+(groundLeaves.get(Math.floor(p[0]/60)+","+Math.floor(p[2]/60)+",60")?.segments||0);if(key!==gearKey){if(gearMesh)gl.deleteBuffer(gearMesh.b);let a=[],col=[.30,.34,.36];function post(x,z,top,bottom,r){for(let i=0;i<8;i++){let t=i*Math.PI/4,u=(i+1)*Math.PI/4,A=[x+Math.cos(t)*r,top,z+Math.sin(t)*r],B=[x+Math.cos(u)*r,top,z+Math.sin(u)*r],C=[x+Math.cos(u)*r,bottom,z+Math.sin(u)*r],D=[x+Math.cos(t)*r,bottom,z+Math.sin(t)*r];tri(a,A,B,C,col);tri(a,A,C,D,col)}}for(let [lx,lz] of [[0,3],[-2.3,-4],[2.3,-4]]){let x=lx*cs+lz*sn,z=-lx*sn+lz*cs,y=mode==="landing"?Math.min(p[1]-1.2,Math.max(p[1]-3.8,walkGround(p[0]+x,p[2]+z))):walkGround(p[0]+x,p[2]+z);post(x,z,p[1]-.32,y+.14,.15);post(x,z,y+.18,y-.12,.64);for(let i=0;i<8;i++){let t=i*Math.PI/4,u=(i+1)*Math.PI/4;tri(a,[x,y+.18,z],[x+Math.cos(t)*.64,y+.18,z+Math.sin(t)*.64],[x+Math.cos(u)*.64,y+.18,z+Math.sin(u)*.64],col)}}gearMesh=mesh(a);gearMesh.local=true;gearMesh.x0=p[0];gearMesh.z0=p[2];gearKey=key;}draw(gearMesh)}
-// Project the nearest tree crowns onto the terrain mesh in camera space.
-// Eight entries keep the extra work bounded and avoid another render pass.
+// Project nearest trees and rocks onto dry terrain. Signed size
+// distinguishes tree height from rock radius; the shader uses eight slots.
 const canopySlots=Array.from({length:8},(_,i)=>gl.getUniformLocation(program,'treeShade['+i+']'));
-function updateCanopy(camera,grounded){
- if(!grounded||cfg.groundTextures<3)return;
+function groundShadowSources(colliders,camera){
  const near=[];
- for(const p of groundColliders){
-  if(!p.treeHeight)continue;
+ for(const p of colliders){
+  if(!p.treeHeight&&!p.rock)continue;
   const x=p.x-camera[0],z=p.z-camera[2],d=x*x+z*z;
-  if(d>1024)continue;
+  if(d>1936)continue;
   let i=near.length;
   while(i>0&&near[i-1].d>d)i--;
   if(i>=8)continue;
-  near.splice(i,0,{x,z,d,h:p.treeHeight});
+  near.splice(i,0,{x,z,d,size:p.treeHeight||-p.rock});
   if(near.length>8)near.pop();
  }
+ return near;
+}
+function updateCanopy(camera,grounded){
+ if(!grounded||cfg.groundTextures<2)return;
+ const near=groundShadowSources(groundColliders,camera);
  for(let i=0;i<8;i++){
   const t=near[i];
-  if(t)gl.uniform4f(canopySlots[i],t.x,t.z,t.h,(1-smooth(18,32,Math.sqrt(t.d)))*(1-smooth(3,8,i)));
+  if(t)gl.uniform4f(canopySlots[i],t.x,t.z,t.size,(1-smooth(26,44,Math.sqrt(t.d)))*(1-smooth(5,9,i)));
   else gl.uniform4f(canopySlots[i],0,0,1,0);
  }
 }

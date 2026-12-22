@@ -19,25 +19,15 @@ const derivatives=!!gl.getExtension("OES_standard_derivatives");const derivative
 // moves the far clip plane through large triangles that straddle the camera.
 // The fragment shader still writes logarithmic depth when supported.
 const projection="z*1.0000005-0.16";
-const vs=`uniform float worldTime,groundTextures,groundMaterial;uniform vec3 sunDir;uniform vec4 treeShade[8];attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&groundTextures>1.5&&dot(d,d)<40000.){
+const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&groundTextures>1.5&&dot(d,d)<40000.){
  float ripple=sin(worldTime*1.71+detailXZ.x*.53+detailXZ.y*.34+altitude*.9);
  float sway=sin(worldTime*.85+detailXZ.x*.19+detailXZ.y*.21);
  d.xz+=vec2(.048,.022)*(sway+ripple*(color.r>=12.?.63:.23))*(1.-smoothstep(120.,200.,length(d)));
 }
 eyeDelta=d;float z=dot(d,forward);float x=dot(d,right),y=dot(d,up);gl_Position=vec4(x/aspect*focal,y*focal,${projection},z);v=abs(color);
-if(groundMaterial>.001&&groundTextures>2.5&&dot(d.xz,d.xz)<2304.&&color.r>=0.){
- float shade=0.;
- for(int i=0;i<8;i++){
-  vec4 t=treeShade[i];vec2 p=d.xz-t.xy;
-  vec2 q=p+sunDir.xz*t.z*.49;
-  float crown=1.-smoothstep(.008,.13,dot(q,q)/(t.z*t.z+.01));
-  float base=1.-smoothstep(.001,.012,dot(p,p)/(t.z*t.z+.01));
-  shade=max(shade,t.w*(.23*crown+.26*base));
- }
- v*=1.-shade*groundMaterial;
-}
 waterMask=color.b<0.?-1.:(color.r<0.?1.:0.);depth=z;}`;const fs=`${depthHeader}${derivativeHeader}precision highp float;varying vec3 v;varying float waterMask;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;uniform vec3 fog;uniform vec3 eye;uniform float runwayLight,cloudShade,landPass;
 uniform vec4 shipLamp,cycleLamp;
+uniform vec4 treeShade[8];
 uniform vec4 shipShade,bikeShade;
 uniform vec3 sunDir;
 uniform vec3 shipBeam,cycleBeam;
@@ -52,6 +42,7 @@ float spotlight(vec4 source,vec3 axis,float innerCos,float outerCos){
  float fall=1.0-smoothstep(.04,1.0,sqrt(dist2)/source.w);
  return edge*(.52+.48*core)*fall;
 }
+uniform float lodFade;
 uniform float surfaceDetail,worldTime,groundMaterial,groundZoomFactor,qualityFX,sceneryReveal,groundTextures,groundPixels,effectAlpha,dayLight,weatherHaze,underSea,solarPhase;
 float h(vec2 p){return fract(sin(dot(mod(p,4096.),vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
@@ -59,7 +50,16 @@ float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h
 float gh3(vec3 p,float period){p=mod(p,period);p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float gn3(vec3 p,float period){vec3 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(mix(gh3(i,period),gh3(i+vec3(1,0,0),period),q.x),mix(gh3(i+vec3(0,1,0),period),gh3(i+vec3(1,1,0),period),q.x),q.y),mix(mix(gh3(i+vec3(0,0,1),period),gh3(i+vec3(1,0,1),period),q.x),mix(gh3(i+vec3(0,1,1),period),gh3(i+vec3(1,1,1),period),q.x),q.y),q.z);}
 float mist(vec2 p,float y){float weather=n(p/18000.+vec2(13.,81.));float patch=smoothstep(.31,.67,weather)*smoothstep(.18,.57,n(p/6300.+vec2(5.,17.)));float ceiling=400.+1750.*n(p/11000.+vec2(19.,23.));float low=exp(-max(y-100.,0.)/max(160.,ceiling*.48));float layer=exp(-pow((y-ceiling)/(160.+ceiling*.22),2.));return patch*(.000092*low+.000060*layer);}
-void main(){if(depth<.08)discard;if(underSea>.5&&waterMask>.5)discard;if(sceneryReveal<.999){vec2 p=mod(floor(gl_FragCoord.xy),4.);float threshold=mod(p.x*2.+p.y*3.+mod(p.x+p.y,2.)*7.,16.)/16.;if(sceneryReveal<=threshold)discard;}float d=max(depth,0.);float opticalD=d/max(1.,groundZoomFactor);float a=0.,b=0.;if(d>90.&&qualityFX>1.5){a=mist(mix(eye.xz,worldXZ,.35),mix(eye.y,altitude,.35));b=mist(mix(eye.xz,worldXZ,.78),mix(eye.y,altitude,.78));}else if(d>90.&&qualityFX>.5){a=mist(mix(eye.xz,worldXZ,.6),mix(eye.y,altitude,.6));b=a;}float rangeM=length(eyeDelta);float down=clamp((eye.y-altitude)/max(1.,rangeM),0.,1.);float clearView=smoothstep(1800.,8500.,eye.y)*smoothstep(.12,.75,down);// Radial distance keeps the fog stable as the view turns. Approximate
+float lodThreshold(vec2 p){
+ vec2 a=mod(floor(p),2.),b=mod(floor(p*.5),2.);
+ return (4.*(2.*a.x+3.*a.y-4.*a.x*a.y)+(2.*b.x+3.*b.y-4.*b.x*b.y)+.5)/16.;
+}
+void main(){if(depth<.08)discard;
+if(lodFade!=0.){
+ float threshold=lodThreshold(gl_FragCoord.xy);
+ if(lodFade>0.?threshold>=lodFade:threshold< -lodFade)discard;
+}
+if(underSea>.5&&waterMask>.5)discard;if(sceneryReveal<.999){vec2 p=mod(floor(gl_FragCoord.xy),4.);float threshold=mod(p.x*2.+p.y*3.+mod(p.x+p.y,2.)*7.,16.)/16.;if(sceneryReveal<=threshold)discard;}float d=max(depth,0.);float opticalD=d/max(1.,groundZoomFactor);float a=0.,b=0.;if(d>90.&&qualityFX>1.5){a=mist(mix(eye.xz,worldXZ,.35),mix(eye.y,altitude,.35));b=mist(mix(eye.xz,worldXZ,.78),mix(eye.y,altitude,.78));}else if(d>90.&&qualityFX>.5){a=mist(mix(eye.xz,worldXZ,.6),mix(eye.y,altitude,.6));b=a;}float rangeM=length(eyeDelta);float down=clamp((eye.y-altitude)/max(1.,rangeM),0.,1.);float clearView=smoothstep(1800.,8500.,eye.y)*smoothstep(.12,.75,down);// Radial distance keeps the fog stable as the view turns. Approximate
 // the low layer along the sightline rather than fogging a whole mountain.
 float lowLayer=1.-smoothstep(80.,1650.,max(0.,mix(eye.y,altitude,.58)));
 float patch=(a+b)*.5*smoothstep(90.,400.,rangeM);
@@ -208,6 +208,21 @@ if(waterMask<-.5){
    surface+=vec3(.08,.15,.13)*line*dayLight*transmission.g*(1.-smoothstep(20.,55.,d));
   }
  }
+ // Evaluate contact shading on the actual terrain pixels instead of at
+ // sparse terrain vertices. Eight local objects, no extra draw passes.
+ if(landPass>.5&&groundMaterial>.001&&groundTextures>1.5&&waterMask<.05&&underSea<.5&&dot(eyeDelta.xz,eyeDelta.xz)<2704.){
+  float contact=0.;
+  for(int i=0;i<8;i++){
+   vec4 t=treeShade[i];vec2 p=eyeDelta.xz-t.xy;
+   float r=max(.18,abs(t.z)),tree=step(0.,t.z);
+   float radius=mix(r*1.32,max(.24,r*.07),tree);
+   float base=1.-smoothstep(.08,1.,dot(p,p)/(radius*radius));
+   vec2 q=p+sunDir.xz*r*.44;
+   float canopy=(1.-smoothstep(.010,.14,dot(q,q)/(r*r)))*tree*dayLight;
+   contact=max(contact,t.w*(.32*base+.21*canopy));
+  }
+  surface*=1.-contact*groundMaterial*(.65+.35*dayLight);
+ }
  if(groundMaterial>.001&&d<180.&&waterMask<.05){
  vec2 delta=eyeDelta.xz-shipShade.xy;
  float shade=shipShade.w*(1.-smoothstep(.0,1.,dot(delta,delta)/139.))*clamp(1.22-abs(eyeDelta.y-shipShade.z)*.056,0.,1.);
@@ -243,7 +258,7 @@ if(runwayLight>.5){
  // the existing horizon color and full fog at the far limit.
  float airDepth=(smoothstep(900.,18000.,rangeM)*(1.-smoothstep(.77,1.,f)))*dayLight*(1.-weatherHaze)*(.45+.55*(1.-down));
  vec3 aerialFog=underSea>.5?fog:mix(fog,fog*vec3(.92,1.015,1.09),airDepth*.70*(1.-dawn*.7));
- gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.enable(gl.DEPTH_TEST);
+ gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['lodFade','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);
 const skyVS=`attribute vec2 screen;varying vec2 uv;void main(){uv=screen;gl_Position=vec4(screen,0.,1.);}`;
 const skyFS=`precision highp float;varying vec2 uv;uniform vec3 eye,forward,right,up,fog;uniform float aspect,clock,clouds,focal,dayLight,dayPhase,twilight,aurora,weatherHaze,underSea;
 float hash2(vec2 p){p=mod(p,4096.);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -954,6 +969,18 @@ try{let p=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'null');if(p&&typeof p=
   if(typeof p.badges?.[id]==='string')progress.badges[id]=p.badges[id];
   if(p.announced?.[id])progress.announced[id]=1;
  }progress.bicycle=p.bicycle===true;progress.floodlights=p.floodlights===true;progress.shipDark=p.shipDark===true;progress.bikeDark=p.bikeDark===true;progress.engine=clamp(Math.floor(Number(p.engine)||0),0,SHIP_LEVEL_MAX);progress.steer=clamp(Math.floor(Number(p.steer)||0),0,SHIP_LEVEL_MAX);progress.unlimited=p.unlimited===true&&progress.engine===SHIP_LEVEL_MAX&&progress.steer===SHIP_LEVEL_MAX;if(p.claimed&&typeof p.claimed==='object'&&!Array.isArray(p.claimed))progress.claimed=p.claimed;if(p.legendary&&typeof p.legendary==='object'&&!Array.isArray(p.legendary))progress.legendary=p.legendary;if(p.cosmetics&&typeof p.cosmetics==='object'&&!Array.isArray(p.cosmetics))progress.cosmetics=p.cosmetics;if(typeof p.skin==='string')progress.skin=p.skin;}}catch(e){saveAvailable=false;}
+
+// Slightly farther refinement bands, without increasing the outer view radius
+// or the vertex count of an individual tile. Low retains its original budget.
+function terrainDetailReach(quality,grounded){
+ return grounded?1:[1,1.10,1.20][quality];
+}
+function terrainLodMix(previous,split,seconds){
+ const target=split?1:0;
+ const step=Math.max(0,Math.min(.075,seconds))/.45;
+ if(Math.abs(target-previous)<=step+1e-9)return target;
+ return target>previous?previous+step:previous-step;
+}
 function shipMaxed(){return progress.engine===SHIP_LEVEL_MAX&&progress.steer===SHIP_LEVEL_MAX;}
 function speedCap(){return progress.unlimited?Infinity:(5000+1800*progress.engine+800*progress.steer)/3.6;}
 function refreshResetPanel(){refreshSkins();$('resetSummary').textContent='Acceleration '+progress.engine+'/5 · Turning '+progress.steer+'/5 · Legendary drive '+(progress.unlimited?'unlocked':'locked');} $('playerReset').onclick=()=>{$('resetConfirm').hidden=false;};$('cancelReset').onclick=()=>{$('resetConfirm').hidden=true;};$('confirmReset').onclick=()=>{resetPlayerProgress();refreshResetPanel();$('resetConfirm').hidden=true;$('resetResult').textContent=saveAvailable?'Progress reset and saved.':'Progress reset for this session; browser storage unavailable.';};function resetPlayerProgress(){if(tumble||riding){
@@ -1748,24 +1775,29 @@ function drawDetails(camera,cf,cr,cu,aspect){
  }
  near.sort((a,b)=>a.d-b.d);far.sort((a,b)=>a.d-b.d);
  let made=0;
- function render(t,m,bound){
+ function render(t,m,bound,mask=0,paired=false){
   m.used=tick;
   if(m.visibleAt===undefined)m.visibleAt=sceneClock;
-  const reveal=Math.min(1,(sceneClock-m.visibleAt)/720)*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
+  const reveal=(paired?1:Math.min(1,(sceneClock-m.visibleAt)/720))*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
   if(reveal<1)gl.uniform1f(u.sceneryReveal,reveal);
+  if(mask!==0)gl.uniform1f(u.lodFade,mask);
   draw(m);
+  if(mask!==0)gl.uniform1f(u.lodFade,0);
   if(reveal<1)gl.uniform1f(u.sceneryReveal,1);
  }
  for(let t of near){
   let key=t.x+','+t.z,m=detailCache.get(key);
   if(!m&&made<2){requestScene("flight",key,t,null);made++}
-  // Reuse the outer mesh while full detail streams in; never draw two trees.
-  if(m&&sceneClock-(m.visibleAt??sceneClock)>=720)render(t,m,outer);
-  else {
-   let proxy=detailCache.get('far:'+key);
-   if(proxy){render(t,proxy,outer);if(m){m.used=tick;if(m.visibleAt===undefined)m.visibleAt=sceneClock}}
-   else if(m)render(t,m,outer);
-  }
+  // Keep the proxy while the full detail mesh streams, then crossfade
+  // between the two silhouettes with complementary pixel coverage.
+  let proxy=detailCache.get('far:'+key);
+  if(proxy&&m){
+   if(m.proxyBlendAt===undefined)m.proxyBlendAt=sceneClock;
+   let mix=smooth(0,450,sceneClock-m.proxyBlendAt);
+   if(mix<1){if(mix>0)render(t,m,outer,mix,true);else m.used=tick;render(t,proxy,outer,mix>0?-mix:0,true);}
+   else {m.visibleAt=Math.min(m.visibleAt??sceneClock,sceneClock-720);render(t,m,outer);}
+  }else if(m)render(t,m,outer);
+  else if(proxy)render(t,proxy,outer);
  }
  // Limit extra tiles and give near/ground work priority. Keep the far ring
  // subordinate to the existing quality settings, including adaptive low mode.
@@ -1818,25 +1850,29 @@ if(slope>.65&&slope<2.0&&r<.13&&cfg.groundPlants&&waterAt(x,z,k)<.06){let R=.5+r
 }}
 for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}return {vertices:new Float32Array(arr),x0,z0,colliders};}
 function drawLandingGear(camera){if(mode!=="landed"&&mode!=="walk"&&!(mode==="landing"&&landing.t>landing.alignEnd&&pos[1]-landing.y<18))return;let p=mode==="walk"&&park?park.p:pos,heading=mode==="walk"&&park?park.yaw:yaw,cs=Math.cos(heading),sn=Math.sin(heading),key=(mode==="landing"?p.map(v=>Math.round(v*4)/4).join(","):p.join(","))+":"+heading+":"+(groundLeaves.get(Math.floor(p[0]/60)+","+Math.floor(p[2]/60)+",60")?.segments||0);if(key!==gearKey){if(gearMesh)gl.deleteBuffer(gearMesh.b);let a=[],col=[.30,.34,.36];function post(x,z,top,bottom,r){for(let i=0;i<8;i++){let t=i*Math.PI/4,u=(i+1)*Math.PI/4,A=[x+Math.cos(t)*r,top,z+Math.sin(t)*r],B=[x+Math.cos(u)*r,top,z+Math.sin(u)*r],C=[x+Math.cos(u)*r,bottom,z+Math.sin(u)*r],D=[x+Math.cos(t)*r,bottom,z+Math.sin(t)*r];tri(a,A,B,C,col);tri(a,A,C,D,col)}}for(let [lx,lz] of [[0,3],[-2.3,-4],[2.3,-4]]){let x=lx*cs+lz*sn,z=-lx*sn+lz*cs,y=mode==="landing"?Math.min(p[1]-1.2,Math.max(p[1]-3.8,walkGround(p[0]+x,p[2]+z))):walkGround(p[0]+x,p[2]+z);post(x,z,p[1]-.32,y+.14,.15);post(x,z,y+.18,y-.12,.64);for(let i=0;i<8;i++){let t=i*Math.PI/4,u=(i+1)*Math.PI/4;tri(a,[x,y+.18,z],[x+Math.cos(t)*.64,y+.18,z+Math.sin(t)*.64],[x+Math.cos(u)*.64,y+.18,z+Math.sin(u)*.64],col)}}gearMesh=mesh(a);gearMesh.local=true;gearMesh.x0=p[0];gearMesh.z0=p[2];gearKey=key;}draw(gearMesh)}
-// Project the nearest tree crowns onto the terrain mesh in camera space.
-// Eight entries keep the extra work bounded and avoid another render pass.
+// Project nearest trees and rocks onto dry terrain. Signed size
+// distinguishes tree height from rock radius; the shader uses eight slots.
 const canopySlots=Array.from({length:8},(_,i)=>gl.getUniformLocation(program,'treeShade['+i+']'));
-function updateCanopy(camera,grounded){
- if(!grounded||cfg.groundTextures<3)return;
+function groundShadowSources(colliders,camera){
  const near=[];
- for(const p of groundColliders){
-  if(!p.treeHeight)continue;
+ for(const p of colliders){
+  if(!p.treeHeight&&!p.rock)continue;
   const x=p.x-camera[0],z=p.z-camera[2],d=x*x+z*z;
-  if(d>1024)continue;
+  if(d>1936)continue;
   let i=near.length;
   while(i>0&&near[i-1].d>d)i--;
   if(i>=8)continue;
-  near.splice(i,0,{x,z,d,h:p.treeHeight});
+  near.splice(i,0,{x,z,d,size:p.treeHeight||-p.rock});
   if(near.length>8)near.pop();
  }
+ return near;
+}
+function updateCanopy(camera,grounded){
+ if(!grounded||cfg.groundTextures<2)return;
+ const near=groundShadowSources(groundColliders,camera);
  for(let i=0;i<8;i++){
   const t=near[i];
-  if(t)gl.uniform4f(canopySlots[i],t.x,t.z,t.h,(1-smooth(18,32,Math.sqrt(t.d)))*(1-smooth(3,8,i)));
+  if(t)gl.uniform4f(canopySlots[i],t.x,t.z,t.size,(1-smooth(26,44,Math.sqrt(t.d)))*(1-smooth(5,9,i)));
   else gl.uniform4f(canopySlots[i],0,0,1,0);
  }
 }
@@ -5317,7 +5353,52 @@ function visible(tile){
  // At 180 m underwater fog transmits less than one part in a thousand.
  if(swim&&tile.dist>tile.size*.5+180)return false;
  if(grounded&&tile.dist<Math.max(95,tile.size*.72))return true;let m=chunks.get(tile.k),lo=m?m.minY-200-Math.min(900,tile.size*.05):0,hi=m?m.maxY+Math.min(1400,tile.size*.08):16000,dy=(lo+hi)*.5-camera[1],dx=tile.cx-camera[0],dz=tile.cz-camera[2],rad=Math.hypot(tile.size*.71,(hi-lo)*.5),depth=dx*cf[0]+dy*cf[1]+dz*cf[2],side=dx*cr[0]+dy*cr[1]+dz*cr[2],vertical=dx*cu[0]+dy*cu[1]+dz*cu[2];return !(depth+rad<0||Math.abs(side)>Math.max(0,depth)*w/h/viewFocal+rad*(1+w/h)||Math.abs(vertical)>Math.max(0,depth)/viewFocal+rad*1.8)}
-function visit(tile,checked=false){if(!checked&&!visible(tile))return;if(!ready(tile))return;let m=chunks.get(tile.k),split=runwayApproachTile(tile)||(tile.size>SIZE&&tile.dist<tile.size*(m.split?2.68:2.2))||(grounded&&tile.size<=SIZE&&tile.size>60&&tile.dist<({1920:900,960:550,480:320,240:150,120:125}[tile.size]||0)*[.85,1.2,1.65][cfg.groundDetail]*(tile.dist<150?1:zoomLOD)*(m.split?1.12:1));if(grounded&&tile.size>60&&tile.dist<650){let village=localVillage;if(village&&Math.abs(tile.cx-village.x)<tile.size*.5+110&&Math.abs(tile.cz-village.z)<tile.size*.5+110)split=true;}if(split){let children=[];for(let j=0;j<2;j++)for(let i=0;i<2;i++)children.push(node(tile.x*2+i,tile.z*2+j,tile.size/2));children.sort((a,b)=>a.dist-b.dist);let complete=true;for(let child of children)if(!ready(child))complete=false;if(complete){m.split=true;for(let child of children)visit(child);return}}m.split=false;draw(m);if(m.water)draw(m.water);if(grounded){nextGroundLeaves.set(tile.x+","+tile.z+","+tile.size,m);if(tile.size<=480)groundVisible.push({tile,m})}}
+// Only a few airborne quadtree transitions may begin per frame. During
+// landing and ground play the exact selected leaf remains the sole surface.
+let terrainTransitions=0;
+function terrainDraw(m,mask=0){
+ if(mask!==0)gl.uniform1f(u.lodFade,mask);
+ draw(m);if(m.water)draw(m.water);
+ if(mask!==0)gl.uniform1f(u.lodFade,0);
+}
+function visit(tile,checked=false){
+ if(!checked&&!visible(tile))return;
+ if(!ready(tile))return;
+ const m=chunks.get(tile.k),runway=runwayApproachTile(tile);
+ let split=runway||(tile.size>SIZE&&tile.dist<tile.size*(m.split?2.68:2.2)*terrainDetailReach(cfg.quality,grounded))||(grounded&&tile.size<=SIZE&&tile.size>60&&tile.dist<({1920:900,960:550,480:320,240:150,120:125}[tile.size]||0)*[.85,1.2,1.65][cfg.groundDetail]*(tile.dist<150?1:zoomLOD)*(m.split?1.12:1));
+ if(grounded&&tile.size>60&&tile.dist<650){
+  let village=localVillage;if(village&&Math.abs(tile.cx-village.x)<tile.size*.5+110&&Math.abs(tile.cz-village.z)<tile.size*.5+110)split=true;
+ }
+ let mix=m.lodMix??(m.split?1:0),children=[],complete=false;
+ if(split||mix>0){
+  for(let j=0;j<2;j++)for(let i=0;i<2;i++)children.push(node(tile.x*2+i,tile.z*2+j,tile.size/2));
+  children.sort((a,b)=>a.dist-b.dist);complete=true;
+  for(let child of children)if(split?!ready(child):!chunks.has(child.k))complete=false;
+ }
+ if(!complete)split=false;
+ const canBlend=complete&&!grounded&&!runway&&tile.size>SIZE&&cfg.quality>0&&active;
+ if(canBlend){
+  const transitioning=mix>0&&mix<1,changed=split?mix<1:mix>0;
+  if(changed&&(transitioning||terrainTransitions<(cfg.quality===2?6:4))){
+   mix=terrainLodMix(mix,split,realDt);terrainTransitions++;
+  }
+ }else mix=split?1:0;
+ m.lodMix=mix;m.split=split;
+ if(complete&&mix>0&&mix<1){
+  // Complementary pixel masks avoid double-depth surfaces and keep water
+  // on the same LOD as its owning terrain throughout the transition.
+  terrainDraw(m,-mix);
+  for(const child of children){let c=chunks.get(child.k);c.used=tick;terrainDraw(c,mix);}
+  return;
+ }
+ if(complete&&mix>=1){
+  for(const child of children)visit(child);
+  return;
+ }
+ terrainDraw(m);
+ if(grounded){nextGroundLeaves.set(tile.x+","+tile.z+","+tile.size,m);if(tile.size<=480)groundVisible.push({tile,m})}
+}
+
 let roots=[],rx=Math.floor(lodX/root),rz=Math.floor(lodZ/root),viewDistance=(onGround()?cfg.groundView:cfg.view)*1000,rradius=Math.ceil(viewDistance/root);for(let z=rz-rradius;z<=rz+rradius;z++)for(let x=rx-rradius;x<=rx+rradius;x++){let n=node(x,z,root);if(n.dist<=viewDistance+root*.5&&visible(n))roots.push(n)}roots.sort((a,b)=>a.dist-b.dist);
 // Coarse coverage first, but give near refinements a chance every few frames.
 updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible);}

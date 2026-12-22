@@ -30,3 +30,15 @@ try{let p=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'null');if(p&&typeof p=
   if(typeof p.badges?.[id]==='string')progress.badges[id]=p.badges[id];
   if(p.announced?.[id])progress.announced[id]=1;
  }progress.bicycle=p.bicycle===true;progress.floodlights=p.floodlights===true;progress.shipDark=p.shipDark===true;progress.bikeDark=p.bikeDark===true;progress.engine=clamp(Math.floor(Number(p.engine)||0),0,SHIP_LEVEL_MAX);progress.steer=clamp(Math.floor(Number(p.steer)||0),0,SHIP_LEVEL_MAX);progress.unlimited=p.unlimited===true&&progress.engine===SHIP_LEVEL_MAX&&progress.steer===SHIP_LEVEL_MAX;if(p.claimed&&typeof p.claimed==='object'&&!Array.isArray(p.claimed))progress.claimed=p.claimed;if(p.legendary&&typeof p.legendary==='object'&&!Array.isArray(p.legendary))progress.legendary=p.legendary;if(p.cosmetics&&typeof p.cosmetics==='object'&&!Array.isArray(p.cosmetics))progress.cosmetics=p.cosmetics;if(typeof p.skin==='string')progress.skin=p.skin;}}catch(e){saveAvailable=false;}
+
+// Slightly farther refinement bands, without increasing the outer view radius
+// or the vertex count of an individual tile. Low retains its original budget.
+function terrainDetailReach(quality,grounded){
+ return grounded?1:[1,1.10,1.20][quality];
+}
+function terrainLodMix(previous,split,seconds){
+ const target=split?1:0;
+ const step=Math.max(0,Math.min(.075,seconds))/.45;
+ if(Math.abs(target-previous)<=step+1e-9)return target;
+ return target>previous?previous+step:previous-step;
+}

@@ -47,7 +47,52 @@ function visible(tile){
  // At 180 m underwater fog transmits less than one part in a thousand.
  if(swim&&tile.dist>tile.size*.5+180)return false;
  if(grounded&&tile.dist<Math.max(95,tile.size*.72))return true;let m=chunks.get(tile.k),lo=m?m.minY-200-Math.min(900,tile.size*.05):0,hi=m?m.maxY+Math.min(1400,tile.size*.08):16000,dy=(lo+hi)*.5-camera[1],dx=tile.cx-camera[0],dz=tile.cz-camera[2],rad=Math.hypot(tile.size*.71,(hi-lo)*.5),depth=dx*cf[0]+dy*cf[1]+dz*cf[2],side=dx*cr[0]+dy*cr[1]+dz*cr[2],vertical=dx*cu[0]+dy*cu[1]+dz*cu[2];return !(depth+rad<0||Math.abs(side)>Math.max(0,depth)*w/h/viewFocal+rad*(1+w/h)||Math.abs(vertical)>Math.max(0,depth)/viewFocal+rad*1.8)}
-function visit(tile,checked=false){if(!checked&&!visible(tile))return;if(!ready(tile))return;let m=chunks.get(tile.k),split=runwayApproachTile(tile)||(tile.size>SIZE&&tile.dist<tile.size*(m.split?2.68:2.2))||(grounded&&tile.size<=SIZE&&tile.size>60&&tile.dist<({1920:900,960:550,480:320,240:150,120:125}[tile.size]||0)*[.85,1.2,1.65][cfg.groundDetail]*(tile.dist<150?1:zoomLOD)*(m.split?1.12:1));if(grounded&&tile.size>60&&tile.dist<650){let village=localVillage;if(village&&Math.abs(tile.cx-village.x)<tile.size*.5+110&&Math.abs(tile.cz-village.z)<tile.size*.5+110)split=true;}if(split){let children=[];for(let j=0;j<2;j++)for(let i=0;i<2;i++)children.push(node(tile.x*2+i,tile.z*2+j,tile.size/2));children.sort((a,b)=>a.dist-b.dist);let complete=true;for(let child of children)if(!ready(child))complete=false;if(complete){m.split=true;for(let child of children)visit(child);return}}m.split=false;draw(m);if(m.water)draw(m.water);if(grounded){nextGroundLeaves.set(tile.x+","+tile.z+","+tile.size,m);if(tile.size<=480)groundVisible.push({tile,m})}}
+// Only a few airborne quadtree transitions may begin per frame. During
+// landing and ground play the exact selected leaf remains the sole surface.
+let terrainTransitions=0;
+function terrainDraw(m,mask=0){
+ if(mask!==0)gl.uniform1f(u.lodFade,mask);
+ draw(m);if(m.water)draw(m.water);
+ if(mask!==0)gl.uniform1f(u.lodFade,0);
+}
+function visit(tile,checked=false){
+ if(!checked&&!visible(tile))return;
+ if(!ready(tile))return;
+ const m=chunks.get(tile.k),runway=runwayApproachTile(tile);
+ let split=runway||(tile.size>SIZE&&tile.dist<tile.size*(m.split?2.68:2.2)*terrainDetailReach(cfg.quality,grounded))||(grounded&&tile.size<=SIZE&&tile.size>60&&tile.dist<({1920:900,960:550,480:320,240:150,120:125}[tile.size]||0)*[.85,1.2,1.65][cfg.groundDetail]*(tile.dist<150?1:zoomLOD)*(m.split?1.12:1));
+ if(grounded&&tile.size>60&&tile.dist<650){
+  let village=localVillage;if(village&&Math.abs(tile.cx-village.x)<tile.size*.5+110&&Math.abs(tile.cz-village.z)<tile.size*.5+110)split=true;
+ }
+ let mix=m.lodMix??(m.split?1:0),children=[],complete=false;
+ if(split||mix>0){
+  for(let j=0;j<2;j++)for(let i=0;i<2;i++)children.push(node(tile.x*2+i,tile.z*2+j,tile.size/2));
+  children.sort((a,b)=>a.dist-b.dist);complete=true;
+  for(let child of children)if(split?!ready(child):!chunks.has(child.k))complete=false;
+ }
+ if(!complete)split=false;
+ const canBlend=complete&&!grounded&&!runway&&tile.size>SIZE&&cfg.quality>0&&active;
+ if(canBlend){
+  const transitioning=mix>0&&mix<1,changed=split?mix<1:mix>0;
+  if(changed&&(transitioning||terrainTransitions<(cfg.quality===2?6:4))){
+   mix=terrainLodMix(mix,split,realDt);terrainTransitions++;
+  }
+ }else mix=split?1:0;
+ m.lodMix=mix;m.split=split;
+ if(complete&&mix>0&&mix<1){
+  // Complementary pixel masks avoid double-depth surfaces and keep water
+  // on the same LOD as its owning terrain throughout the transition.
+  terrainDraw(m,-mix);
+  for(const child of children){let c=chunks.get(child.k);c.used=tick;terrainDraw(c,mix);}
+  return;
+ }
+ if(complete&&mix>=1){
+  for(const child of children)visit(child);
+  return;
+ }
+ terrainDraw(m);
+ if(grounded){nextGroundLeaves.set(tile.x+","+tile.z+","+tile.size,m);if(tile.size<=480)groundVisible.push({tile,m})}
+}
+
 let roots=[],rx=Math.floor(lodX/root),rz=Math.floor(lodZ/root),viewDistance=(onGround()?cfg.groundView:cfg.view)*1000,rradius=Math.ceil(viewDistance/root);for(let z=rz-rradius;z<=rz+rradius;z++)for(let x=rx-rradius;x<=rx+rradius;x++){let n=node(x,z,root);if(n.dist<=viewDistance+root*.5&&visible(n))roots.push(n)}roots.sort((a,b)=>a.dist-b.dist);
 // Coarse coverage first, but give near refinements a chance every few frames.
 updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible);}
