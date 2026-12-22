@@ -6,7 +6,7 @@ function sat(v){return Math.max(0,Math.min(1,v))}function smooth(a,b,v){let t=sa
 // Cache the deterministic regional sites; only distances vary per sample.
 const regionSites=new Map();
 function regionalSites(i,j){let key=i+','+j,site=regionSites.get(key);if(site)return site;site=[];for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){let u=i+a,v=j+b,k=hash(u+5021,v-9173)<.24?80+Math.floor(hash(u+7191,v+4327)*24):Math.floor(hash(u+319,v-227)*80);site.push([u+.16+.68*hash(u+71,v-18),v+.16+.68*hash(u-22,v+91),k]);}if(regionSites.size>=192)regionSites.delete(regionSites.keys().next().value);regionSites.set(key,site);return site;}
-function biomeMix(x,z,onlyRegion=false){if(lumenRange(x,z)<4000)return onlyRegion?1:[1,[1],[1]];let X=x/104000+.8*(noise(x/125000+8,z/125000-19)-.5)+.48*(noise(x/34000,z/34000)-.5),Z=z/82000+.8*(noise(x/125000-41,z/125000+37)-.5)+.48*(noise(x/34000+37,z/34000-21)-.5),sites=regionalSites(Math.floor(X),Math.floor(Z)),best=Infinity,main=0;for(let s of sites){let dx=X-s[0],dz=Z-s[1],d=dx*dx+dz*dz;if(d<best){best=d;main=s[2];}}if(onlyRegion)return main;let nd=Math.sqrt(best),cut=(nd+.16)**2,ids=[],ws=[],sum=0;for(let s of sites){let dx=X-s[0],dz=Z-s[1],d=dx*dx+dz*dz;if(d>cut)continue;let w=1-smooth(0,.16,Math.sqrt(d)-nd);if(w<=0)continue;let idx=ids.indexOf(s[2]);if(idx<0){ids.push(s[2]);ws.push(w)}else ws[idx]+=w;sum+=w;}for(let q=0;q<ws.length;q++)ws[q]/=sum;return [main,ids,ws];}
+function biomeMix(x,z,onlyRegion=false){if(lumenRange(x,z)<4000)return onlyRegion?1:[1,[1],[1]];let X=x/104000+.8*(noise(x/125000+8,z/125000-19)-.5)+.48*(noise(x/34000,z/34000)-.5),Z=z/82000+.8*(noise(x/125000-41,z/125000+37)-.5)+.48*(noise(x/34000+37,z/34000-21)-.5),sites=regionalSites(Math.floor(X),Math.floor(Z)),best=Infinity,main=0,site;for(let s of sites){let dx=X-s[0],dz=Z-s[1],d=dx*dx+dz*dz;if(d<best){best=d;main=s[2];site=s;}}if(onlyRegion==='site')return site;if(onlyRegion)return main;let nd=Math.sqrt(best),cut=(nd+.16)**2,ids=[],ws=[],sum=0;for(let s of sites){let dx=X-s[0],dz=Z-s[1],d=dx*dx+dz*dz;if(d>cut)continue;let w=1-smooth(0,.16,Math.sqrt(d)-nd);if(w<=0)continue;let idx=ids.indexOf(s[2]);if(idx<0){ids.push(s[2]);ws.push(w)}else ws[idx]+=w;sum+=w;}for(let q=0;q<ws.length;q++)ws[q]/=sum;return [main,ids,ws,site];}
 function region(x,z){return biomeMix(x,z,true);}
 // Shared geological coordinates computed once even at biome boundaries.
 function geo(x,z){let X=x+18000*(noise(x/44000+13,z/44000-7)-.5)+2900*(noise(x/9700-8,z/9700+21)-.5),Z=z+18000*(noise(x/44000-37,z/44000+19)-.5)+2900*(noise(x/9700+41,z/9700-14)-.5);let broad=noise(x/38000+71,z/38000-11),n=noise(X/12600,Z/12600),m=noise(X/2200+9,Z/2200-5),d=noise(X/360,Z/360);return {x,z,X,Z,broad,n,m,d}}
@@ -22,7 +22,7 @@ case 1:return 55+300*n+230*m**1.4+45*d;
 case 2:case 28:{let v=channel(X,Z,k===2?6800:3600,14),side=channel(X,Z,1750,82),wall=smooth(.018,.22,v)*(.72+.28*smooth(.03,.26,side)),h=wall*(900+3300*B);return 18+h*(.92+.08*noise(X/600,Z/600))+m*90;}
 case 3:{let [r,v]=radial(X,Z,22000,77),cone=Math.max(0,1-r),crater=1-smooth(.10,.24,r),flanks=ridge(noise(X/2500,Z/2500));return 65+cone**1.4*(1800+4300*v)*(1-.55*crater)+flanks*160*cone+180*n+70*d;}
 case 4:{let atoll=noise(X/7700,Z/7700),r=ridge(noise(X/2300,Z/2300));return (atoll-.57)*(650+2700*B)+Math.max(0,atoll-.6)*r*1300-28;}
-case 5:{let v=channel(X,Z,7800,19);return 18+65*n+35*m-54*(1-smooth(.012,.13,v))+3*d;}
+case 5:return 18+65*n+35*m+3*d;
 case 6:case 35:{let theta=6.28*noise(x/48000+25,z/48000),along=Math.cos(theta)*X+Math.sin(theta)*Z,phase=along/(k===6?410:280)+3*noise(X/5000,Z/5000),h=(.5+.5*Math.sin(phase))**2;return (k===6?60:2)+h*(k===6?35+340*B:18+80*B)+55*n;}
 case 7:return 35+210*n+85*m+28*d-32*(1-smooth(.03,.19,channel(X,Z,2400,9)));
 case 8:{let [r,v]=radial(X,Z,3200,52),tower=(1-smooth(.10,.65,r));return 22+tower**1.35*(450+2450*v)+95*m+40*d;}
@@ -30,7 +30,7 @@ case 9:return -1000-2700*B+900*n;
 case 10:{let mesa=smooth(.39,.49,noise(X/6300,Z/6300)),edge=smooth(.1,.6,mesa);return 65+edge*(650+2200*B)+80*m+45*d;}
 case 11:{let fjord=channel(X,Z,9300,45),wall=smooth(.075,.36,fjord),r=ridge(noise(X/4200,Z/4200));return -160+wall*(1100+4400*B)*(.45+.55*r)+70*d;}
 case 12:return 7+3*n+1.3*m+.6*d;
-case 13:{let v=channel(X,Z,3000,51);return -15+32*n+21*m-21*(1-smooth(.015,.18,v))+4*d;}
+case 13:return -15+32*n+21*m+4*d;
 case 14:{let h=300+1800*n+550*m,step=160+180*B,a=h/step;return 70+step*(Math.floor(a)+smooth(.67,1,a%1))+55*d;}
 case 15:{let [r,v]=radial(X,Z,15500,164),rim=Math.exp(-(((r-.67)/.16)**2));return 35+rim*(250+2300*v)+170*n-60*(1-smooth(.35,.6,r));}
 case 16:return 250+1750*B+900*n+450*ridge(noise(X/3700,Z/3700));
@@ -47,7 +47,7 @@ case 26:return 35+290*n+140*m+20*d;
 case 27:return 140+700*n+400*m+900*smooth(.64,.83,noise(X/5500,Z/5500))+50*d;
 case 30:return 80+450*n+260*m+35*d;
 case 31:{let gully=channel(X,Z,1100,87),larger=channel(X,Z,6400,11);return 45+smooth(.015,.36,gully)*smooth(.04,.43,larger)*(450+1100*B)+55*d;}
-case 32:{let v=channel(X,Z,4400,71),branches=channel(X,Z,1700,18);return -9+25*n+18*m-35*(1-smooth(.02,.17,v))-15*(1-smooth(.02,.12,branches));}
+case 32:return -9+25*n+18*m;
 case 33:return 40+650*n+420*m**1.4+45*d;
 case 34:return 45+580*n+240*m+22*d;
 case 36:{let v=channel(X,Z,5800,15);return 40+smooth(.06,.55,v)*(450+1800*B)+220*m+55*d;}
@@ -60,7 +60,17 @@ case 42:{let [r,v]=radial(X,Z,2400,341);return 350+700*n+170*m-(1-smooth(.12,.60
 case 43:{let [r,v]=radial(X,Z,5100,342);return -85+(1-smooth(.10,.70,r))*(400+1800*v)+40*m;}
 case 44:{let a=ridge(noise(X/4100,Z/4100)),b=ridge(noise(X/850,Z/850));return 240+a**2*(1300+2900*B)*(.55+.45*b)+120*m;}
 case 45:{let [r,v]=radial(X,Z,6200,344);return 75+Math.max(0,1-r*r)**1.7*(450+2200*v)+65*m;}
-case 46:{let a=channel(X,Z,6300,345),b=channel(X+900,Z,2700,37);return 15+45*n+28*m-75*(1-smooth(.025,.17,a))-28*(1-smooth(.012,.09,b));}
+case 46:{
+ // Preserve the original submerged mission sites and their approach beaches.
+ const plain=15+45*n+28*m;
+ for(const s of diveShores){
+  const r=Math.hypot(x-s.x,z-s.z-140);
+  if(r>=660)continue;
+  const a=channel(X,Z,6300,345),b=channel(X+900,Z,2700,37);
+  return plain-(75*(1-smooth(.025,.17,a))+28*(1-smooth(.012,.09,b)))*(1-smooth(240,660,r));
+ }
+ return plain;
+}
 case 47:return 22+38*n+18*m+3*d;
 case 48:{let r=ridge(noise(X/3900,Z/3900));return 300+1300*B+950*r*r+280*m;}
 case 49:return 95+520*n+160*m+100*ridge(noise(X/650,Z/650))**3;
@@ -74,10 +84,10 @@ case 56:{let a=ridge(noise(X/5400,Z/5400)),b=ridge(noise(X/1300,Z/1300)),v=chann
 case 57:{let [r,v]=radial(X,Z,11000,357);return -80+Math.exp(-(((r-.63)/.115)**2))*(105+85*v)+25*m;}
 case 58:{let a=smooth(.40,.55,noise(X/9800,Z/9800));return 60+a*(600+1100*B)+100*m;}
 case 59:return 130+650*n+220*m+35*d;
-case 60:return -18+55*n+12*m-28*(1-smooth(.025,.14,channel(X,Z,3200,360)));
+case 60:return -18+55*n+12*m;
 case 61:{let a=channel(X,Z,2700,361),b=ridge(noise(X/730,Z/730));return 80+smooth(.04,.44,a)*(300+1700*B)*(.60+.4*b)+60*m;}
 case 62:{let t=6.28*noise(x/41000+12,z/41000),a=(X*Math.cos(t)+Z*Math.sin(t))/260+4*noise(X/3000,Z/3000);return 25+(.5+.5*Math.sin(a))**2*(35+110*B)+15*n;}
-case 63:return 40+190*n+75*m-55*(1-smooth(.025,.19,channel(X,Z,4100,363)));
+case 63:return 40+190*n+75*m;
 case 64:return 35+95*n+35*m;
 case 65:return 180+smooth(.02,.40,channel(X,Z,4600,412))*(700+1800*B)+90*m;
 case 66:return 180+1900*n*n+260*m;
@@ -105,13 +115,13 @@ case 87:{return 130+520*n+220*ridge(noise(X/750,Z/750))**3+65*d;}
 case 88:{let v=channel(X,Z,3200,488),q=channel(X,Z,900,489);return 30+smooth(.012,.13,v)*smooth(.025,.23,q)*(900+2400*B)+70*m;}
 case 89:{let [r,v]=radial(X,Z,17500,490);return 350+Math.max(0,1-r)**1.1*(2500+5200*v)*(1-.43*(1-smooth(.11,.24,r)))+180*m;}
 case 90:{return 220+1050*n*n+440*m+45*d;}
-case 91:{return -19+58*smooth(.42,.67,n)+14*m-22*(1-smooth(.02,.16,channel(X,Z,2700,491)));}
+case 91:return -19+58*smooth(.42,.67,n)+14*m;
 case 92:{return 1100+2400*B+smooth(.04,.4,channel(X,Z,9000,492))*ridge(noise(X/3900,Z/3900))*(900+2100*n)+180*m;}
 case 93:{let v=channel(X,Z,4200,493);return 70+smooth(.04,.38,v)*(450+2000*B)*(.45+.55*ridge(noise(X/1600,Z/1600)))+140*m;}
 case 94:{return 100+smooth(.02,.37,channel(X,Z,1450,494))*(350+1250*B)+190*n+40*d;}
 case 95:{let [r,v]=radial(X,Z,25000,495);return 12+smooth(.35,.9,r)*(220+800*v)+12*m;}
 case 96:{let [r,v]=radial(X,Z,4500,496);return 180+500*n+Math.max(0,1-r*r)**2*(550+2200*v)+90*m;}
-case 97:{return -8+33*n+17*m-19*(1-smooth(.015,.15,channel(X,Z,2500,497)));}
+case 97:return -8+33*n+17*m;
 case 98:{let [r,v]=radial(X,Z,7600,498);return 260+smooth(.24,.65,r)*(1300+3300*v)+250*ridge(noise(X/1300,Z/1300));}
 case 99:{return 200+smooth(.03,.32,channel(X,Z,6100,499))*(500+2000*B)+130*m;}
 case 100:{let [r,v]=radial(X,Z,14500,500);return -55+Math.exp(-(((r-.62)/.18)**2))*(65+45*v)+9*m;}

@@ -53,7 +53,7 @@ function bikeDeepWater(x,z,y){
  if(lumenRange(x,z)<4000)return (y!==undefined&&y>175)?false:lumenBed(x,z)<170.76;
  if(y>3){
   const k=region(x,z);
-  let possible=!!localFeature(x,z,k,0);
+  let possible=lowlandSites.has(k)||!!localFeature(x,z,k,0);
   if(!possible&&riverFactor(k)){
    for(const e of cellEdges(Math.floor(x/hydroGrid),Math.floor(z/hydroGrid))){
     const a=x-e.x,b=z-e.z,t=sat((a*e.dx+b*e.dz)/(e.L*e.L));

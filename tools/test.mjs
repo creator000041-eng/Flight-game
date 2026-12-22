@@ -100,6 +100,41 @@ for(let n=0;n<3;n++){
   reach=next
 }
 console.log('Stream continuity passed.')
+// A single lowland channel must survive coarse flight tiles and ground queries.
+for(const [a,b] of [[-2,0],[-2,-3],[-1,3],[0,-4],[-3,-2]]){
+  const site=hydrology.regionalSites(a,b)[12]
+  const c=hydrology.lowlandCourse(site)
+  assert.ok(c&&c.levels.length>=32,'Expected a long course at '+site)
+  let previous=Infinity
+  for(let n=0;n<=(c.levels.length-1)*8;n++){
+    const s=c.start+c.sign*n*40
+    const [x,z]=hydrology.coursePoint(c,s)
+    const p=hydrology.sample(x,z,undefined,true,false)
+    assert.ok(p.river&&p.waterLevel<=previous+1e-6,'Broken or uphill river at '+[x,z])
+    assert.equal(hydrology.waterAt(x,z),1)
+    assert.equal(hydrology.height(x,z),p.h)
+    assert.equal(hydrology.hydroEdge(Math.floor(x/480),Math.floor(z/480)),null)
+    previous=p.waterLevel
+    if(n>24&&n<(c.levels.length-4)*8&&n%8===0){
+      for(const offset of [-70,70])assert.equal(hydrology.waterAt(x-offset*c.v,z+offset*c.u),1)
+    }
+  }
+  runInNewContext('courses.clear()',hydrology)
+  assert.deepEqual(hydrology.lowlandCourse(site),c)
+}
+// Compare the shared edge of adjacent 960 m tiles at different input resolutions.
+const boundary=-139*960
+function riverSeam(i,segments){
+  const {water}=hydrology.buildTerrain(i,46,segments,960)
+  const edge=[]
+  for(let q=0;q<water.length;q+=6){
+    if(water[q]+i*960===boundary)edge.push(water[q+2])
+  }
+  assert.ok(edge.length,'No floodplain crossing on tile '+i)
+  return [Math.min(...edge),Math.max(...edge)]
+}
+assert.deepEqual(riverSeam(-140,12),riverSeam(-139,20))
+console.log('Lowland river courses and tile seams passed.')
 await import('./campaign-test.mjs')
 await import('./traversal-test.mjs')
 
