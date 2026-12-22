@@ -32,9 +32,11 @@ The Journal tracks campaign missions and optional expeditions. Mission data live
 
 Run `node tools/test.mjs` to check the bundle, workers, route access and simulated campaign progression. Browser testing is still needed for live input and rendering.
 
-Stage 2 adds timed gorge navigation, camera framing, underwater recovery and instrument alignment. The four chapters start at indices 0, 6, 14 and 24. The gorge timer is transient. Both workers use the same coastal grading and trail profiles. Keep salvage positions consistent with the natural seafloor used in diving.js.
+Stage 2 adds timed gorge navigation, camera framing, underwater recovery and instrument alignment. The five chapters start at indices 0, 6, 14, 24 and 34. The gorge timer is transient. Both workers use the same coastal grading and trail profiles. Keep salvage positions consistent with the natural seafloor used in diving.js.
 
-## Stage 2 verification
+For an interactive step, set the touch prop in `campaign/routes.js`. Reuse a mesh from `campaign/actions.js` or add its local geometry and movement there. The object transforms and temporary focus use simulation progress. Keep `campaign/sites.js` collision and checkpoint visibility consistent. The browser harness holds the salvage key through completion. Setting `SUNWARD_SHOTS` captures intermediate actions.
+
+## Stage 2 and 3 verification
 
 The Node suite includes `tools/campaign-test.mjs` for checkpoint and persistence tests and `tools/traversal-test.mjs` for continuous scripted movement. The latter uses production terrain, flight, landing, cycling and swimming code with simplified streamed scenery and UI. Run the build before testing a source change.
 
@@ -46,4 +48,10 @@ node tools/build.mjs --standalone
 SUNWARD_PAGE=dist/Sunward.html SUNWARD_PRESET=Ultra python tools/browser-stage2.py 23 26 34
 ```
 
-Omit mission numbers to check all 20 Stage 2 scenarios. Set `SUNWARD_SHOTS` to a local directory to capture selected scenes. The harness checks saved interactions and journal behavior. A full playthrough and device profiling remain separate tasks.
+Omit mission numbers to check all 27 Stage 2 and 3 scenarios, including a walk-in arrival at Juniper Station. Set `SUNWARD_SHOTS` to a local directory to capture selected scenes. The harness checks saved interactions and journal behavior. A full playthrough and device profiling remain separate tasks.
+
+## Lighting checks
+
+Run `python tools/browser-lighting.py` from the root to capture day, dusk, night and flight views. The default output directory is `/tmp/lighting`. Set `SUNWARD_SHOTS`, `SUNWARD_PAGE`, `SUNWARD_PRESET` or `SUNWARD_VIEW` to choose the directory, entry page, preset or individual view.
+
+The main shader uses camera-relative face normals for sun, sky fill and rim lighting when standard derivatives are available. Without them it uses a simpler tint. Distance fog uses radial range and a low-altitude layer. In `render/lights.js`, one depth-tested additive point batch draws halos before clouds. Its depth projection must match the scene. Window panes with green above 2 encode warm indoor light. Keep other materials below that threshold.

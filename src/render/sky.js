@@ -10,6 +10,11 @@ void main(){vec3 ray=normalize(forward+right*uv.x*aspect/focal+up*uv.y/focal);fl
  }
  vec3 col=mix(fog,mix(vec3(.008,.014,.040),vec3(.09,.335,.59),dayLight),pow(elev,.65));float ang=(dayPhase-.25)*6.283185;vec3 sun=normalize(vec3(cos(ang),sin(ang),.084));float sunDot=max(0.,dot(ray,sun));float moonDot=max(0.,dot(ray,-sun));float belt=exp(-max(0.,ray.y)*9.)*(1.-weatherHaze);
  col+=mix(vec3(.025,.014,.041),vec3(.17,.062,.017),sunDot)*twilight*belt;
+ // A cooler anti-solar band sits below the warm twilight arch.
+ float away=clamp(.5-.5*dot(ray.xz,sun.xz),0.,1.);
+ float arch=1.-smoothstep(.0,.13,abs(ray.y-.105));
+ col=mix(col,vec3(.59,.365,.41),arch*away*twilight*.28);
+ col=mix(col,fog,(1.-smoothstep(0.,.065,elev))*.38);
  col+=vec3(.10,.085,.05)*pow(sunDot,150.)*dayLight*(1.-weatherHaze);
  col+=vec3(1.,.475,.185)*pow(sunDot,14.)*twilight*.38;col+=vec3(.139,.044,.021)*exp(-elev*7.)*twilight*(.4+.6*sunDot);col+=vec3(1.,.94,.705)*smoothstep(.9983,.9988,sunDot)*(1.-weatherHaze*.8)*dayLight;col+=vec3(.73,.84,1.)*(smoothstep(.9992,.99965,moonDot)+.16*pow(moonDot,92.))*(1.-dayLight)*(1.-weatherHaze*.85);
  col+=vec3(.085,.047,.023)*exp(-elev*10.)*dayLight*(1.-weatherHaze);if(dayLight<.90&&ray.y>0.&&underSea<.5){vec2 st=vec2(atan(ray.z,ray.x),asin(clamp(ray.y,-1.,1.)))*220.;float star=step(.995,hash2(floor(st)))*(1.-smoothstep(.08,.26,length(fract(st)-.5)))*smoothstep(0.,.15,ray.y)*(1.-dayLight)*(1.-weatherHaze);col+=vec3(.7,.85,1.)*star;}col+=vec3(.13,.095,.045)*pow(sunDot,48.)*dayLight*(1.-weatherHaze)*smoothstep(-.09,.05,ray.y);if(aurora>.01&&ray.y>.0){float az=atan(ray.z,ray.x),wave=.28+.10*sin(az*5.+clock*.02)+.045*sin(az*13.);float arc=(ray.y-wave)/.055;float ribbon=exp(-arc*arc)*fb(vec2(az*14.,ray.y*8.-clock*.018));col+=mix(vec3(.09,.45,.27),vec3(.23,.16,.49),smoothstep(.28,.5,ray.y))*ribbon*aurora*1.8;}gl_FragColor=vec4(col,1.);}`;
@@ -35,16 +40,20 @@ void main(){
  depth=z;
  gl_Position=vec4(dot(relative,right)/aspect*focal,dot(relative,up)*focal,${projection},z);
 }`;
-const cloudFS=`${depthHeader}precision highp float;varying float depth;varying vec2 local;varying vec3 relative;uniform vec3 fog;uniform float phase,flightSpeed,slice,kind,opacity,fade,dayLight;
+const cloudFS=`${depthHeader}precision highp float;varying float depth;varying vec2 local;varying vec3 relative;uniform vec3 fog;uniform vec3 lightAxis;uniform float phase,flightSpeed,slice,kind,opacity,fade,dayLight;
 float hash2(vec2 p){p=mod(p,4096.);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),mix(hash2(i+vec2(0.,1.)),hash2(i+vec2(1.,1.)),f.x),f.y);}
-void main(){if(depth<.08)discard;float d=length(relative);float detail=(1.-smoothstep(1400.,6500.,flightSpeed))*(1.-smoothstep(18000.,65000.,d));vec2 p=local;float edge=1.-smoothstep(.40,.98,length(p)+.16*(n(p*4.+phase)-.5));float f=0.;float z=abs(slice);vec2 shift=vec2(phase,phase*.71);if(kind<.5){vec2 q=p*3.3+shift;f=.65*n(q)+.24*n(q*2.1+9.)+.11*mix(.5,n(q*5.),detail);f=smoothstep(.25,.63,f);}
+void main(){if(depth<.08)discard;float d=length(relative);float detail=(1.-smoothstep(1400.,6500.,flightSpeed))*(1.-smoothstep(18000.,65000.,d));vec2 p=local;float edge=1.-smoothstep(.34,.90,length(p)+.16*(n(p*4.+phase)-.5));float f=0.;float z=abs(slice);vec2 shift=vec2(phase,phase*.71);if(kind<.5){vec2 q=p*3.3+shift;f=.65*n(q)+.24*n(q*2.1+9.)+.11*mix(.5,n(q*5.),detail);f=smoothstep(.25,.63,f);}
 else if(kind<1.5){vec2 q=p*vec2(3.,5.)+shift;f=smoothstep(.32,.66,.72*n(q)+.28*n(q*2.1));}
 else if(kind<2.5){vec2 q=vec2(p.x*2.4,p.y*15.+sin(p.x*3.+phase)*1.6+p.x*p.x*2.)+shift;float fibers=n(q*vec2(1.,2.3));float body=n(q*vec2(.85,.43));f=smoothstep(.35,.75,.57*body+.43*fibers)*smoothstep(.18,.55,n(p*vec2(2.,4.)+shift));}
 else if(kind<3.5){vec2 q=p*vec2(4.,5.)+shift;f=smoothstep(.38,.70,.72*n(q)+.28*n(q*2.3));}
 else{vec2 q=p*3.8+shift;f=smoothstep(.23,.64,.73*n(q)+.27*n(q*2.2));}
-float profile=1.-z*z*.60;float alpha=f*edge*profile*opacity*fade*smoothstep(20.,160.,d);float haze=1.-exp(-d*.000017);alpha*=1.-haze*.83;if(alpha<.008)discard;float top=smoothstep(-100.,100.,-relative.y);float shade=n(p*3.+shift+vec2(.4,-.2));vec3 dark=kind>3.5?vec3(.38,.43,.51):vec3(.62,.67,.73);vec3 light=kind>3.5?vec3(.87,.89,.91):vec3(.99,.99,.97);vec3 cloud=mix(dark,light,clamp(.38+shade*.43+top*.25+slice*.13,0.,1.));${depthWrite}cloud*=mix(vec3(.40,.52,.76),vec3(1.),dayLight)*(.24+.76*dayLight);gl_FragColor=vec4(mix(cloud,fog,haze),alpha);}`;
-const cloudProgram=gl.createProgram();gl.attachShader(cloudProgram,shader(gl.VERTEX_SHADER,cloudVS));gl.attachShader(cloudProgram,shader(gl.FRAGMENT_SHADER,cloudFS));gl.linkProgram(cloudProgram);if(!gl.getProgramParameter(cloudProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(cloudProgram));const cloudA=gl.getAttribLocation(cloudProgram,'corner'),cloudU={};for(const n of ['eye','forward','right','up','fog','aspect','focal','level','angle','center','radii','phase','flightSpeed','slice','kind','opacity','fade','rise','dayLight'])cloudU[n]=gl.getUniformLocation(cloudProgram,n);const cloudBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,cloudBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,-1,1,1,-1,1]),gl.STATIC_DRAW);
+float profile=1.-z*z*.60;float alpha=f*edge*profile*opacity*fade*smoothstep(35.,260.,d);float haze=1.-exp(-d*.000017);alpha*=1.-haze*.83;if(alpha<.004)discard;
+ // Forward scattering on the sunward fringe of the cloud.
+ float top=smoothstep(-100.,100.,-relative.y);float shade=n(p*3.+shift+vec2(.4,-.2));vec3 dark=kind>3.5?vec3(.38,.43,.51):vec3(.62,.67,.73);vec3 light=kind>3.5?vec3(.87,.89,.91):vec3(.99,.99,.97);vec3 cloud=mix(dark,light,clamp(.38+shade*.43+top*.25+slice*.13,0.,1.));float silver=pow(max(0.,dot(normalize(relative),lightAxis)),8.);
+ cloud+=vec3(.34,.265,.18)*silver*(1.-smoothstep(.15,.85,f*edge))*dayLight;
+ ${depthWrite}cloud*=mix(vec3(.40,.52,.76),vec3(1.),dayLight)*(.24+.76*dayLight);gl_FragColor=vec4(mix(cloud,fog,haze),alpha);}`;
+const cloudProgram=gl.createProgram();gl.attachShader(cloudProgram,shader(gl.VERTEX_SHADER,cloudVS));gl.attachShader(cloudProgram,shader(gl.FRAGMENT_SHADER,cloudFS));gl.linkProgram(cloudProgram);if(!gl.getProgramParameter(cloudProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(cloudProgram));const cloudA=gl.getAttribLocation(cloudProgram,'corner'),cloudU={};for(const n of ['eye','forward','right','up','fog','aspect','focal','level','angle','center','radii','phase','flightSpeed','slice','kind','opacity','fade','rise','dayLight','lightAxis'])cloudU[n]=gl.getUniformLocation(cloudProgram,n);const cloudBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,cloudBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,-1,1,1,-1,1]),gl.STATIC_DRAW);
 // Stable, sparse weather cells. Cloud bases and dimensions vary independently by formation.
 function cloudRandom(x,z,k){let n=Math.imul(x+Math.imul(k,317),374761393)^Math.imul(z-Math.imul(k,911),668265263);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;}
 function drawClouds(camera,cf,cr,cu,fog,aspect,time){if(swim||!cfg.clouds||(onGround()&&!cfg.groundClouds)){cloudEntry=0;return;}let cell=22000,range=Math.min(100000,Math.max(35000,(onGround()?cfg.groundView:cfg.view)*1000)),windX=time*7,windZ=time*2.4,ix=Math.floor((camera[0]-windX)/cell),iz=Math.floor((camera[2]-windZ)/cell),nr=Math.ceil((range+17000)/cell),systems=[],cone=Math.hypot(1,aspect)/viewFocal;for(let j=iz-nr;j<=iz+nr;j++)for(let i=ix-nr;i<=ix+nr;i++)for(let high=0;high<2;high++){
@@ -73,7 +82,13 @@ for(const s of systems){
  const u=(dx*c+dz*sn)/s.rx,v=(dz*c-dx*sn)/s.rz;
  cloudEntry=Math.max(cloudEntry,.8*clamp((.9-u*u-v*v)*5,0,1)*Math.min(1,dy*8,(1-dy)*8));
 }
-systems.sort((a,b)=>a.dist-b.dist);let cq=onGround()&&cfg.groundClouds===1?0:cfg.quality;let layers=[];for(let s of [...systems.filter(s=>s.kind!==2).slice(0,[4,9,20][cq]),...systems.filter(s=>s.kind===2).slice(0,[3,7,15][cq])]){let count=s.kind===2?2:s.kind===4?6:s.kind===0?5:3;if(s.dist>35000||cq===0)count=Math.min(count,cq===0?2:3);else if(cq===1)count=Math.min(count,4);if(s.dist>65000)count=Math.min(count,2);for(let i=0;i<count;i++){let t=count===1?.5:i/(count-1),slice=t*2-1,shape=s.kind===4?(t>.8?1.12:.65+.4*Math.sin(t*2.7)):s.kind===0?.67+.33*Math.sin(t*Math.PI):.94+.06*Math.sin(t*Math.PI),level=s.base+t*s.thick;
+systems.sort((a,b)=>a.dist-b.dist);let cq=onGround()&&cfg.groundClouds===1?0:cfg.quality;let layers=[];
+let lowBudget=[4,9,20][cq],highBudget=[3,7,15][cq];
+for(const s of systems){
+ if(!lowBudget&&!highBudget)break;
+ if(s.kind===2){if(!highBudget)continue;highBudget--}
+ else{if(!lowBudget)continue;lowBudget--}
+ let count=s.kind===2?2:s.kind===4?6:s.kind===0?5:3;if(s.dist>35000||cq===0)count=Math.min(count,cq===0?2:3);else if(cq===1)count=Math.min(count,4);if(s.dist>65000)count=Math.min(count,2);for(let i=0;i<count;i++){let t=count===1?.5:i/(count-1),slice=t*2-1,shape=s.kind===4?(t>.8?1.12:.65+.4*Math.sin(t*2.7)):s.kind===0?.67+.33*Math.sin(t*Math.PI):.94+.06*Math.sin(t*Math.PI),level=s.base+t*s.thick;
  // Opposing slopes give volume from the side and retain coverage overhead.
  const puff=s.kind===0||s.kind===4;
  const rise=(i%2?-1:1)*(puff?Math.max(.62*s.thick,.22*s.rx):s.thick*.48);
@@ -82,9 +97,14 @@ systems.sort((a,b)=>a.dist-b.dist);let cq=onGround()&&cfg.groundClouds===1?0:cfg
  const angle=s.angle+(puff?i*1.2:0),width=s.rz*shape;
  const facing=Math.abs(width*(level-camera[1])+rise*(Math.sin(angle)*(x-camera[0])-Math.cos(angle)*(z-camera[2])));
  const incidence=facing/(Math.hypot(width,rise)*Math.max(1,Math.hypot(x-camera[0],level-camera[1],z-camera[2])));
- const edgeFade=clamp(incidence/(puff?.15:.035),0,1);
+ // Soften grazing views and skip sheets below the shader's alpha cutoff.
+ const weight=clamp(incidence/(puff?.23:.075),0,1);
+ const edgeFade=weight*weight*(3-2*weight);
+ if(edgeFade*s.fade*s.opacity<.004)continue;
  layers.push({...s,x,z,level,slice,shape,rise,angle,fade:s.fade*edgeFade,
    depth:(x-camera[0])*cf[0]+(level-camera[1])*cf[1]+(z-camera[2])*cf[2]});
 }}
-if(!layers.length)return;layers.sort((a,b)=>b.depth-a.depth);gl.useProgram(cloudProgram);gl.disableVertexAttribArray(pa);gl.disableVertexAttribArray(ca);gl.enableVertexAttribArray(cloudA);gl.bindBuffer(gl.ARRAY_BUFFER,cloudBuffer);gl.vertexAttribPointer(cloudA,2,gl.FLOAT,false,0,0);for(const [n,v] of [['eye',camera],['forward',cf],['right',cr],['up',cu],['fog',fog]])gl.uniform3fv(cloudU[n],v);gl.uniform1f(cloudU.aspect,aspect);gl.uniform1f(cloudU.focal,viewFocal);gl.uniform1f(cloudU.flightSpeed,speed);gl.uniform1f(cloudU.dayLight,worldLight);gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);for(const l of layers){gl.uniform1f(cloudU.rise,l.rise);gl.uniform2f(cloudU.center,l.x,l.z);gl.uniform2f(cloudU.radii,l.rx*l.shape,l.rz*l.shape);for(const n of ['level','angle','phase','slice','kind','opacity','fade'])gl.uniform1f(cloudU[n],l[n]);gl.drawArrays(gl.TRIANGLES,0,6);}gl.disable(gl.BLEND);gl.depthMask(true);gl.disableVertexAttribArray(cloudA);gl.useProgram(program);gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);}
+if(!layers.length)return;layers.sort((a,b)=>b.depth-a.depth);gl.useProgram(cloudProgram);gl.disableVertexAttribArray(pa);gl.disableVertexAttribArray(ca);gl.enableVertexAttribArray(cloudA);gl.bindBuffer(gl.ARRAY_BUFFER,cloudBuffer);gl.vertexAttribPointer(cloudA,2,gl.FLOAT,false,0,0);for(const [n,v] of [['eye',camera],['forward',cf],['right',cr],['up',cu],['fog',fog]])gl.uniform3fv(cloudU[n],v);const solarAngle=((expDay?expedition.clock:.5)-.25)*Math.PI*2;
+ gl.uniform3fv(cloudU.lightAxis,[Math.cos(solarAngle),Math.sin(solarAngle),.084]);
+ gl.uniform1f(cloudU.aspect,aspect);gl.uniform1f(cloudU.focal,viewFocal);gl.uniform1f(cloudU.flightSpeed,speed);gl.uniform1f(cloudU.dayLight,worldLight);gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);for(const l of layers){gl.uniform1f(cloudU.rise,l.rise);gl.uniform2f(cloudU.center,l.x,l.z);gl.uniform2f(cloudU.radii,l.rx*l.shape,l.rz*l.shape);for(const n of ['level','angle','phase','slice','kind','opacity','fade'])gl.uniform1f(cloudU[n],l[n]);gl.drawArrays(gl.TRIANGLES,0,6);}gl.disable(gl.BLEND);gl.depthMask(true);gl.disableVertexAttribArray(cloudA);gl.useProgram(program);gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);}
 

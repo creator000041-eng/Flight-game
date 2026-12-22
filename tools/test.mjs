@@ -5,6 +5,9 @@ process.argv.push('--check')
 await import('./build.mjs')
 
 const game = readFileSync('dist/game.js','utf8')
+const page = readFileSync('index.html','utf8')
+assert.match(page, /id="settings"><article><header>.*id="gameVersion">v[0-9]+[.][0-9]+[.][0-9]+<[/]span>/)
+assert.doesNotMatch(page + game, /temporaryDevMenu|devMaxShip|devFreezeTime|devSetTime|devTimeLabel|devBackup|devMenuStatus/i)
 function worker(name) {
   const prefix = 'const '+name+'_CODE='
   const line = game.split('\n').find(s=>s.startsWith(prefix))
@@ -43,6 +46,16 @@ console.log('Terrain, water, ground and scenery worker checks passed.')
 const sky = readFileSync('src/render/sky.js','utf8')
 const vertex = sky.split('const cloudVS=\x60')[1].split('\x60;')[0]
 assert.doesNotMatch(vertex.slice(vertex.indexOf('void main'),vertex.indexOf('float z=')),/\b(right|up|forward)\b/)
+// Even when a runway or cloud spans the eye, geometry in front of
+// the near plane must stay between both clip planes before depth writes.
+const shaderSource=readFileSync('src/render/webgl.js','utf8')
+const projection=shaderSource.match(/const projection="([^"]+)"/)[1]
+const clip=z=>runInNewContext(projection,{z})
+for(const extent of [30,152,7000]){
+  const t=(extent+1)/(2*extent)
+  const z=clip(-extent)*(1-t)+clip(extent)*t
+  assert.ok(z>=-1&&z<=1,'Missing surface one metre ahead')
+}
 const layers = []
 const gl = new Proxy({
   uniform1f:(key,value)=>layers.push([key,value]),
@@ -50,7 +63,7 @@ const gl = new Proxy({
 },{get:(obj,key)=>obj[key]??(()=>{})})
 const scene = {
   gl, cloudU:new Proxy({},{get:(_,name)=>name}),
-  swim:false, onGround:()=>false, expWeather:false,
+  swim:false, onGround:()=>false, expWeather:false, expDay:false,
   cfg:{clouds:true,view:85}, viewFocal:1.2, worldLight:1, speed:250,
   clamp:(x,a,b)=>Math.max(a,Math.min(b,x)), cloudEntry:0,
   cloudProgram:1, program:2, cloudA:0, cloudBuffer:1, pa:0, ca:1
@@ -89,3 +102,87 @@ for(let n=0;n<3;n++){
 console.log('Stream continuity passed.')
 await import('./campaign-test.mjs')
 await import('./traversal-test.mjs')
+
+// Test the vertices supporting every runway triangle, including corners
+// outside the paint. Sampling just the centre misses coarse LOD clipping.
+const startup=readFileSync('src/core/startup.js','utf8')
+const code=game.split('\n').find(s=>s.startsWith('const WORKER_CODE='))
+runInNewContext([
+  JSON.parse(code.slice('const WORKER_CODE='.length,-1)),
+  'const SIZE=960,cfg={};',
+  startup.slice(startup.indexOf('function runwayApproachTile'),startup.indexOf('const initialTiles')),
+  `
+  // A sloped settlement, including walls that cross grid boundaries.
+  const village=townSite(townCandidate(-5,5))
+  for(const size of [60,120,240,480]){
+    cfg.groundDetail=0
+    const p=village.buildings[0]
+    const x=Math.floor((village.x+p.x)/size),z=Math.floor((village.z+p.z)/size)
+    const n=resolutionFor(x,z,size),cell=size/n
+    assert.ok(cell<=10)
+    const {vertices}=buildTerrain(x,z,n,size)
+    let checked=0
+    for(let i=0;i<(n+1)**2;i++){
+      const dx=vertices[i*6]+x*size-village.x,dz=vertices[i*6+2]+z*size-village.z
+      for(const house of village.buildings){
+        if(Math.abs(dx-house.x)>house.sx+cell||Math.abs(dz-house.z)>house.sz+cell)continue
+        assert.ok(vertices[i*6+1]<house.floor+.24)
+        checked++
+      }
+    }
+    assert.ok(checked)
+  }
+  for(const s of runways){
+    for(const size of [15360,7680,3840,1920,960,480,240,120,60]){
+      for(let x=Math.floor((s.x-152)/size);x<=Math.floor((s.x+152)/size);x++)
+      for(let z=Math.floor((s.z-20)/size);z<=Math.floor((s.z+20)/size);z++){
+        const cx=(x+.5)*size,cz=(z+.5)*size
+        if(size>SIZE){
+          assert.ok(runwayApproachTile({size,cx,cz,dist:8500+size/2}))
+          continue
+        }
+        for(let quality=0;quality<=2;quality++){
+          cfg.quality=cfg.groundDetail=quality
+          const n=resolutionFor(x,z,size),step=size/n
+          assert.ok(step<=20)
+          for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){
+            const a=x*size+i*step,b=z*size+j*step
+            if(Math.abs(a-s.x)>152+step||Math.abs(b-s.z)>20+step)continue
+            assert.equal(sample(a,b).h,s.y,s.name+' runway support at '+[a,b,size])
+          }
+        }
+      }
+    }
+  }
+  cfg.quality=cfg.groundDetail=0
+  assert.equal(resolutionFor(0,0,960),20)
+  assert.equal(resolutionFor(0,0,480),10)
+  `
+].join('\n'),{assert,Math})
+console.log('Sandstone and Cypress runway support passed across terrain detail levels.')
+
+// Run the actual source selection and camera-relative emitter positions.
+runInNewContext(readFileSync('src/render/lights.js','utf8')+`
+ const camera=[1000,5,2000],s={x:1000,y:0,z:2000};
+ let worldLight=1,swim=false;
+ const smooth=(a,b,x)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
+ queueRunwayLights(s,camera,2000);
+ assert.equal(haloCount,0);
+ queueRunwayLights(s,camera,5);
+ assert.equal(haloCount,50);
+ const day=haloData[4];
+ haloCount=0;worldLight=.2;
+ queueRunwayLights(s,camera,5);
+ assert.ok(haloData[4]>day);
+ assert.equal(haloData[0],-144);
+ assert.equal(haloData[2],-19);
+ const pos=camera,progress={skin:'stock'},air={spool:.5},nozzleSpan=new Map([['stock',3]]);
+ let mode='landed';
+ const emit=()=>queueExhaust([1,0,0],[0,1,0],[0,0,1],camera);
+ emit();assert.equal(haloCount,50);
+ mode='flight';emit();
+ assert.equal(haloCount,52);
+ assert.equal(haloData[350],-3);assert.equal(haloData[357],3);
+ assert.ok(haloData.every(Number.isFinite));
+`,{assert})
+console.log('Runway and engine light placement passed.')

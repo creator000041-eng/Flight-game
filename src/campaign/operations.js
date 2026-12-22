@@ -25,11 +25,16 @@ function campaignTarget(job=operation()){
  return [s.x,s.y+(job.type==='land'?4:job.type==='drop'?240:400),s.z];
 }
 function localDistance(p){return Math.hypot(pos[0]-p[0],pos[2]-p[2])}
+function allowsFootArrival(job){
+ // Passengers and runway drills require the aircraft itself.
+ return job.type==='land'&&!job.strip&&job.load!=='Courier';
+}
 function jobPosition(job){
  const s=stations[job.site];
  if(job.type==='dive'&&mode==='walk'&&!swim&&townDist(s)<900)return [s.x,height(s.x,s.z+99)+1,s.z+99];
  if(['picture','dive'].includes(job.type)&&townDist(s)<900)return campaignTarget(job);
- if(routeState.loose&&mode==='walk'&&park)return park.p.slice();
+ if(routeState.loose&&mode==='walk'&&park)return bucklePoint();
+ if(mode==='walk'&&park&&allowsFootArrival(job))return [s.x,s.y+1.4,s.z];
  if(mode==='walk'&&park&&(job.type!=='touch'&&job.type!=='ride'||s&&townDist(s)>900))return park.p.slice();
  if(mode==='flight'&&['touch','ride','escort'].includes(job.type))return [s.x,s.y+5,s.z];
  return campaignTarget(job);
@@ -55,13 +60,14 @@ function readyToRecover(p){
 }
 function campaignAction(){
  if(!campaignOn()||photo||tumble)return false;
+ if(fieldAction)return true;
  const job=operation(),s=stations[job.site];
- if(routeState.loose&&mode==='walk'&&!riding&&park&&localDistance(park.p)<24){
-  routeState.loose=false;roughTime=0;saveRoute('Lens secured');return true;
+ if(routeState.loose&&mode==='walk'&&!riding&&!swim&&park&&localDistance(bucklePoint())<6){
+  return startFieldAction(job,'strap');
  }
  if(job.type==='dive'&&swim){
   const p=campaignTarget(job);
-  if(readyToRecover(p))advanceRoute();
+  if(readyToRecover(p))startFieldAction(job,'salvage');
   else msg('Move closer to the orange case');
   return true;
  }
@@ -71,13 +77,9 @@ function campaignAction(){
  }
  if(job.type!=='touch'||!nearFieldPoint(job))return false;
  if(job.bearing!==undefined&&Math.abs(radioError())>12){msg('Turn to align the instrument');return true}
- if(job.point==='pilot'){
-  courierPath.length=0;
-  courierPath.push([s.x+34,s.y,s.z+36]);
- }
  if(job.point==='tower'&&Math.abs(radioError())>12){msg('Turn toward the signal to lock the radio');return true}
  if(routeState.loose){msg('Secure the lens beside your ship first');return true}
- advanceRoute();return true;
+ return startFieldAction(job,job.prop);
 }
 function flightCondition(job,s){
  switch(job.type){
@@ -94,10 +96,12 @@ function holdTime(job){return job.seconds||({trim:5,power:3,arrival:3,glide:4})[
 function campaignTick(dt){
  if(!active||photo)return;
  routeClock+=dt;
+ if(cacheMotion)stepCacheMotion(dt);
  const elk=stations.meadow;
  const near=mode==='walk'&&Math.hypot(pos[0]-elk.x,pos[2]-elk.z+38)<12;
  elkRetreat+=((near?9:0)-elkRetreat)*(1-Math.exp(-dt*(near?1:.13)));
  if(fallingCrate&&(fallingCrate.t+=dt)>9)fallingCrate=null;
+ if(fieldAction){stepFieldAction(dt);return}
  if(!campaignOn()||tumble)return;
  const job=operation(),s=stations[job.site];
  if(job.type==='race'){flyGorge(dt);return}
@@ -106,7 +110,10 @@ function campaignTick(dt){
   if(roughTime>1.2){routeState.loose=true;saveRoute('Straps loose · Secure by your ship after landing')}
  }
  if(job.type==='land'){
-  if(mode==='landed'&&(job.strip?onStrip(s):townDist(s)<job.radius))advanceRoute();
+  const parked=mode==='landed'&&(job.strip?onStrip(s):townDist(s)<job.radius);
+  const walked=mode==='walk'&&park&&allowsFootArrival(job)&&!swim&&!riding&&!routeState.loose&&
+   townDist(s)<job.radius&&Math.abs(pos[1]-s.y)<12;
+  if(parked||walked)advanceRoute();
   return;
  }
  if(job.type==='ride'&&mode==='walk'&&riding){

@@ -1,5 +1,15 @@
 function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walkGround(X+x,Z+z):ground(X+x,Z+z),shade=(c,f)=>c.map(v=>v*f);function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){let a=[x-sx,y,z-sz],b=[x+sx,y,z-sz],c=[x+sx,y,z+sz],d=[x-sx,y,z+sz],e=[x-sx,y+h,z-sz],f=[x+sx,y+h,z-sz],g=[x+sx,y+h,z+sz],j=[x-sx,y+h,z+sz];quad(a,b,f,e,shade(col,.82));quad(b,c,g,f,shade(col,.68));quad(c,d,j,g,shade(col,.90));quad(d,a,e,j,shade(col,.76));quad(e,f,g,j,col);}
 let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;
+ if(grounded){
+  // Timber sill, copper drip cap and paired supports at each open doorway.
+  const face=z-side*(sz+.15),beam=[.29,.195,.13];
+  for(const k of [-1,1]){
+   block(x+k*2.88,y,face,.15,4.25,.22,beam);
+   block(x+k*2.88,y+3.8,face-side*.32,.19,.22,.57,beam);
+  }
+  block(x,y+4.12,face-side*.37,3.28,.16,.76,[.24,.38,.34]);
+  block(x,y+4.05,face-side*1.1,3.31,.13,.055,[.56,.35,.17]);
+ }
 roof=[[.13,.245,.293],[.64,.228,.13],[.15,.345,.325]][style];
  const accent=[[.146,.29,.239],[.63,.255,.143],[.68,.55,.39],[.18,.24,.31],[.33,.48,.44]][p.district];
  roof=roof.map((a,i)=>a*.28+accent[i]*.72);
@@ -7,7 +17,7 @@ roof=[[.13,.245,.293],[.64,.228,.13],[.15,.345,.325]][style];
 let color=walls[Math.floor(hash(s.i+p.index*113,s.j+97)*walls.length)];const plaster=[[.46,.335,.235],[.85,.687,.51],[.82,.78,.67],[.51,.56,.59],[.56,.36,.235]][p.district];
  color=color.map((v,i)=>v*.25+plaster[i]*.67+palette[i]*.08);if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
  for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
- block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,[.32,.29,.25]);block(x-sx+1.1,floor,z,.55,1.15,1.8,[.33,.25,.17]);block(x+sx-1.2,floor,z,.65,.72,1.25,[.38,.31,.23]);}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6],E=[x-sx-.6,top+3.8,z],F=[x+sx+.6,top+3.8,z];const timber=[.25,.178,.13],trim=[.78,.68,.49],windowColor=p.index%2?[.91,.65,.36]:[.27,.44,.5];
+ block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,[.32,.29,.25]);block(x-sx+1.1,floor,z,.55,1.15,1.8,[.33,.25,.17]);block(x+sx-1.2,floor,z,.65,.72,1.25,[.38,.31,.23]);}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6],E=[x-sx-.6,top+3.8,z],F=[x+sx+.6,top+3.8,z];const timber=[.25,.178,.13],trim=[.78,.68,.49],windowColor=p.index%2?[.91,4.,.36]:[.27,.44,.5];
 if(p.roofKind===0){
  quad(A,B,F,E,roof);quad(E,F,C,D,shade(roof,.8));tri(arr,A,E,D,shade(color,.76));tri(arr,B,C,F,shade(color,.84));
  block(x,top+3.73,z,sx+.72,.26,.24,timber);

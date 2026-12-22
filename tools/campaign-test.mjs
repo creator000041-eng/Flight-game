@@ -9,11 +9,11 @@ const worker = read('dist/game.js').split('\n').find(line=>line.startsWith('cons
 const context = {
   expedition:{album:{},stats:{gorgeBest:0}}, active:true, photo:null, tumble:null, swim:null,
   air:{stalled:false,spool:0,load:1}, mode:'flight', park:null, yaw:0, roll:0, pitch:0, jumpHeight:0,
-  cockpit:true, riding:false, speed:150, pos:[0,1000,0], held:()=>false,
+  cockpit:true, riding:false, speed:150, pos:[0,1000,0], held:id=>id==='loot'&&context.working, working:true,
   bindings:{dive:["KeyG"]},keyLabel:x=>x,bindText:x=>x,campaignMark:null, saveExp(){}, saveLocation(){}, toast(){}, msg(){},
   $:()=>({classList:{remove(){}}}), assert
 }
-const modules = ['routes','operations','sites','structures'].map(name=>read('src/campaign/'+name+'.js'))
+const modules = ['routes','operations','sites','structures','actions'].map(name=>read('src/campaign/'+name+'.js'))
 runInNewContext([
   JSON.parse(worker.slice('const WORKER_CODE='.length,-1)),
   'function townDist(s){return Math.hypot(pos[0]-s.x,pos[2]-s.z)}',
@@ -22,8 +22,13 @@ runInNewContext([
   read('src/world/landmarks.js'),
   ...modules,
   `
-  assert.deepEqual([0,5,6,13,14,23,24,33].map(chapterOf),[0,0,1,1,2,2,3,3])
-  assert.equal(readCampaign({index:34,active:true}).active,false)
+  assert.deepEqual([0,5,6,13,14,23,24,33,34,39].map(chapterOf),[0,0,1,1,2,2,3,3,4,4])
+  assert.equal(readCampaign({index:40,active:true}).active,false)
+  routeState=readCampaign({index:34,active:false})
+  assert.equal(mission().name,'The Final Coordinates')
+  assert.equal(campaignOn(),false)
+  assert.equal(siteState(stations.vault),1)
+  routeState=readCampaign(null)
   let expDistancePos,walkVX,walkVZ,jumpVelocity,groundZoom
   const footGround=height
   routeState.active=true
@@ -43,6 +48,49 @@ runInNewContext([
         assert.ok(!stationBlocked(x,z)&&!waterAt(x,z),s.name+' blocked at leg '+i)
       }
     }
+  }
+  // Record actual rigid transforms without needing WebGL in this VM.
+  const transforms=[],u={},gl={
+    uniform1f(){},uniform3fv(_,v){assert.ok(v.every(Number.isFinite));transforms.push(...v)}
+  }
+  const windX=5,windZ=3
+  function draw(){}
+  function mesh(v){
+    assert.ok(v.length>0&&v.length%18===0&&v.every(Number.isFinite))
+    return v
+  }
+  function captureParts(){
+    transforms.length=0
+    drawFieldActions(pos)
+    return transforms.slice()
+  }
+  function finishInteraction(op){
+    const before=captureParts()
+    assert.ok(before.length)
+    const saved=JSON.stringify(routeState)
+    const p=pos.slice()
+    pos[0]+=50;campaignTick(.05)
+    assert.equal(fieldAction,null)
+    assert.equal(JSON.stringify(routeState),saved)
+    pos=p;assert.ok(campaignAction())
+    assert.equal(operation(),op)
+    assert.equal(fieldAction.job,op)
+    campaignTick(.71)
+    const partial=fieldAction.t
+    assert.notDeepEqual(captureParts(),before,op.text)
+    assert.equal(JSON.stringify(routeState),saved)
+    active=false;campaignTick(2);active=true
+    assert.equal(fieldAction.t,partial)
+    assert.ok(partial>0&&partial<1)
+    working=false;campaignTick(.07)
+    assert.ok(fieldAction.t<partial)
+    working=true
+    const resumed=fieldAction.t
+    campaignAction()
+    assert.equal(fieldAction.t,resumed)
+    for(let i=0;i<35&&fieldAction;i++)campaignTick(.05)
+    assert.equal(fieldAction,null)
+    assert.notEqual(operation(),op)
   }
   const vault=stations.vault
   assert.ok(stationBlocked(vault.x,vault.z-33,vault.y))
@@ -65,13 +113,28 @@ runInNewContext([
     }
   }
   while(campaignOn()){
-    assert.ok(++steps<=101)
+    assert.ok(++steps<=122)
     const op=operation(),s=stations[op.site],target=campaignTarget()
     assert.deepEqual(readCampaign(JSON.parse(JSON.stringify(routeState))),routeState)
     if(steps===38){
       assert.equal(posts,48)
       assert.equal(routeState.index,14)
       assert.equal(readCampaign({index:14,active:false}).active,false)
+    }
+    if(['land','ride','race','scan'].includes(op.type)&&target){
+      pos=target.slice()
+      captureParts()
+    }
+    if(op.load==='Glass lens'&&op.type==='land'){
+      mode='walk';park={p:[s.x+5,s.y+3,s.z],yaw:0}
+      pos=[s.x+5,s.y+1.72,s.z-6]
+      routeState.loose=true
+      assert.ok(campaignAction())
+      campaignTick(.3);assert.equal(routeState.loose,true)
+      captureParts()
+      campaignTick(1);assert.equal(routeState.loose,false)
+      assert.equal(operation(),op)
+      park=null
     }
     if(op.type==='picture'){
       mode='walk';pos=[s.x,s.y+2,s.z]
@@ -94,7 +157,7 @@ runInNewContext([
       pos[1]=0;campaignAction();assert.equal(operation(),op)
       pos=[target[0],target[1],target[2]-2]
       assert.equal(wreckBlocked(...pos),false)
-      campaignAction();toggleSwim();assert.equal(swim,null)
+      campaignAction();finishInteraction(op);toggleSwim();assert.equal(swim,null)
     }else if(op.type==='race'){
       mode='flight';yaw=0;pos=target;campaignTick(.1);campaignTick(66)
       assert.equal(gorgeLeg,0)
@@ -107,6 +170,7 @@ runInNewContext([
       if(op.bearing!==undefined){yaw=op.bearing+Math.PI;campaignAction();assert.equal(operation(),op)}
       if(op.point==='tower'||op.bearing!==undefined)yaw+=radioError()*Math.PI/180
       assert.ok(campaignAction(),op.text)
+      finishInteraction(op)
     }else if(op.type==='ride'){
       mode='walk';riding=true
       for(let i=0;i<s.trail.length;i++){
@@ -116,9 +180,32 @@ runInNewContext([
       }
       riding=false
     }else if(op.type==='land'||op.type==='escort'){
-      mode='landed';pos=[s.x,s.y+3,s.z];campaignTick(.05)
+      mode='walk';park={p:[s.x+320,s.y+3,s.z]}
+      pos=[s.x+5,s.y+1.72,s.z]
+      riding=true;campaignTick(.05);assert.equal(operation(),op)
+      riding=false
+      if(op.type==='escort'||op.strip||op.load==='Courier'){
+        campaignTick(.05);assert.equal(operation(),op)
+      }else{
+        assert.equal(jobPosition(op)[0],s.x)
+        const checkpoint={...routeState}
+        campaignTick(.05);assert.notEqual(operation(),op)
+        routeState=checkpoint
+      }
+      park=null;mode='landed'
+      if(op.strip){
+        pos=[s.x,s.y+3,s.z+25];campaignTick(.05)
+        assert.equal(operation(),op,'A stop beside the strip must not count')
+      }
+      pos=[s.x,s.y+3,s.z];campaignTick(.05)
     }else{
       mode='flight';if(target)pos=target
+      if(holdTime(op)){
+        cockpit=false
+        drawSurveyVanes([1,0,0],[0,1,0],[0,0,1])
+        cockpit=true
+        assert.ok(fieldParts.has('vane'))
+      }
       if(op.type==='drop'){
         speed=300;campaignAction();assert.equal(operation(),op)
         speed=150;campaignAction()
@@ -128,10 +215,13 @@ runInNewContext([
     }
     assert.notEqual(operation(),op,op.text)
   }
-  assert.equal(routeState.index,34)
-  assert.equal(steps,101)
+  assert.equal(routeState.index,40)
+  assert.equal(steps,122)
   assert.equal(chartedStations().size,stationList.length)
-  assert.equal(posts,84)
+  assert.equal(posts,108)
+  assert.equal(siteState(stations.cape),1)
+  assert.equal(readCampaign(routeState).active,false)
+  assert.equal(mission(),undefined)
   for(let z=-28;z>=-46;z--)assert.equal(stationBlocked(vault.x,vault.z+z,vault.y),false)
   assert.ok(stationBlocked(vault.x+6,vault.z-42,vault.y))
   assert.equal(expedition.stats.gorgeBest,30)
@@ -192,6 +282,10 @@ play=resume()
 blocked=true
 play(`
   assert.equal(scoreForBar(0).name,'Tide Tables')
+  const savedRoute=routeState
+  routeState=readCampaign({index:34,active:true})
+  assert.equal(scoreForBar(0).name,'Homeward Light')
+  routeState=savedRoute
   assert.equal(expedition.stats.gorgeBest,29.4)
   assert.equal(expedition.album.eagle.range,22)
   assert.ok(!expedition.album.invalid)

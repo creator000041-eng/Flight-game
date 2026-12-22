@@ -93,7 +93,17 @@ function makeStation(s,detail,lights=false,submerged=false){
   for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,amber);
  }
  if(s.strip){
-  box(0,-.45,0,152,.56,18,[.20,.23,.24]);
+  box(0,-.45,0,runwayHalfLength,.56,18,[.20,.23,.24]);
+  // Expansion joints and rubber laid down in the touchdown zones.
+  if(detail){
+   for(let j=-9;j<=9;j++)box(j*16,.11,0,.036,.009,15.7,[.145,.16,.17]);
+   for(const side of [-1,1])for(const wheel of [-1,1]){
+    for(let j=0;j<6;j++){
+     const shade=.175+.006*j;
+     box(side*(126-7*j),.11,wheel*(3.1+.055*j),3.5,.013,.24-.027*j,[shade,shade+.02,shade+.03]);
+    }
+   }
+  }
   for(const side of [-1,1]){
    box(0,.11,side*16,151,.045,.19,chalk);
    for(let i=-4;i<=4;i++)box(side*140,.11,i*3,6,.05,.72,chalk);
@@ -190,6 +200,7 @@ function drawFreight(){
  draw(freightMesh);
 }
 function drawStations(camera){
+ drawFieldActions(camera);
  framedAnimal=null;
  if(!swim)drawBalloon(camera);
  for(const s of stationList){
@@ -209,8 +220,10 @@ function drawStations(camera){
   }
   draw(m.base);
   const powered=s===stations.mesa?routeState.index>=3:routeState.index>=12;
-  if(m.lights&&powered){gl.uniform1f(u.runwayLight,1);draw(m.lights);gl.uniform1f(u.runwayLight,0)}
+  if(m.lights&&powered){queueRunwayLights(s,camera,d);gl.uniform1f(u.runwayLight,1);draw(m.lights);gl.uniform1f(u.runwayLight,0)}
   if(!detail)continue;
+  if(!swim&&d<160)drawInstalled(s,camera);
+  if(!swim&&s.lens)drawOptics(s,camera);
   function place(obj,x,z){obj.x0=x;obj.z0=z;obj.local=true;draw(obj)}
   if(s.strip){
    if(!signalMesh){

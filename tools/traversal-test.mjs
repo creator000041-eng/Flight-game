@@ -8,7 +8,7 @@ const read = name => readFileSync('src/'+name+'.js','utf8')
 const worker = readFileSync('dist/game.js','utf8').split('\n').find(s=>s.startsWith('const WORKER_CODE='))
 const aircraft = read('render/aircraft')
 const walk = read('game/walking')
-const modules = ['campaign/routes','campaign/operations','campaign/sites','campaign/structures',
+const modules = ['campaign/routes','campaign/operations','campaign/sites','campaign/structures','campaign/actions',
   'flight/aerodynamics','flight/integration','flight/warnings','bike/mount','bike/collisions',
   'bike/crashes','bike/handling','bike/jumps','bike/simulation','game/diving']
 const scenario = `
@@ -81,7 +81,7 @@ assert.equal(routeState.index,gorgeIndex+1,'missed gorge turn '+gorgeLeg+' at '+
 assert.ok(expedition.stats.gorgeBest>10&&expedition.stats.gorgeBest<65)
 console.log('Stock aircraft gorge run:',expedition.stats.gorgeBest.toFixed(1),'s')
 // Begin outside the first post. Use rider inputs for the complete route.
-for(const [index,step] of [[17,2],[17,4],[30,2],[30,4]]){
+for(const [index,step] of [[17,2],[17,4],[30,2],[30,4],[36,1],[36,3]]){
  begin(index,step)
  const job=operation(),s=stations[job.site],p=trailPoint(job)
  mode='walk';riding=false;pos=[p[0],p[1],p[2]-3];yaw=0
@@ -100,7 +100,7 @@ riding=false
 // Swim from the actual shore marker through the opening and collect the case.
 const bindings={dive:['KeyG']},keyLabel=x=>x
 let expDistancePos,groundZoom
-for(const [index,step] of [[25,0],[28,0],[32,2]]){
+for(const [index,step] of [[25,0],[28,0],[32,2],[37,1]]){
  begin(index,step)
  const job=operation(),s=stations[job.site],p=campaignTarget()
  pos=[s.x,height(s.x,s.z+99)+1.72,s.z+99]
@@ -111,11 +111,13 @@ for(const [index,step] of [[25,0],[28,0],[32,2]]){
   swimStep(.05)
   assert.ok(!wreckBlocked(...pos))
  }
+ keys={loot:true}
  assert.ok(campaignAction())
+ for(let i=0;i<35&&fieldAction;i++)campaignTick(.05)
  assert.notEqual(operation(),job,s.name+' dive at '+pos)
  toggleSwim()
 }
-console.log('Landing corridors, four trail rides and three shore-to-case dives passed.')
+console.log('Landing corridors, six trail rides and four shore-to-case dives passed.')
 `
 runInNewContext(['(()=>{',JSON.parse(worker.slice(18,-1)),scenario,
   aircraft.slice(aircraft.indexOf('function clamp('),aircraft.indexOf('const EXP_KEY')),

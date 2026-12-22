@@ -3,12 +3,13 @@ let musicNext=0,musicBar=0,musicTimer=null,musicPan=[],musicVoice=0,musicLevel=8
 try{let mix=JSON.parse(localStorage.getItem('flight.audio.mix'));if(mix){musicLevel=Number.isFinite(mix.music)?Math.max(0,Math.min(100,mix.music)):85;ambienceLevel=Number.isFinite(mix.ambience)?Math.max(0,Math.min(100,mix.ambience)):30;}}catch(e){}
 const fieldScores=[
  {name:'Juniper in Rain',pace:8.6,chords:[[38,45,53,60],[41,48,57,64],[43,50,55,62],[45,52,60,64],[46,53,57,62],[43,50,58,65],[41,48,57,60],[38,45,52,57]]},
- {name:'Tide Tables',pace:9.7,chords:[[40,47,54,59],[43,50,57,62],[38,45,54,57],[45,52,59,64],[40,47,55,62],[36,43,52,59],[43,50,57,62],[38,45,52,57]]}
+ {name:'Tide Tables',pace:9.7,chords:[[40,47,54,59],[43,50,57,62],[38,45,54,57],[45,52,59,64],[40,47,55,62],[36,43,52,59],[43,50,57,62],[38,45,52,57]]},
+ {name:'Homeward Light',pace:9.2,chords:[[38,45,52,57],[42,49,57,62],[43,50,57,59],[45,52,59,64],[47,54,57,62],[43,50,59,64],[45,52,57,61],[38,45,54,62]]}
 ];
 function scoreForBar(bar){
  // Alternate the chapter theme with the regular score every eight bars.
  if(campaignOn()&&routeState.index>=14&&Math.floor(bar/8)%2===0)
-  return fieldScores[routeState.index<24?0:1];
+  return fieldScores[chapterOf(routeState.index)-2];
  return soundtracks[Math.floor(bar/16)%soundtracks.length];
 }
 const soundtracks=[

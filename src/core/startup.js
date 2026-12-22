@@ -5,10 +5,22 @@ let savedSkin=progress.skin;
 $('cancelSettings').onclick=cancelSettings;
 syncSession();
 
+// Begin refining before the station mesh enters its 8.5 km draw range.
+function runwayApproachTile(tile){
+ return tile.size>SIZE&&tile.dist<=10000+tile.size/2&&runwayTile(tile.cx,tile.cz,tile.size);
+}
 function resolutionFor(x,z,size){
  if(size>SIZE)return (size===1920?[13,18,24]:[10,14,20])[cfg.quality];
- if(size===SIZE)return [20,40,60][cfg.quality];
- if(size===60&&townAt((x+.5)*size,(z+.5)*size,48))return 60;
+ // Keep intermediate town tiles graded while the 1 m grid streams.
+ if(size>=60&&size<=480&&townAt((x+.5)*size,(z+.5)*size,size/2)){
+  if(size===60)return 60;
+  return Math.max(size/10,(size===120?[12,24,40]:[10,16,24])[cfg.groundDetail]);
+ }
+ if(size>=240){
+  const base=size===SIZE?[20,40,60][cfg.quality]:[10,16,24][cfg.groundDetail];
+  return runwayTile((x+.5)*size,(z+.5)*size,size)?Math.max(base,Math.ceil(size/runwayCell)):base;
+ }
+
  return (size<=120?[12,24,40]:[10,16,24])[cfg.groundDetail];
 }
 // Queue the opening view in the order its quadtree branches become usable.
