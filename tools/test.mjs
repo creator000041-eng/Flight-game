@@ -60,7 +60,7 @@ const gl = new Proxy({
 },{get:(obj,key)=>obj[key]??(()=>{})})
 const scene = {
   gl, cloudU:new Proxy({},{get:(_,name)=>name}),
-  swim:false, onGround:()=>false, expWeather:false,
+  swim:false, onGround:()=>false, expWeather:false, expDay:false,
   cfg:{clouds:true,view:85}, viewFocal:1.2, worldLight:1, speed:250,
   clamp:(x,a,b)=>Math.max(a,Math.min(b,x)), cloudEntry:0,
   cloudProgram:1, program:2, cloudA:0, cloudBuffer:1, pa:0, ca:1

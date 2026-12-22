@@ -83,7 +83,17 @@ function installLights(){
  progress.floodlights=true;progress.shipDark=false;saveProgress();
  return 'SHIP FLOODLIGHTS FITTED · '+lightKey()+' TO SWITCH';
 }
-function lootTown(){if(tumble)return;if(campaignAction())return;if(riding)return;if(mode!=='walk'||swim)return;if(shedLampDistance(townAt(pos[0],pos[2]))<=2.7){msg(installLights());return;}if(landmarkLoot()||lootRelic())return;let s=townAt(pos[0],pos[2]);if(!s||cacheDistance(s)>2.6){msg('SEARCH BUILDINGS AND THEIR SURROUNDINGS FOR A CACHE');return;}let spot=cacheSpot(s),inside=houseAt(pos[0],pos[2]),targetHouse=houseAt(s.x+spot.x,s.z+spot.z);if(!spot.inside&&inside){msg("SEARCH OUTSIDE");return;}if(spot.inside&&(!inside||!targetHouse||inside.p.index!==targetHouse.p.index)){msg('CACHE IS INSIDE · FIND THE DOORWAY');return;}if(progress.claimed[s.id]){msg('CACHE ALREADY SALVAGED');return;}if(s.rare&&!shipMaxed()){progress.legendary[s.id]=true;saveProgress();msg('LEGENDARY DRIVE · REQUIRES BOTH SYSTEMS AT LEVEL 5');return;}if(s.rare){if(progress.unlimited){msg('UNLIMITED DRIVE ALREADY INSTALLED');return;}progress.unlimited=true;msg('LEGENDARY DRIVE INSTALLED · NO SPEED LIMIT');}else{let k=s.kind,other=k==='engine'?'steer':'engine';if(progress[k]>=SHIP_LEVEL_MAX)k=other;if(progress[k]>=SHIP_LEVEL_MAX){msg('SHIP MAXED · FIND A LEGENDARY DRIVE');return;}progress[k]++;msg((k==='engine'?'ACCELERATION':'TURNING')+' UPGRADE INSTALLED · LEVEL '+progress[k]+'/'+SHIP_LEVEL_MAX);}progress.claimed[s.id]=true;
+function lootTown(completed=false){
+ if(tumble||cacheMotion)return;
+ if(!completed&&campaignAction())return;
+ if(riding)return;if(mode!=='walk'||swim)return;const town=townAt(pos[0],pos[2]);
+ if(shedLampDistance(town)<=2.7){
+  if(!completed)return beginCacheMotion([town.x-2.8,town.y+1,town.z+2],'glass');
+  msg(installLights());return;
+ }
+ if(landmarkLoot(completed)||lootRelic(completed))return;
+ let s=townAt(pos[0],pos[2]);if(!s||cacheDistance(s)>2.6){msg('SEARCH BUILDINGS AND THEIR SURROUNDINGS FOR A CACHE');return;}let spot=cacheSpot(s),inside=houseAt(pos[0],pos[2]),targetHouse=houseAt(s.x+spot.x,s.z+spot.z);if(!spot.inside&&inside){msg("SEARCH OUTSIDE");return;}if(spot.inside&&(!inside||!targetHouse||inside.p.index!==targetHouse.p.index)){msg('CACHE IS INSIDE · FIND THE DOORWAY');return;}if(progress.claimed[s.id]){msg('CACHE ALREADY SALVAGED');return;}if(s.rare&&!shipMaxed()){progress.legendary[s.id]=true;saveProgress();msg('LEGENDARY DRIVE · REQUIRES BOTH SYSTEMS AT LEVEL 5');return;}if(!completed)return beginCacheMotion([s.x+spot.x,cacheBase(s,spot)+.76,s.z+spot.z],s.kind==='engine'?'motor':'dial');
+ if(s.rare){if(progress.unlimited){msg('UNLIMITED DRIVE ALREADY INSTALLED');return;}progress.unlimited=true;msg('LEGENDARY DRIVE INSTALLED · NO SPEED LIMIT');}else{let k=s.kind,other=k==='engine'?'steer':'engine';if(progress[k]>=SHIP_LEVEL_MAX)k=other;if(progress[k]>=SHIP_LEVEL_MAX){msg('SHIP MAXED · FIND A LEGENDARY DRIVE');return;}progress[k]++;msg((k==='engine'?'ACCELERATION':'TURNING')+' UPGRADE INSTALLED · LEVEL '+progress[k]+'/'+SHIP_LEVEL_MAX);}progress.claimed[s.id]=true;
  if(s.id==='lumen'){
   guideDepart=guideOn;toast('Lumen Valley   ·   '+groundMessage.toLowerCase());messageUntil=0;
  }

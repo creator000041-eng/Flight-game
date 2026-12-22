@@ -8,6 +8,12 @@ A completed Stage 2 save opens paused at mission 35. Select Resume campaign in t
 
 Runway approaches refine terrain before the strip enters draw range. Keep a full terrain cell of level ground beyond the threshold to prevent interpolated terrain clipping the pavement. The temporary recording controls inherited from development are now in source so rebuilding preserves them. Review their removal before release.
 
+### Working with objective equipment
+
+Hold the bound salvage control (default F) at a marked instrument, package or underwater case. The camera briefly frames the mechanism. Releasing the control reverses the movement. Leaving the interaction area cancels it. Bearing puzzles require alignment before starting. For a loose glass lens, walk behind the aircraft and hold the control within six metres of the buckle. Drops still use one press during the flight window. Optional settlement caches, landmark salvage and rare finishes use a single press followed by a short retrieval. Stay nearby until it finishes.
+
+The moving instruments, cargo, trail pennants, survey vanes and case meshes use `src/campaign/actions.js`. Mission definitions specify the prop separately from the player-facing text. Completed installations use the saved route checkpoint. Partial interactions and camera focus are transient. No save reset is needed.
+
 ### Stage 3 field checks
 
 - Settlement floors sit 24 cm above their lot grade. Terrain tiles of 60–480 m cap supporting vertices under each building while the detailed mesh streams. Recheck doorways and stairs on sloped lots after changing tile resolution.

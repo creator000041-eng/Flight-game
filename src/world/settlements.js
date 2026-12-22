@@ -44,5 +44,11 @@ function foundationHeight(t,x,z,h,step){
  }
  return h;
 }
-function terraceHeight(x,z,h,paint){const site=outpostAt(x,z);if(site)return stationGrade(site,x,z,h,paint);let t=townAt(x,z);if(!t)return h;let X=x-t.x,Z=z-t.z,best=0,out=h;{let w=1-smooth(6,14,Math.hypot(X,Z));out=lerp(h,t.y,w);}for(let p of t.buildings){let dx=Math.max(0,Math.abs(X-p.x)-p.sx-3),dz=Math.max(0,Math.abs(Z-p.z)-p.sz-3),d=Math.hypot(dx,dz),w=1-smooth(0,10,d);if(w>best){best=w;out=lerp(h,p.floor,w);}}return out;}
+function terraceHeight(x,z,h,paint){const site=outpostAt(x,z);if(site)return stationGrade(site,x,z,h,paint);let t=townAt(x,z);if(!t)return h;let X=x-t.x,Z=z-t.z,best=0,out=h;{let w=1-smooth(6,14,Math.hypot(X,Z));out=lerp(h,t.y,w);}for(let p of t.buildings){let dx=Math.max(0,Math.abs(X-p.x)-p.sx-3),dz=Math.max(0,Math.abs(Z-p.z)-p.sz-3),d=Math.hypot(dx,dz),w=1-smooth(0,10,d);if(w>best){best=w;out=lerp(h,p.floor,w);}}if(paint){
+ // Worn earth at foundations and along the approaches to the square.
+ const path=(1-smooth(1.6,4.4,Math.abs(Z)))*(1-smooth(55,76,Math.abs(X)));
+ const dirt=Math.max(best*.48,path*.72);
+ for(let i=0;i<3;i++)paint[i]=lerp(paint[i],[.47,.38,.27][i],dirt);
+ }
+ return out;}
 

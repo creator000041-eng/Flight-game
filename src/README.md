@@ -34,6 +34,8 @@ Run `node tools/test.mjs` to check the bundle, workers, route access and simulat
 
 Stage 2 adds timed gorge navigation, camera framing, underwater recovery and instrument alignment. The five chapters start at indices 0, 6, 14, 24 and 34. The gorge timer is transient. Both workers use the same coastal grading and trail profiles. Keep salvage positions consistent with the natural seafloor used in diving.js.
 
+For an interactive step, set the touch prop in `campaign/routes.js`. Reuse a mesh from `campaign/actions.js` or add its local geometry and movement there. The object transforms and temporary focus use simulation progress. Keep `campaign/sites.js` collision and checkpoint visibility consistent. The browser harness holds the salvage key through completion. Setting `SUNWARD_SHOTS` captures intermediate actions.
+
 ## Stage 2 and 3 verification
 
 The Node suite includes `tools/campaign-test.mjs` for checkpoint and persistence tests and `tools/traversal-test.mjs` for continuous scripted movement. The latter uses production terrain, flight, landing, cycling and swimming code with simplified streamed scenery and UI. Run the build before testing a source change.

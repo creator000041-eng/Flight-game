@@ -112,7 +112,9 @@ function buildBike(){
 function stationBicycle(){
  const s=outpostAt(pos[0],pos[2]);
  if(!s?.trail)return null;
- return {x:s.x+10,z:s.z+39.25,rack:true};
+ const released=campaignOn()&&stations[operation().site]===s&&operation().type==='ride';
+ const release=released?1:fieldAction?.kind==='rack'?smooth(.25,1,fieldAction.t):0;
+ return {x:s.x+10,z:s.z+39.25-release*.54,rack:true,release};
 }
 function drawBicycle(){
  if(!onGround()||swim)return;
@@ -133,7 +135,7 @@ function drawBicycle(){
  };
  gl.uniform1f(u.shipMode,1);
  place(bikeModel,origin,R,U,F);
- const axle=move(origin,U,.34),spin=riding?bikeSpin:0;
+ const axle=move(origin,U,.34),spin=riding?bikeSpin:(b.release||0)*1.6;
  place(bikeWheel,move(axle,F,-.65),R,U,F,spin);
  place(bikeCrank,move(move(origin,U,.36),F,-.12),R,U,F,riding?ride.crank:.63);
  const steer=riding?ride.steer:0,fr=mix(R,F,-steer),ff=mix(F,R,steer);

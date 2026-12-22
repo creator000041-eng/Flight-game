@@ -18,6 +18,7 @@ function siteBox(s,x,y,z,w,h,d,color,options={}){
 function drawFeatures(s,box,detail,submerged){
  const state=siteState(s);
  for(const b of s.features){
+  if(b.hide&&(b.wet||s===stations.vault))continue; // Draw movable parts separately.
   if(!!b.wet!==submerged||(b.hide&state)||b.trim&&!detail)continue;
   box(b.x,b.y,b.z,b.w,b.h,b.d,b.color);
  }
@@ -220,10 +221,14 @@ function fieldTelescope(box,pole,quad,y,detail){
  }
  pole(0,1.9,-33,1.53,.3,rim);
  pole(0,2.2,-33,.58,.9,siteDark);
- const n=detail?20:10;
+ if(detail)drawScopeBase(box);
+ else scopeTube(quad,y,-33,10);
+}
+function scopeTube(quad,y,z,n){
+ const brass=[.84,.53,.18],blue=[.07,.23,.27],rim=[.52,.33,.12];
  function end(t,r,j){
   const a=2*Math.PI*j/n,u=Math.sin(a)*r;
-  return [Math.cos(a)*r,y+3.55+.6*t+.8*u,-33-.8*t+.6*u];
+  return [Math.cos(a)*r,y+3.55+.6*t+.8*u,z-.8*t+.6*u];
  }
  function band(t,v,r,q,color){
   for(let j=0;j<n;j++){
@@ -245,7 +250,8 @@ function fieldTelescope(box,pole,quad,y,detail){
  band(2.8,3.18,1.12,1.12,brass);
  band(3.18,3.18,1.12,.95,rim);
  band(3.16,3.16,.96,0,[.2,.57,.63]);
- if(!detail)return;
+}
+function drawScopeBase(box){
  for(let j=0;j<24;j++){
   const a=j*Math.PI/12;
   box(2.42*Math.sin(a),.4,-33+2.42*Math.cos(a),.06,.045,.06,j%6?siteStone:siteGold);

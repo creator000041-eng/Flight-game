@@ -1,4 +1,5 @@
 function routePrompt(job){
+ if(fieldAction)return 'Hold '+bindText('loot')+' · '+(fieldAction.kind==='strap'?'Tighten the straps':job.text)+' · '+Math.floor(100*fieldAction.t)+'%';
  const s=stations[job.site],key=bindText;
  if(job.type==='race'&&mode==='flight'){
   const clearance=Math.round(pos[1]-height(pos[0],pos[2]));
@@ -9,7 +10,7 @@ function routePrompt(job){
   const p=campaignTarget(job);
   if(!swim)return 'Walk between the shore posts · '+key('dive')+' to dive';
   const depth=p[1]-pos[1];
-  if(readyToRecover(p))return key('loot')+' · '+job.text;
+  if(readyToRecover(p))return 'Hold '+key('loot')+' · '+job.text;
   const hint=depth< -1?'Descend · '+key('sprint'):depth>1?'Rise · '+key('jump'):'Swim through the south opening';
   return hint+'\nDepth '+(-pos[1]).toFixed(1)+' / '+(-p[1]).toFixed(1)+' m';
  }
@@ -24,11 +25,11 @@ function routePrompt(job){
  if(mode==='walk'){
   if((job.point==='tower'||job.bearing!==undefined)&&nearFieldPoint(job)){
    const bearing=radioError();
-   return Math.abs(bearing)<=12?key('loot')+' · '+job.text:'Align · Turn '+(bearing>0?'right ':'left ')+Math.abs(bearing)+'°';
+   return Math.abs(bearing)<=12?'Hold '+key('loot')+' · '+job.text:'Align · Turn '+(bearing>0?'right ':'left ')+Math.abs(bearing)+'°';
   }
   if(swim)return key('dive')+' · Return to shore';
   if(tumble)return 'Recover your footing';
-  if(routeState.loose&&park)return localDistance(park.p)<24?key('loot')+' · Tighten the straps':'Return to your ship to secure the lens';
+  if(routeState.loose&&park)return localDistance(bucklePoint())<6?'Hold '+key('loot')+' · Tighten the straps':'Walk behind your ship to the cargo buckle';
   if(park&&allowsFootArrival(job))return riding?key('bike')+' · Dismount at the field':'Walk to '+s.name+' · Within '+job.radius+' m';
   if(s&&townDist(s)<900){
    if(job.type==='ride'){
@@ -37,7 +38,7 @@ function routePrompt(job){
    }
    if(job.type==='touch'){
     if(riding)return key('bike')+' · Dismount';
-    return (nearFieldPoint(job)?key('loot')+' · ':'')+job.text;
+    return (nearFieldPoint(job)?'Hold '+key('loot')+' · ':'')+job.text;
    }
   }
   if(riding)return key('bike')+' · Dismount beside your ship';
@@ -113,7 +114,7 @@ function campaignJournal(){
   if(job.point==='tower'||job.bearing!==undefined)add('span','Stand beside the instrument and turn toward the indicated bearing.',next);
   if(job.type==='ride')add('span','Post '+(routeState.post+1)+' of '+stations[job.site].trail.length+' · '+bindText('bike')+' to mount or dismount',next);
   if(job.type==='dive')add('span','Between the two shore posts, dive and follow the marker north. Descend before the roof. '+bindText('sprint')+' down · '+bindText('jump')+' up · '+bindText('dive')+' return',next);
-  if(job.type==='touch')add('span','On foot · '+bindText('loot')+' at the marked object',next);
+  if(job.type==='touch')add('span','On foot · Hold '+bindText('loot')+' at the marked object',next);
   const actions=add('div','');actions.className='tripActions';
   add('button',replayingGorge?'End time trial':campaignOn()?'Pause campaign':index||step?'Resume campaign':'Start campaign',actions).onclick=()=>{
    const startNow=!campaignOn();trackCampaign(startNow);

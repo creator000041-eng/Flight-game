@@ -109,6 +109,8 @@ if(waterMask<-.5){
    float skyHeight=sqrt(clamp(reflected.y,0.,1.));
    vec3 skyTint=mix(fog,vec3(.126,.366,.578)*dayLight,skyHeight);
    float fresnel=.064+.46*pow(1.-clamp(-dot(incoming,normal),0.,1.),4.);
+   float horizon=pow(1.-skyHeight,3.);
+   skyTint+=vec3(.28,.105,.045)*horizon*dayLight*(1.-smoothstep(.0,.44,abs(sunDir.y)));
    liquid=mix(liquid,skyTint,fresnel*distFade);
    float flare=clamp(dot(reflected,sunDir),0.,1.);
    liquid+=vec3(.54,.43,.30)*pow(flare,196.)*(1.-weatherHaze)*dayLight*distFade;

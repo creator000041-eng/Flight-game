@@ -8,7 +8,7 @@ const read = name => readFileSync('src/'+name+'.js','utf8')
 const worker = readFileSync('dist/game.js','utf8').split('\n').find(s=>s.startsWith('const WORKER_CODE='))
 const aircraft = read('render/aircraft')
 const walk = read('game/walking')
-const modules = ['campaign/routes','campaign/operations','campaign/sites','campaign/structures',
+const modules = ['campaign/routes','campaign/operations','campaign/sites','campaign/structures','campaign/actions',
   'flight/aerodynamics','flight/integration','flight/warnings','bike/mount','bike/collisions',
   'bike/crashes','bike/handling','bike/jumps','bike/simulation','game/diving']
 const scenario = `
@@ -111,7 +111,9 @@ for(const [index,step] of [[25,0],[28,0],[32,2],[37,1]]){
   swimStep(.05)
   assert.ok(!wreckBlocked(...pos))
  }
+ keys={loot:true}
  assert.ok(campaignAction())
+ for(let i=0;i<35&&fieldAction;i++)campaignTick(.05)
  assert.notEqual(operation(),job,s.name+' dive at '+pos)
  toggleSwim()
 }

@@ -56,7 +56,7 @@ def run(browser, case, preset, url):
     page = browser.new_page(viewport={'width': 720, 'height': 450})
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.set_default_timeout(75000)
+    page.set_default_timeout(180000 if preset == 'Ultra' else 90000)
     try:
         mode = 'flight' if number in (20, 21) else 'landed' if number == 28 else 'walk'
         loc = dict(p=[x, y, z], yaw=yaw, pitch=.39 if number == 17 else 0,
@@ -80,7 +80,13 @@ def run(browser, case, preset, url):
             page.screenshot(path=str(Path(os.environ['SUNWARD_SHOTS']) / f'{number}.png'))
         print('Starting', number, flush=True)
         for key in keys:
-            page.keyboard.press(key)
+            if key == 'f' and mode == 'walk':
+                page.keyboard.down(key)
+                if os.getenv('SUNWARD_SHOTS'):
+                    page.wait_for_function("document.querySelector('#missionText').textContent.includes('%')")
+                    page.screenshot(path=str(Path(os.environ['SUNWARD_SHOTS']) / f'{number}-action.png'))
+            else:
+                page.keyboard.press(key)
         if isinstance(expected, str):
             page.locator('#campaign').get_by_text(expected, exact=False).first.wait_for()
         else:
@@ -88,6 +94,8 @@ def run(browser, case, preset, url):
                 const c=JSON.parse(localStorage.getItem('flight.discovery.v2')).campaign
                 return c.index===index && c.step===step
             }""", arg=[expected[0]-1, expected[1]])
+        if 'f' in keys:
+            page.keyboard.up('f')
         if number in (26, 34):
             samples = page.evaluate("""async()=>{let t=[];
                 for(let i=0;i<10;i++)t.push(await new Promise(requestAnimationFrame));
