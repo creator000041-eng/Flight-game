@@ -25,6 +25,10 @@ waterMask=color.b<0.?-1.:(color.r<0.?1.:0.);
   waterEdge=clamp((floor(color.g)-2.)*.01,0.,1.);
   v.g=fract(color.g);
  }
+ if(waterMask<-.5&&color.g>=2.){
+  waterEdge=clamp((floor(color.g)-2.)*.125,0.,1.);
+  foliageUV=vec2(1.,0.);v.g=fract(color.g);
+ }
  if(waterMask>.5&&color.b>=2.){
   float currentBits=floor(color.b)-2.;
   foliageUV=(vec2(floor(currentBits/17.),mod(currentBits,17.))-8.)*.125;
@@ -155,7 +159,7 @@ if(d>90.&&qualityFX>.5&&underSea<.5&&rangeM*density<5.30){
 }
 float f=1.-exp(-rangeM*density);float timber=v.r>=8.&&v.r<14.?v.r:0.;
 float artTag=v.r>=14.&&v.r<28.?2.*floor(v.r*.5):0.;
-vec3 surface=v;
+vec3 surface=v;float fragmentAlpha=effectAlpha;
 if(timber>0.||artTag>0.)surface.r=mod(v.r,2.);
 bool windowPane=v.g>2.;
 if(windowPane)surface.g=.714*surface.r;
@@ -342,8 +346,19 @@ if(timber>0.&&opticalD<165.&&groundTextures>.5){
  }
 }
 if(waterMask<-.5){
-  float spray=n(vec2(detailXZ.x*.42,altitude*.045+worldTime*2.9));
-  surface=mix(v,vec3(.91,.99,1.),.48*spray+.28*(1.-smoothstep(170.,235.,altitude)));
+  // Cascading water has coherent downward streaks at two scales. Keep
+  // contrast gentle; broad ribbons should read as water, not white bars.
+  float broad=n(vec2(detailXZ.x*.052,altitude*.022+worldTime*1.15));
+  float threads=n(vec2(detailXZ.x*.23+(broad-.5)*.28,altitude*.065+worldTime*3.3));
+  if(foliageUV.x>.5){
+   float mottled=.72+.28*threads;
+   surface=mix(v,vec3(.79,.87,.86),.35*broad);
+   fragmentAlpha*=waterEdge*mottled*.69;
+   if(fragmentAlpha<.006)discard;
+  }else{
+   surface=mix(v,vec3(.82,.90,.90),.18+.22*broad+.14*threads);
+   surface*=.91+.14*threads;
+  }
  }
  if(waterMask>.05){float wet=smoothstep(.12,.82,waterMask);vec2 q=mod(detailXZ,8192.);float distFade=1.-smoothstep(120.,1800.,opticalD);float ripple=0.;
  // Advect wave crests and foam with the decoded world-space flow map.
@@ -568,4 +583,4 @@ if(runwayLight>.5){
    volumeLight=volumeInscatter(rangeM,f,alignment,sunY,sunlit,weatherHaze,cloudVeil,lowLayer,transmission)*(qualityFX>1.5?.42:.25);
   }
  }
- gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995))+volumeLight,effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);
+ gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995))+volumeLight,fragmentAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);

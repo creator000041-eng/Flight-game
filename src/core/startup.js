@@ -10,7 +10,13 @@ function runwayApproachTile(tile){
  return tile.size>SIZE&&tile.dist<=10000+tile.size/2&&runwayTile(tile.cx,tile.cz,tile.size);
 }
 function resolutionFor(x,z,size){
- if(size>SIZE)return (size===1920?[13,18,24]:[10,14,20])[cfg.quality];
+ if(size>SIZE){
+  const base=(size===1920?[13,18,24]:[10,14,20])[cfg.quality];
+  // The opening lake and cliffs are the most conspicuous coarse meshes
+  // during streaming. Refine only the handful covering the scenic basin.
+  const touchesLake=x*size<8870&&(x+1)*size>5300&&z*size<8650&&(z+1)*size>6980;
+  return cfg.quality>0&&touchesLake&&size<=3840?Math.max(base,size===1920?32:24):base;
+ }
  // Keep intermediate town tiles graded while the 1 m grid streams.
  if(size>=60&&size<=480&&townAt((x+.5)*size,(z+.5)*size,size/2)){
   if(size===60)return 60;

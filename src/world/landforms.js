@@ -14,9 +14,23 @@ function lumenBed(x,z){
  const skirt=smooth(390,2120,arm+450*(ridge-.5));
  const crest=skirt*(540+720*ridge+185*folds+97*noise(x/64,z/64));
  const far=smooth(900,3950,X)*(155+490*ridge+230*folds);
- const peak=(a,b,w,h)=>Math.max(0,1-Math.hypot(X-a,(Z-b)*.93)/w)*h;
- const summits=peak(2090,1740,1140,1320)+peak(3100,-1590,1450,1350)+peak(980,-1390,970,680)+peak(-700,1450,1150,650);
- let bed=202+crest+summits+far+21*folds+32*ridge+5*noise(x/34,z/34);
+ // Preserve the low valley and all landing grades. On the enclosing
+ // mountains, replace circular cone summits with connected oblique ridges,
+ // broad shoulders and alternating rock faces. Reuse existing noise.
+ const oldPeak=(a,b,w,h)=>Math.max(0,1-Math.hypot(X-a,(Z-b)*.93)/w)*h;
+ const oldSummits=oldPeak(2090,1740,1140,1320)+oldPeak(3100,-1590,1450,1350)+oldPeak(980,-1390,970,680)+oldPeak(-700,1450,1150,650);
+ function ridgePeak(a,b,w,h,cos,sin){
+  const dx=X-a,dz=Z-b,u=(dx*cos+dz*sin)/w,v=(-dx*sin+dz*cos)/(w*.69);
+  const crooked=v+(ridge-.5)*.23+(folds-.5)*.10;
+  const r=Math.hypot(u,crooked);if(r>=1)return 0;
+  const shoulder=1-smooth(.12,1,r);
+  const face=1-smooth(.025,.92,Math.abs(crooked));
+  const taper=(.72+.28*face)*(.90+.17*folds);
+  return h*shoulder*taper;
+ }
+ const ridges=ridgePeak(2090,1740,1230,1320,.83,.56)+ridgePeak(3100,-1590,1510,1350,.80,-.60)+ridgePeak(980,-1390,1000,680,.91,-.41)+ridgePeak(-700,1450,1180,650,.70,.714);
+ const high=smooth(440,890,202+crest+oldSummits+far);
+ let bed=202+crest+oldSummits+Math.max(-340,Math.min(170,ridges-oldSummits))*high*.88+far+21*folds+32*ridge+5*noise(x/34,z/34);
  const waterZ=-259+92*Math.sin(X/382);
  const lake=Math.hypot((X+970)/1020,(Z+242)/308);
  const river=Math.abs(Z-waterZ)/(84+60*ridge);
@@ -28,12 +42,30 @@ function lumenBed(x,z){
  bed=lerp(bed,140,shelf*(1-smooth(440,518,-Z))*smooth(305,400,-Z));
  return lerp(202,bed,smooth(112,243,Math.hypot(X,Z)));
 }
+// One visual language for the opening valley: deep evergreen stands,
+// warm meadow clearings, cool granite and a muted alpine treeline. The
+// forest signal matches the ground-scene scatter pattern.
+function lumenForestCover(x,z){return smooth(.32,.68,noise(x/310+71,z/310-19)*.72+noise(x/85,z/85)*.28);}
+function lumenTreeSpecies(x,z,h){
+ const grove=noise(x/270+16,z/270-37);
+ return h<680&&grove>.71?67:11;
+}
+const lumenGeology={layer:.055,frequency:.072};
 function lumenSample(x,z){
  const h=lumenBed(x,z),d=171-h;
- const detail=noise(x/220,z/220),meadow=smooth(.25,.78,detail);
- const col=[.13+.19*meadow,.30+.20*meadow,.27+.025*meadow];
- if(h<185){const t=smooth(171,185,h);for(let j=0;j<3;j++)col[j]=lerp([.62,.58,.42][j],col[j],t)}
- return {h,river:d>0?1:0,pool:0,waterDepth:d,hasWater:true,waterLevel:171,waterGrade:.015,waterKind:3,col,snow:1,dry:0,wet:.28,ice:0,salt:0,rock:.51,k:1,b:detail};
+ const detail=noise(x/220,z/220),forest=lumenForestCover(x,z);
+ const treeline=1-smooth(1200,1690,h),woodland=forest*treeline;
+ const meadow=[.315+.040*detail,.425+.045*detail,.205+.035*detail];
+ const pine=[.105+.033*detail,.235+.040*detail,.128+.033*detail];
+ const scree=[.348,.369,.371],shore=[.49,.47,.365];
+ const col=meadow.map((v,i)=>lerp(lerp(v,pine[i],woodland*.83),scree[i],smooth(1050,1730,h)*.82));
+ // Exposed wet granite around the spillway reads as a rock face even
+ // before fine terrain tiles arrive, rather than grass beneath the water.
+ const spill=(1-smooth(240,420,Math.abs(x-7260)))*smooth(7340,7400,z)*(1-smooth(7545,7655,z))*smooth(175,245,h);
+ const granite=[.255+.06*detail,.292+.05*detail,.31+.05*detail];
+ for(let j=0;j<3;j++)col[j]=lerp(col[j],granite[j],spill*.95);
+ if(h<190){const t=smooth(171,190,h);for(let j=0;j<3;j++)col[j]=lerp(shore[j],col[j],t)}
+ return {h,river:d>0?1:0,pool:0,waterDepth:d,hasWater:true,waterLevel:171,waterGrade:.015,waterKind:3,col,snow:.94,dry:0,wet:.18+spill*.55,ice:0,salt:0,rock:.58+spill*.36,k:1,b:detail,lumen:true};
 }
 function extremeHeight(x,z,h){
  const reach=lumenRange(x,z);

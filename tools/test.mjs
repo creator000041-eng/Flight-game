@@ -513,3 +513,5 @@ runInNewContext(readFileSync('src/render/lights.js','utf8')+`
 console.log('Runway and engine light placement passed.')
 
 await import('./particles-test.mjs')
+
+await import('./lumen-art-test.mjs')

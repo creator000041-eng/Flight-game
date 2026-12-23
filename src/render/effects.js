@@ -46,11 +46,11 @@ function advanceLocalParticles(camera,forward,dt,budget,light){
 }
 function nearestParticleFalls(camera){
  let best=null,dist=420;
- if(Math.abs(camera[0]-7260)<650&&Math.abs(camera[2]-7519)<420&&Math.abs(camera[1]-171.5)<180){
+ if(Math.abs(camera[0]-7260)<650&&Math.abs(camera[2]-7555)<420&&Math.abs(camera[1]-171.5)<180){
   // Same four strips and foot of the spillway as drawCascade().
   for(const [base,width] of [[-192,74],[-99,177],[94,31],[158,56]]){
-   const x=Math.max(7260+base*1.15,Math.min(7260+(base+width)*1.15,camera[0])),d=Math.hypot(x-camera[0],7519-camera[2]);
-   if(d<dist){dist=d;best={x,y:171.8,z:7519,width:Math.min(14,width*.25),distance:d};}
+   const x=Math.max(7260+base*1.115,Math.min(7260+(base+width)*1.115,camera[0])),d=Math.hypot(x-camera[0],7555-camera[2]);
+   if(d<dist){dist=d;best={x,y:171.8,z:7555,width:Math.min(14,width*.25),distance:d};}
   }
  }
  for(const l of lmList){
