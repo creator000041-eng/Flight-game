@@ -33,6 +33,12 @@ function terrainEdgeHeight(x,z,waterDetail){
  const value=Math.max(0,waterDetail?height(x,z):terraceHeight(x,z,naturalHeight(x,z)));
  return rememberTerrain(terrainEdgeCache,key,value,12000);
 }
+// A local sky-access approximation from the four already-sampled
+// neighbours. Flat slopes and convex ridges have no occlusion.
+function terrainCavity(h,l,r,b,f,step){
+ const bowl=(l+r+b+f-4*h)/(4*step);
+ return .19*smooth(.035,.34,bowl);
+}
 function buildTerrain(ix,iz,segments,tile){let S=segments,N=S+1,step=tile/S,x0=ix*tile,z0=iz*tile,samples=new Array(N*N),ys=new Float32Array(N*N),minY=1e9,maxY=-1e9;
  const village=step<=10&&townAt(x0+tile/2,z0+tile/2,tile/2);
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,x=x0+i*step,z=z0+j*step;
@@ -45,11 +51,18 @@ function buildTerrain(ix,iz,segments,tile){let S=segments,N=S+1,step=tile/S,x0=i
  if(village&&!p.river)p={...p,h:foundationHeight(village,x0+i*step,z0+j*step,p.h,step)};
  samples[q]=p;ys[q]=Math.max(0,p.h);minY=Math.min(minY,ys[q]);maxY=Math.max(maxY,ys[q])}
 let vertices=new Float32Array((N*N+4*N)*6),indices=new Uint16Array((S*S*2+S*8)*3),vcount=0,icount=0;function put(x,y,z,c){let a=vcount++*6;vertices[a]=x;vertices[a+1]=y;vertices[a+2]=z;vertices[a+3]=c[0];vertices[a+4]=c[1];vertices[a+5]=c[2];}function face(a,b,c){indices[icount++]=a;indices[icount++]=b;indices[icount++]=c;}
-for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,p=samples[q],h=ys[q],x=x0+i*step,z=z0+j*step,gx=(i===0||i===S)?(terrainEdgeHeight(x+step,z,step<=100)-terrainEdgeHeight(x-step,z,step<=100))/(2*step):(ys[q+1]-ys[q-1])/(2*step),gz=(j===0||j===S)?(terrainEdgeHeight(x,z+step,step<=100)-terrainEdgeHeight(x,z-step,step<=100))/(2*step):(ys[q+N]-ys[q-N])/(2*step),slope=Math.hypot(gx,gz),light=.54+.46*sat((-.61*gx+.78-.23*gz)/Math.hypot(1,gx,gz)),patch=noise(x/1100+3,z/1100-7),fine=noise(x/110,z/110),c=p.col.slice();
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,p=samples[q],h=ys[q],x=x0+i*step,z=z0+j*step,l=(i===0||i===S)?terrainEdgeHeight(x-step,z,step<=100):ys[q-1],r=(i===0||i===S)?terrainEdgeHeight(x+step,z,step<=100):ys[q+1],b=(j===0||j===S)?terrainEdgeHeight(x,z-step,step<=100):ys[q-N],f=(j===0||j===S)?terrainEdgeHeight(x,z+step,step<=100):ys[q+N],gx=(r-l)/(2*step),gz=(f-b)/(2*step),slope=Math.hypot(gx,gz),light=.54+.46*sat((-.61*gx+.78-.23*gz)/Math.hypot(1,gx,gz)),patch=noise(x/1100+3,z/1100-7),fine=noise(x/110,z/110),c=p.col.slice();
 if(p.h<=0){let shall=smooth(-180,0,p.h),deep=[.055,.20,.29],shoal=[.19,.49,.46];c=deep.map((v,k)=>lerp(v,shoal[k],shall));light=1;}else{let cliff=smooth(.32,1.35,slope)*(.75+.25*p.rock)*(1-.7*p.salt),snowline=lerp(4350,1420,p.snow)+650*(patch-.5)+550*p.dry,snow=smooth(snowline-250,snowline+500,h)*(1-.72*smooth(.60,1.9,slope));snow=Math.max(snow,p.ice*.88);let shore=(1-smooth(0,32,h))*(.35+.65*p.wet)*(1-.7*p.salt),band=.94+.11*(patch-.5)+.07*(fine-.5)+p.rock*.065*Math.sin(h*.037+patch*2);let geoStyle=geologyStyle(p.k),stone=geologyColor(p.k,[lerp(.416,.63,p.dry),lerp(.443,.386,p.dry),lerp(.49,.26,p.dry)],.61);
 const stratum=1+cliff*geoStyle.layer*Math.sin(h*geoStyle.frequency+noise(x/60,z/60)*2.5);for(let k=0;k<3;k++){c[k]=lerp(c[k],stone[k],cliff);c[k]=lerp(c[k],[.71,.63,.46][k],shore);c[k]=lerp(c[k],[.85,.89,.92][k],snow);c[k]*=band*light*stratum;}}if(p.h>0&&p.waterDepth>0){let muddy=[.23,.22,.16];for(let k=0;k<3;k++)c[k]=lerp(c[k],muddy[k],smooth(0,.7,p.waterDepth)*.82);}if(p.h>0&&light<.87){
  const shade=(.87-light)*.27;c[2]+=shade;c[1]+=shade*.39;
- }if(p.h<=0)c[0]=-Math.max(.001,c[0]);put(i*step,h,j*step,c);}
+ }
+ // Identical border samples at equal LOD, with coarse-mesh curvature
+ // attenuated to keep the existing LOD blend subtle. Water is unchanged.
+ if(p.h>0&&!p.hasWater){
+  const ao=terrainCavity(h,l,r,b,f,step)*(.35+.65*(1-smooth(40,180,step)));
+  for(let k=0;k<3;k++)c[k]*=1-ao;
+ }
+ if(p.h<=0)c[0]=-Math.max(.001,c[0]);put(i*step,h,j*step,c);}
 for(let j=0;j<S;j++)for(let i=0;i<S;i++){let a=j*N+i,b=a+1,c=a+N,d=c+1;face(a,b,c);face(b,d,c)}
 // Downward skirts hide LOD cracks, and share the surface's original vertices.
 for(let e=0;e<4;e++){let base=vcount,edge=[];for(let i=0;i<N;i++){let q=e===0?i:e===1?S*N+i:e===2?i*N:i*N+S,a=q*6;edge.push(q);put(vertices[a],vertices[a+1]-Math.max(tile>=960?120:2.5,step*2.5),vertices[a+2],[vertices[a+3]*.8,vertices[a+4]*.8,vertices[a+5]*.8]);}for(let i=0;i<S;i++){face(edge[i],edge[i+1],base+i);face(edge[i+1],base+i+1,base+i)}}// Water is a second mesh over the recessed bed, clipped at the interpolated shoreline.

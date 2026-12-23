@@ -62,6 +62,13 @@ vec3 terrainBumpNormal(vec3 dx,vec3 dy,vec3 normal,vec2 dh){
 float terrainBumpFade(float meters,float footprint){
  return (1.-smoothstep(280.,1900.,meters))*(1.-smoothstep(.8,5.,footprint));
 }
+// Soft occlusion falls off outside a rectangular foundation;
+ // squared distances avoid a square root on each terrain pixel.
+float foundationAO(vec2 delta,vec2 halfSize){
+ vec2 gap=max(abs(delta)-halfSize,vec2(0.));
+ return 1.-smoothstep(.04,9.,dot(gap,gap));
+}
+float cavityAO(float noiseValue){return 1.-smoothstep(-.40,-.04,noiseValue);}
 float mist(vec2 p,float y){float weather=n(p/18000.+vec2(13.,81.));float patch=smoothstep(.31,.67,weather)*smoothstep(.18,.57,n(p/6300.+vec2(5.,17.)));float ceiling=400.+1750.*n(p/11000.+vec2(19.,23.));float low=exp(-max(y-100.,0.)/max(160.,ceiling*.48));float yNorm=(y-ceiling)/(160.+ceiling*.22);float layer=exp(-yNorm*yNorm);return patch*(.000092*low+.000060*layer);}
 float lodThreshold(vec2 p){
  vec2 a=mod(floor(p),2.),b=mod(floor(p*.5),2.);
@@ -121,7 +128,9 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
    // Cliff detail uses height as well as horizontal position, replacing the
    // horizontal pattern rather than stacking two competing textures.
    float relief=macro*.22+mid*.26+field*.24;
+   float occlusion=0.;
    if(groundTextures>1.5){
+    occlusion=cavityAO(field/max(.001,fieldFade))*.065*fieldFade*(.35+.65*rock);
     ${derivatives?`bumpWeight=terrainBumpFade(rangeM,footprint)*coverage;
     // Rock has stronger relief than sand or soil.
     float bumpScale=mix(.62,1.35,rock);
@@ -135,6 +144,7 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
      if(cliffMix>.001)stone=mix(stone,gn3(mod(materialPos,8192.)*.25,2048.)-.5,cliffMix);
      float veins=1.-smoothstep(.10,.32,abs(stone));
      relief+=(stone*.35+(veins-.5)*.10*rock)*stoneFade;
+     occlusion+=cavityAO(stone)*.11*stoneFade*(.35+.65*rock);
      ${derivatives?`if(bumpWeight>.001)bumpHeight+=(stone*.33+(veins-.5)*.055*rock)*stoneFade*bumpScale;`:''}
     }
     float fineFade=terrainBand(1.,footprint);
@@ -142,6 +152,7 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
      float grain=tn(q+vec2(71.,13.),1.,8192.)-.5;
      if(steep>.25)grain=mix(grain,gn3(mod(materialPos,8192.),8192.)-.5,smoothstep(.25,.75,steep));
      relief+=(grain*.35+smoothstep(.18,.44,grain)*.10*rock)*fineFade;
+     occlusion+=cavityAO(grain)*.065*fineFade;
      ${derivatives?`if(bumpWeight>.001)bumpHeight+=grain*.11*fineFade*bumpScale;
      // Wind-driven sand ripples, anchored to the same periodic lattice.
      // Use existing broad variation to break up straight parallel lines.
@@ -170,6 +181,7 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
    hue=mix(hue,vec3(.074,.070,.062),rock);
    // Broad color variation on forest floors, dry sand and exposed stone.
    surface=clamp(surface*(1.+relief*coverage)+hue*(macro*.8+mid*.65+field*.45)*coverage,0.,1.);
+   surface*=1.-min(.22,occlusion)*coverage;
   }
  }
  ${derivatives?`
@@ -258,6 +270,7 @@ if(timber>0.&&opticalD<165.&&groundTextures>.5){
   }
   if(timber>11.&&pattern<.42*closeUp)discard;
   surface*=1.+closeUp*((pattern-.5)*1.12+.13*smoothstep(.56,.71,speckle));
+  if(groundTextures>1.5)surface*=1.-.13*cavityAO(clusters-.5)*closeUp;
   float backlight=max(0.,dot(normalize(eyeDelta),sunDir));
   surface+=vec3(.094,.101,.027)*backlight*backlight*dayLight*closeUp*clusters;
  }
@@ -366,14 +379,21 @@ if(waterMask<-.5){
   float contact=0.;
   for(int i=0;i<8;i++){
    vec4 t=treeShade[i];vec2 p=eyeDelta.xz-t.xy;
-   float r=max(.18,abs(t.z)),tree=step(0.,t.z);
-   float radius=mix(r*1.32,max(.24,r*.07),tree);
-   float base=1.-smoothstep(.08,1.,dot(p,p)/(radius*radius));
-   vec2 q=p+sunDir.xz*r*.44;
-   float canopy=(1.-smoothstep(.010,.14,dot(q,q)/(r*r)))*tree*dayLight;
-   contact=max(contact,t.w*(.32*base+.21*canopy));
+   if(t.z>=1024.){
+    vec2 halfSize=vec2(t.z-1024.,floor(t.w)*.25);
+    float shade=foundationAO(p,halfSize)*fract(t.w)*.32;
+    contact=max(contact,shade);
+   }else if(t.w>.001){
+    float r=max(.18,abs(t.z)),tree=step(0.,t.z);
+    float radius=mix(r*1.32,max(.24,r*.07),tree);
+    float base=1.-smoothstep(.08,1.,dot(p,p)/(radius*radius));
+    vec2 q=p+sunDir.xz*r*.44;
+    float canopy=(1.-smoothstep(.010,.14,dot(q,q)/(r*r)))*tree;
+    // Canopy ambient shadow remains in overcast weather and at twilight.
+    contact=max(contact,t.w*(.32*base+.21*canopy*mix(.55,1.,dayLight)));
+   }
   }
-  surface*=1.-contact*groundMaterial*(.65+.35*dayLight);
+  surface*=1.-contact*groundMaterial*(.65+.35*dayLight)*(1.-smoothstep(1764.,2704.,dot(eyeDelta.xz,eyeDelta.xz)));
  }
  if(groundMaterial>.001&&d<180.&&waterMask<.05){
  vec2 delta=eyeDelta.xz-shipShade.xy;

@@ -109,7 +109,22 @@ with sync_playwright() as pw:
       near(bump(x,z,up,[0,0],0,6),[0,1,0,0]);
       const fade=bump(x,z,up,[0,0],1000,2)[3];
       if(!(fade>0&&fade<1))throw Error('Distance/footprint normal fade failed');
-      return {periodicCases:cases,scales:7,normalCases:9,derivativesAndLogDepth:!!ext};
+      const ao=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
+       'precision highp float;uniform vec2 p,halfSize;uniform float val;'+fn+
+       'void main(){gl_FragColor=vec4(foundationAO(p,halfSize),cavityAO(val),0.,1.);}');
+      gl.useProgram(ao);
+      const aa=gl.getAttribLocation(ao,'pos');
+      if(aa!==ba){gl.disableVertexAttribArray(ba);gl.enableVertexAttribArray(aa);gl.vertexAttribPointer(aa,2,gl.FLOAT,false,0,0);}
+      function aoSample(x,y,val){
+       gl.uniform2f(gl.getUniformLocation(ao,'p'),x,y);
+       gl.uniform2f(gl.getUniformLocation(ao,'halfSize'),8,6);
+       gl.uniform1f(gl.getUniformLocation(ao,'val'),val);
+       gl.drawArrays(gl.TRIANGLES,0,3);const px=new Uint8Array(4);
+       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return px;
+      }
+      const edge=aoSample(8,6,-.5),nearEdge=aoSample(9,6,-.2),far=aoSample(12,6,.25);
+      if(edge[0]!==255||edge[1]!==255||nearEdge[0]<=0||nearEdge[0]>=255||nearEdge[1]<=0||nearEdge[1]>=255||far[0]!==0||far[1]!==0)throw Error('AO fade or cavity mismatch');
+      return {periodicCases:cases,scales:7,normalCases:9,aoCases:3,derivativesAndLogDepth:!!ext};
     }""", json.loads(source))
     print(json.dumps(result))
     browser.close()

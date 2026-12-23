@@ -132,6 +132,26 @@ assert.equal(shadows.length,8)
 assert.equal(shadows[0].size,-2)
 assert.equal(shadows[1].size,15)
 assert.ok(shadows.every((p,i)=>i===0||p.d>=shadows[i-1].d))
+// Structures compete for the same eight slots by distance to their edge.
+const foundations=[{x:13,z:0,sx:10,sz:7.25},{x:500,z:500,sx:9,sz:9}]
+const mixShadows=shadowContext.groundShadowSources(objects,[0,100,0],foundations)
+assert.equal(mixShadows.length,8)
+assert.ok(mixShadows.some(p=>p.size===1034&&p.depth===7.25&&p.d===9))
+assert.ok(!mixShadows.some(p=>p.x===500))
+Object.assign(shadowContext,{townAt:()=>({x:8000,z:8000,buildings:[{x:20,z:30,sx:9,sz:7}]}),workshop:()=>false,outpostAt:()=>null,lmList:[]})
+const selected=shadowContext.foundationSources([8020,200,8030])
+assert.equal(selected.length,1)
+assert.equal(selected[0].x,8020)
+assert.equal(selected[0].z,8030)
+const cavityTerrainSource=readFileSync('src/world/terrain.js','utf8')
+const cavityContext={smooth(a,b,v){const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)}}
+runInNewContext(cavityTerrainSource.slice(cavityTerrainSource.indexOf('function terrainCavity'),cavityTerrainSource.indexOf('function buildTerrain')),cavityContext)
+assert.equal(cavityContext.terrainCavity(100,100,100,100,100,10),0)
+assert.equal(cavityContext.terrainCavity(100,90,110,80,120,10),0)
+assert.equal(cavityContext.terrainCavity(100,95,95,95,95,10),0)
+assert.ok(cavityContext.terrainCavity(100,105,105,105,105,10)>.15)
+assert.ok(cavityContext.terrainCavity(100,104,104,100,100,10)>0)
+console.log('Terrain cavity and foundation contact checks passed.')
 // Exercise the real quadtree presentation branch for split, merge and
 // grounding, not just the interpolation helper.
 const frameSource=readFileSync('src/core/frame.js','utf8')
