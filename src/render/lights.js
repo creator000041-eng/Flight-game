@@ -50,11 +50,11 @@ function queueRunwayLights(s,camera,d){
 }
 function queueExhaust(right,up,forward,camera){
  if(mode!=='flight'&&mode!=='takeoff'&&mode!=='landing')return;
- const span=nozzleSpan.get(progress.skin)??3;
  const gain=.29+.45*air.spool;
- for(const side of [-1,1]){
-  const at=i=>pos[i]-camera[i]+side*span*right[i]+.05*up[i]-9.47*forward[i];
-  queueHalo(at(0),at(1),at(2),4.8,.13*gain,.72*gain,gain);
+ for(const outlet of relicShipExhausts(selectedRelicAirframe())){
+  const at=i=>pos[i]-camera[i]+outlet.x*right[i]+outlet.y*up[i]+(outlet.back-.025)*forward[i];
+  const power=gain*Math.min(1,outlet.r);
+  queueHalo(at(0),at(1),at(2),4.8*outlet.r,.13*power,.72*power,power);
  }
 }
 function makeHaloPass(){

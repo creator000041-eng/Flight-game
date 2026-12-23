@@ -501,7 +501,7 @@ runInNewContext(readFileSync('src/render/lights.js','utf8')+`
  assert.ok(haloData[4]>day);
  assert.equal(haloData[0],-144);
  assert.equal(haloData[2],-19);
- const pos=camera,progress={skin:'stock'},air={spool:.5},nozzleSpan=new Map([['stock',3]]);
+ const pos=camera,air={spool:.5},selectedRelicAirframe=()=> 'stock',relicShipExhausts=()=>[-3,3].map(x=>({x,y:.05,r:1.02,back:-9.48}));
  let mode='landed';
  const emit=()=>queueExhaust([1,0,0],[0,1,0],[0,0,1],camera);
  emit();assert.equal(haloCount,50);
@@ -515,3 +515,5 @@ console.log('Runway and engine light placement passed.')
 await import('./particles-test.mjs')
 
 await import('./lumen-art-test.mjs')
+
+await import('./fleet-test.mjs')
