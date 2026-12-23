@@ -61,6 +61,20 @@ float gn3(vec3 p,float period){vec3 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return
 float tnHash(vec2 p,float period){vec3 a=fract(vec3(mod(p,period),mod(p.x+p.y,period))*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float tn(vec2 q,float cell,float span){float period=span/cell;vec2 p=q/cell,i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(tnHash(i,period),tnHash(i+vec2(1.,0.),period),f.x),mix(tnHash(i+vec2(0.,1.),period),tnHash(i+vec2(1.,1.),period),f.x),f.y);}
 float terrainBand(float cell,float footprint){return 1.-smoothstep(cell*.10,cell*.42,footprint);}
+// Surface gradient in world space: reconstruct a small normal perturbation
+// from screen derivatives of the *existing* procedural height samples.
+// The determinant handles reversed screen winding; cap slopes at silhouettes.
+vec3 terrainBumpNormal(vec3 dx,vec3 dy,vec3 normal,vec2 dh){
+ vec3 rx=cross(dy,normal),ry=cross(normal,dx);
+ float det=dot(dx,rx);
+ if(abs(det)<1.e-12)return normal;
+ vec3 gradient=(rx*dh.x+ry*dh.y)/det;
+ gradient*=min(1.,.68*inversesqrt(max(dot(gradient,gradient),1.e-12)));
+ return normalize(normal-gradient);
+}
+float terrainBumpFade(float meters,float footprint){
+ return (1.-smoothstep(280.,1900.,meters))*(1.-smoothstep(.8,5.,footprint));
+}
 float mist(vec2 p,float y){float weather=n(p/18000.+vec2(13.,81.));float patch=smoothstep(.31,.67,weather)*smoothstep(.18,.57,n(p/6300.+vec2(5.,17.)));float ceiling=400.+1750.*n(p/11000.+vec2(19.,23.));float low=exp(-max(y-100.,0.)/max(160.,ceiling*.48));float yNorm=(y-ceiling)/(160.+ceiling*.22);float layer=exp(-yNorm*yNorm);return patch*(.000092*low+.000060*layer);}
 float lodThreshold(vec2 p){
  vec2 a=mod(floor(p),2.),b=mod(floor(p*.5),2.);
@@ -98,7 +112,7 @@ if(landPass>.5&&underSea<.5&&rangeM>22000.&&f>.998){
  gl_FragColor=vec4(mix(clamp(surface,0.,1.),fog,.995),effectAlpha);return;
 }
 
-if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detailXZ.y);float pixelFoot=max(.004,opticalD/max(100.,groundPixels)*1.9);float cliffWeight=0.;float landLight=1.;${derivatives?`if(landPass>.5&&groundTextures>.5){vec3 ddx=dFdx(eyeDelta),ddy=dFdy(eyeDelta);vec3 nn=cross(ddx,ddy);float lenN=max(length(nn),.0000001);cliffWeight=1.-smoothstep(.30,.78,abs(nn.y)/lenN);vec3 normLand=nn/lenN;if(normLand.y<0.)normLand=-normLand;landLight=mix(1.,.77+.37*max(0.,dot(normLand,sunDir)),groundMaterial*dayLight);pixelFoot=max(.004,max(length(ddx),length(ddy)));}`:''}if(surfaceDetail>.5&&d<6500.&&(groundMaterial>.001||waterMask>.05||d>150.)){float nearFade=1.-smoothstep(700.,6500.,d);if(waterMask>.25){vec2 q=mod(detailXZ,8192.);float wave=sin(q.x*.022+q.y*.013+worldTime*.7)*sin(q.y*.047-q.x*.021-worldTime*.4);surface+=vec3(.012,.019,.023)*wave*nearFade*waterMask;}else if(altitude>0.&&!(landPass>.5&&groundTextures>.5&&waterMask<.05&&underSea<.5)){vec2 q=mod(detailXZ,8192.);float grain=n(q/9.);surface*=1.+(grain-.5)*.11*nearFade;}}// Landscape, regional patches and mineral-scale detail share the same
+if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detailXZ.y);float pixelFoot=max(.004,opticalD/max(100.,groundPixels)*1.9);float cliffWeight=0.;float landLight=1.;${derivatives?`vec3 landDx=vec3(0.),landDy=vec3(0.),landNormal=vec3(0.,1.,0.);float bumpHeight=0.,bumpWeight=0.;if(landPass>.5&&groundTextures>.5){landDx=dFdx(eyeDelta);landDy=dFdy(eyeDelta);vec3 nn=cross(landDx,landDy);float lenN=length(nn);if(lenN>1.e-12){landNormal=nn/lenN;if(landNormal.y<0.)landNormal=-landNormal;}cliffWeight=1.-smoothstep(.30,.78,abs(landNormal.y));landLight=mix(1.,.77+.37*max(0.,dot(landNormal,sunDir)),groundMaterial*dayLight);pixelFoot=max(.004,max(length(landDx),length(landDy)));}`:''}if(surfaceDetail>.5&&d<6500.&&(groundMaterial>.001||waterMask>.05||d>150.)){float nearFade=1.-smoothstep(700.,6500.,d);if(waterMask>.25){vec2 q=mod(detailXZ,8192.);float wave=sin(q.x*.022+q.y*.013+worldTime*.7)*sin(q.y*.047-q.x*.021-worldTime*.4);surface+=vec3(.012,.019,.023)*wave*nearFade*waterMask;}else if(altitude>0.&&!(landPass>.5&&groundTextures>.5&&waterMask<.05&&underSea<.5)){vec2 q=mod(detailXZ,8192.);float grain=n(q/9.);surface*=1.+(grain-.5)*.11*nearFade;}}// Landscape, regional patches and mineral-scale detail share the same
  // world-space lattice at every LOD and flight/ground transition.
  if(landPass>.5&&groundTextures>.5&&waterMask<.05&&altitude>.02&&underSea<.5){
   float coverage=(1.-smoothstep(11000.,30000.,rangeM))*(1.-smoothstep(.88,.995,f));
@@ -121,6 +135,10 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
    // horizontal pattern rather than stacking two competing textures.
    float relief=macro*.22+mid*.26+field*.24;
    if(groundTextures>1.5){
+    ${derivatives?`bumpWeight=terrainBumpFade(rangeM,footprint)*coverage;
+    // Rock has stronger relief than sand or soil.
+    float bumpScale=mix(.62,1.35,rock);
+    if(bumpWeight>.001)bumpHeight=field*.19*bumpScale;`:''}
     float stoneFade=terrainBand(4.,footprint);
     if(stoneFade>.001){
      float stone;
@@ -130,17 +148,36 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
      if(cliffMix>.001)stone=mix(stone,gn3(mod(materialPos,8192.)*.25,2048.)-.5,cliffMix);
      float veins=1.-smoothstep(.10,.32,abs(stone));
      relief+=(stone*.35+(veins-.5)*.10*rock)*stoneFade;
+     ${derivatives?`if(bumpWeight>.001)bumpHeight+=(stone*.33+(veins-.5)*.055*rock)*stoneFade*bumpScale;`:''}
     }
     float fineFade=terrainBand(1.,footprint);
     if(fineFade>.001){
      float grain=tn(q+vec2(71.,13.),1.,8192.)-.5;
      if(steep>.25)grain=mix(grain,gn3(mod(materialPos,8192.),8192.)-.5,smoothstep(.25,.75,steep));
      relief+=(grain*.35+smoothstep(.18,.44,grain)*.10*rock)*fineFade;
+     ${derivatives?`if(bumpWeight>.001)bumpHeight+=grain*.11*fineFade*bumpScale;
+     // Wind-driven sand ripples, anchored to the same periodic lattice.
+     // Use existing broad variation to break up straight parallel lines.
+     if(bumpWeight>.001&&sand>.10){
+      float rippleFade=terrainBand(.8,footprint);
+      if(rippleFade>.001){
+       float phase=dot(q,vec2(8192.,4096.))*(6.283185307/8192.)+field*3.4+mid*2.;
+       bumpHeight+=sin(phase)*.018*sand*rippleFade;
+      }
+     }`:''}
     }
     float gritFade=terrainBand(.25,footprint);
-    if(gritFade>.001)relief+=(tn(q,.25,8192.)-.5)*.28*gritFade*(1.-steep*.70);
+    if(gritFade>.001){
+     float grit=(tn(q,.25,8192.)-.5)*gritFade*(1.-steep*.70);
+     relief+=grit*.28;
+     ${derivatives?`if(bumpWeight>.001)bumpHeight+=grit*.035*bumpScale;`:''}
+    }
     float microFade=terrainBand(.0625,footprint);
-    if(groundTextures>2.5&&microFade>.001)relief+=(tn(q,.0625,8192.)-.5)*.24*microFade*(1.-steep*.70);
+    if(groundTextures>2.5&&microFade>.001){
+     float micro=(tn(q,.0625,8192.)-.5)*microFade*(1.-steep*.70);
+     relief+=micro*.24;
+     ${derivatives?`if(bumpWeight>.001)bumpHeight+=micro*.008*bumpScale;`:''}
+    }
    }
    vec3 hue=mix(vec3(.065,.045,.024),vec3(.017,.077,.022),green);
    hue=mix(hue,vec3(.074,.070,.062),rock);
@@ -148,6 +185,18 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
    surface=clamp(surface*(1.+relief*coverage)+hue*(macro*.8+mid*.65+field*.45)*coverage,0.,1.);
   }
  }
+ ${derivatives?`
+ // Derivatives are taken outside the per-fragment detail branches. Do not
+ // perturb water, architecture, or the existing geometry and collision.
+ if(landPass>.5&&groundTextures>1.5&&underSea<.5){
+  vec2 dh=vec2(dFdx(bumpHeight),dFdy(bumpHeight));
+  if(bumpWeight>.001&&waterMask<.05){
+   vec3 bumped=terrainBumpNormal(landDx,landDy,landNormal,dh);
+   float direct=max(0.,dot(bumped,sunDir))-max(0.,dot(landNormal,sunDir));
+   float intensity=bumpWeight*dayLight*(1.-.76*weatherHaze);
+   surface*=1.+clamp(direct,-.32,.32)*.66*intensity;
+  }
+ }`:''}
  if(groundTextures>.5&&groundMaterial>.001&&(altitude>.02||underSea>.5)&&waterMask<.25&&opticalD<4500.&&!(landPass>.5&&waterMask<.05&&underSea<.5)){
 vec3 q=mod(materialPos,8192.);float footprint=pixelFoot;
 float wide=gn3(q*.125,1024.);float patch=gn3(q*.5,4096.);float fade=1.-smoothstep(800.,4500.,opticalD);

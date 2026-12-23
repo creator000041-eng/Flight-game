@@ -1,4 +1,4 @@
-"""Verify the production terrain GLSL in WebGL, including periodic seams.
+"""Verify the terrain GLSL, periodic seams and procedural normal mapping.
 Run from repo root; requires Playwright and a Chromium executable.
 Set SUNWARD_CHROME to override the Chromium path.
 """
@@ -6,7 +6,6 @@ import json
 import os
 import shutil
 import subprocess
-from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 source = subprocess.check_output(['node','--input-type=module','-e', """
@@ -79,7 +78,38 @@ with sync_playwright() as pw:
        const gone=sample(0,0,cell,span,cell*.5)[1];
        if(sharp!==255||faded<=0||faded>=255||gone!==0)throw Error('Footprint fade '+cell);
       }
-      return {periodicCases:cases,scales:7,derivativesAndLogDepth:!!ext};
+      // Check the real gradient helper on horizontal, vertical and
+      // reversed-winding surfaces, including a degenerate triangle.
+      const bp=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
+       'precision highp float;uniform vec3 dx,dy,norm;uniform vec2 dh;uniform float meters,foot;'+fn+
+       'void main(){gl_FragColor=vec4(terrainBumpNormal(dx,dy,norm,dh)*.5+.5,terrainBumpFade(meters,foot));}');
+      gl.useProgram(bp);
+      const ba=gl.getAttribLocation(bp,'pos');
+      if(ba!==a){gl.disableVertexAttribArray(a);gl.enableVertexAttribArray(ba);gl.vertexAttribPointer(ba,2,gl.FLOAT,false,0,0);}
+      const bl=Object.fromEntries(['dx','dy','norm','dh','meters','foot'].map(k=>[k,gl.getUniformLocation(bp,k)]));
+      function bump(dx,dy,norm,dh,meters=0,foot=0){
+       gl.uniform3fv(bl.dx,dx);gl.uniform3fv(bl.dy,dy);gl.uniform3fv(bl.norm,norm);
+       gl.uniform2fv(bl.dh,dh);gl.uniform1f(bl.meters,meters);gl.uniform1f(bl.foot,foot);
+       gl.drawArrays(gl.TRIANGLES,0,3);
+       const px=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+       return [...px.slice(0,3)].map(v=>v/255*2-1).concat(px[3]/255);
+      }
+      function near(actual,expected){
+       if(actual.some((v,i)=>Math.abs(v-expected[i])>.018))throw Error('Normal mismatch '+JSON.stringify({actual,expected}));
+      }
+      const x=[1,0,0],z=[0,0,1],up=[0,1,0],y=[0,1,0];
+      const normal=(x,y,z)=>{let k=Math.hypot(x,y,z);return [x/k,y/k,z/k,1];};
+      near(bump(x,z,up,[0,0]),[0,1,0,1]);
+      near(bump(x,z,up,[.25,0]),normal(-.25,1,0));
+      near(bump(z,x,up,[0,.25]),normal(-.25,1,0));
+      near(bump(y,z,x,[.25,0]),normal(1,-.25,0));
+      near(bump(x,x,up,[.25,.25]),[0,1,0,1]);
+      near(bump(x,z,up,[10,0]),normal(-.68,1,0));
+      near(bump(x,z,up,[0,0],2000,0),[0,1,0,0]);
+      near(bump(x,z,up,[0,0],0,6),[0,1,0,0]);
+      const fade=bump(x,z,up,[0,0],1000,2)[3];
+      if(!(fade>0&&fade<1))throw Error('Distance/footprint normal fade failed');
+      return {periodicCases:cases,scales:7,normalCases:9,derivativesAndLogDepth:!!ext};
     }""", json.loads(source))
     print(json.dumps(result))
     browser.close()
