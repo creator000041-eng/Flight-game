@@ -82,6 +82,24 @@ float foundationAO(vec2 delta,vec2 halfSize){
  return 1.-smoothstep(.04,9.,dot(gap,gap));
 }
 float cavityAO(float noiseValue){return 1.-smoothstep(-.40,-.04,noiseValue);}
+// Bounded analytical projected shadow: sweep an approximate footprint
+// opposite the sun, with a broader penumbra near the far end.
+vec2 shadowReach(vec3 sun,float height){
+ vec2 shift=-sun.xz*(height/max(.16,sun.y));
+ return shift*min(1.,36.*inversesqrt(max(dot(shift,shift),.0001)));
+}
+float sweptShadow(vec2 p,vec2 shift,vec2 halfSize,float roundness,float start){
+ float along=clamp(dot(p,shift)/max(dot(shift,shift),.0001),start,1.);
+ vec2 delta=p-shift*along;
+ float softness=.38+.035*length(shift)*along;
+ vec2 gap=max(abs(delta)-halfSize,vec2(0.));
+ float circleGap=roundness>.5?max(0.,length(delta)-halfSize.x):0.;
+ float dist2=roundness>.5?circleGap*circleGap:dot(gap,gap);
+ return 1.-smoothstep(.01,softness*softness,dist2);
+}
+float shadowSunAmount(float phase,float light,float haze){
+ return smoothstep(.015,.19,sin((phase-.25)*6.283185307))*light*(1.-.84*haze);
+}
 float mist(vec2 p,float y){float weather=n(p/18000.+vec2(13.,81.));float patch=smoothstep(.31,.67,weather)*smoothstep(.18,.57,n(p/6300.+vec2(5.,17.)));float ceiling=400.+1750.*n(p/11000.+vec2(19.,23.));float low=exp(-max(y-100.,0.)/max(160.,ceiling*.48));float yNorm=(y-ceiling)/(160.+ceiling*.22);float layer=exp(-yNorm*yNorm);return patch*(.000092*low+.000060*layer);}
 float lodThreshold(vec2 p){
  vec2 a=mod(floor(p),2.),b=mod(floor(p*.5),2.);
@@ -386,27 +404,46 @@ if(waterMask<-.5){
    surface+=vec3(.08,.15,.13)*line*dayLight*transmission.g*(1.-smoothstep(20.,55.,d));
   }
  }
- // Evaluate contact shading on the actual terrain pixels instead of at
- // sparse terrain vertices. Eight local objects, no extra draw passes.
+ // Eight local sources handle ambient contact and soft sun-directed
+ // shadows with the existing shader, no shadow-map pass or new geometry.
  if(landPass>.5&&groundMaterial>.001&&groundTextures>1.5&&waterMask<.05&&underSea<.5&&dot(eyeDelta.xz,eyeDelta.xz)<2704.){
-  float contact=0.;
+  float contact=0.,direct=0.;
+  // The shading sun vector is clamped above the horizon elsewhere; use
+  // the actual solar phase here so projected shadows disappear at night.
+  float directSun=shadowSunAmount(solarPhase,dayLight,weatherHaze);
   for(int i=0;i<8;i++){
    vec4 t=treeShade[i];vec2 p=eyeDelta.xz-t.xy;
    if(t.z>=1024.){
-    vec2 halfSize=vec2(t.z-1024.,floor(t.w)*.25);
-    float shade=foundationAO(p,halfSize)*fract(t.w)*.32;
-    contact=max(contact,shade);
+    float width=mod(t.z-1024.,32.);
+    float height=floor((t.z-1024.)/32.)*.5;
+    float halfDepth=floor(t.w)*.25;
+    float weight=fract(t.w);
+    if(weight>.001){
+     float roundness=1.-step(.1,halfDepth);
+     vec2 halfSize=vec2(width,mix(halfDepth,width,roundness));
+     float base=roundness>.5?1.-smoothstep(width*width,(width+2.5)*(width+2.5),dot(p,p)):foundationAO(p,halfSize);
+     contact=max(contact,weight*.32*base);
+     if(directSun>.001)direct=max(direct,weight*.37*sweptShadow(p,shadowReach(sunDir,height),halfSize,roundness,0.));
+    }
    }else if(t.w>.001){
     float r=max(.18,abs(t.z)),tree=step(0.,t.z);
     float radius=mix(r*1.32,max(.24,r*.07),tree);
     float base=1.-smoothstep(.08,1.,dot(p,p)/(radius*radius));
-    vec2 q=p+sunDir.xz*r*.44;
-    float canopy=(1.-smoothstep(.010,.14,dot(q,q)/(r*r)))*tree;
-    // Canopy ambient shadow remains in overcast weather and at twilight.
-    contact=max(contact,t.w*(.32*base+.21*canopy*mix(.55,1.,dayLight)));
+    float canopy=(1.-smoothstep(.010,.14,dot(p,p)/(r*r)))*tree;
+    contact=max(contact,t.w*(.32*base+.11*canopy));
+    if(directSun>.001){
+     float projected;
+     if(tree>.5){
+      // Project the crown, not a solid rectangle from trunk to treetop.
+      float crown=max(.6,r*.19);
+      projected=sweptShadow(p,shadowReach(sunDir,r*.86),vec2(crown),1.,.42);
+     }else projected=sweptShadow(p,shadowReach(sunDir,r*.72),vec2(r*.85),1.,0.);
+     direct=max(direct,t.w*.31*projected);
+    }
    }
   }
-  surface*=1.-contact*groundMaterial*(.65+.35*dayLight)*(1.-smoothstep(1764.,2704.,dot(eyeDelta.xz,eyeDelta.xz)));
+  float shade=contact*(.65+.35*dayLight)+direct*directSun*(1.-contact);
+  surface*=1.-min(.60,shade)*groundMaterial*(1.-smoothstep(1764.,2704.,dot(eyeDelta.xz,eyeDelta.xz)));
  }
  if(groundMaterial>.001&&d<180.&&waterMask<.05){
  vec2 delta=eyeDelta.xz-shipShade.xy;
@@ -2210,47 +2247,48 @@ if(slope>.65&&slope<2.0&&r<.13&&cfg.groundPlants&&waterAt(x,z,k)<.06){let R=.5+r
 for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}return {vertices:new Float32Array(arr),x0,z0,colliders};}
 function drawLandingGear(camera){if(mode!=="landed"&&mode!=="walk"&&!(mode==="landing"&&landing.t>landing.alignEnd&&pos[1]-landing.y<18))return;let p=mode==="walk"&&park?park.p:pos,heading=mode==="walk"&&park?park.yaw:yaw,cs=Math.cos(heading),sn=Math.sin(heading),key=(mode==="landing"?p.map(v=>Math.round(v*4)/4).join(","):p.join(","))+":"+heading+":"+(groundLeaves.get(Math.floor(p[0]/60)+","+Math.floor(p[2]/60)+",60")?.segments||0);if(key!==gearKey){if(gearMesh)gl.deleteBuffer(gearMesh.b);let a=[],col=[.30,.34,.36];function post(x,z,top,bottom,r){for(let i=0;i<8;i++){let t=i*Math.PI/4,u=(i+1)*Math.PI/4,A=[x+Math.cos(t)*r,top,z+Math.sin(t)*r],B=[x+Math.cos(u)*r,top,z+Math.sin(u)*r],C=[x+Math.cos(u)*r,bottom,z+Math.sin(u)*r],D=[x+Math.cos(t)*r,bottom,z+Math.sin(t)*r];tri(a,A,B,C,col);tri(a,A,C,D,col)}}for(let [lx,lz] of [[0,3],[-2.3,-4],[2.3,-4]]){let x=lx*cs+lz*sn,z=-lx*sn+lz*cs,y=mode==="landing"?Math.min(p[1]-1.2,Math.max(p[1]-3.8,walkGround(p[0]+x,p[2]+z))):walkGround(p[0]+x,p[2]+z);post(x,z,p[1]-.32,y+.14,.15);post(x,z,y+.18,y-.12,.64);for(let i=0;i<8;i++){let t=i*Math.PI/4,u=(i+1)*Math.PI/4;tri(a,[x,y+.18,z],[x+Math.cos(t)*.64,y+.18,z+Math.sin(t)*.64],[x+Math.cos(u)*.64,y+.18,z+Math.sin(u)*.64],col)}}gearMesh=mesh(a);gearMesh.local=true;gearMesh.x0=p[0];gearMesh.z0=p[2];gearKey=key;}draw(gearMesh)}
 // Eight shared contact slots for trees, rocks and structure footprints.
-// A size >=1024 tags rectangular foundations without adding uniforms.
+// Size >=1024 packs structure height and half-width; no new uniforms.
 const canopySlots=Array.from({length:8},(_,i)=>gl.getUniformLocation(program,'treeShade['+i+']'));
 function groundShadowSources(colliders,camera,solids=[]){
  const near=[];
  for(const list of [colliders,solids])for(const p of list){
   if(!p.treeHeight&&!p.rock&&!p.sx)continue;
   const x=p.x-camera[0],z=p.z-camera[2];
-  const dx=p.sx?Math.max(0,Math.abs(x)-p.sx):x,dz=p.sx?Math.max(0,Math.abs(z)-p.sz):z;
-  const d=dx*dx+dz*dz;
+  const dx=p.sx?Math.max(0,Math.abs(x)-p.sx):x,dz=p.sx?Math.max(0,Math.abs(z)-(p.sz||p.sx)):z;
+  const d=p.sx&&!p.sz?Math.max(0,Math.hypot(x,z)-p.sx)**2:dx*dx+dz*dz;
   if(d>1936)continue;
   let i=near.length;
   while(i>0&&near[i-1].d>d)i--;
   if(i>=8)continue;
-  near.splice(i,0,{x,z,d,size:p.sx?1024+p.sx:p.treeHeight||-p.rock,depth:p.sx?p.sz:0});
+  const size=p.sx?1024+32*Math.round(2*Math.max(.5,Math.min(48,p.height||6)))+p.sx:p.treeHeight||-p.rock;
+  near.splice(i,0,{x,z,d,size,depth:p.sx?p.sz||0:0});
   if(near.length>8)near.pop();
  }
  return near;
 }
 function foundationSources(camera){
  const solids=[],x=camera[0],z=camera[2];
- const box=(s,a,b,sx,sz)=>solids.push({x:s.x+a,z:s.z+b,sx,sz});
- const round=(s,a,b,r)=>solids.push({x:s.x+a,z:s.z+b,rock:r});
+ const box=(s,a,b,sx,sz,height=6)=>solids.push({x:s.x+a,z:s.z+b,sx,sz,height});
+ const round=(s,a,b,r,height)=>solids.push({x:s.x+a,z:s.z+b,sx:r,sz:0,height});
  const town=townAt(x,z,52);
- if(town)for(const p of town.buildings)box(town,p.x,p.z,p.sx,p.sz);
- if(town&&workshop(town))box(town,0,0,5,4);
+ if(town)for(const p of town.buildings)box(town,p.x,p.z,p.sx,p.sz,(p.h||6)+1.5);
+ if(town&&workshop(town))box(town,0,0,5,4,4);
  const site=outpostAt(x,z);
  if(site){
-  if(site.rescue){box(site,-34,32,5,2.8);box(site,41,40,3,3);}
+  if(site.rescue){box(site,-34,32,5,2.8,2.4);box(site,41,40,3,3,3);}
   else{
-   box(site,-12,44,7,5);box(site,28,41,7,4);box(site,-54,34,2,1.5);box(site,-30,36,1.4,1.3);
-   if(site.ruins){round(site,-20,-32,1.75);round(site,20,-32,1.75);if(site!==stations.vault)box(site,0,-33,4.2,1.65);}
-   if(site.lens)box(site,0,-33,3,3.6);
+   box(site,-12,44,7,5);box(site,28,41,7,4);box(site,-54,34,2,1.5,3);box(site,-30,36,1.4,1.3,15);
+   if(site.ruins){round(site,-20,-32,1.75,7.5);round(site,20,-32,1.75,7.5);if(site!==stations.vault)box(site,0,-33,4.2,1.65);}
+   if(site.lens)box(site,0,-33,3,3.6,7);
    if(site.trail){const [a,,b]=site.trail.at(-1);box(site,a,b+10,5,4);}
   }
  }
  for(const s of lmList){
   if(Math.abs(s.x-x)>100||Math.abs(s.z-z)>100)continue;
-  if(s.kind==='observatory'){round(s,0,-17,11);round(s,-13,13,1.4);round(s,13,13,1.4);}
-  if(s.kind==='temple'){for(const a of [-22,-11,11,22])for(const b of [-17,17])round(s,a,b,2.9);for(const a of [-22,22])for(const b of [-10,0,10])box(s,a,b,2.5,4);}
-  if(s.kind==='arch')for(const a of [-19,19])round(s,a,-17,5);
-  if(s.kind==='monolith')for(let j=0;j<5;j++)round(s,17*Math.sin(j*Math.PI*2/5),17*Math.cos(j*Math.PI*2/5),2.8);
+  if(s.kind==='observatory'){round(s,0,-17,11,19);round(s,-13,13,1.4,8);round(s,13,13,1.4,8);}
+  if(s.kind==='temple'){for(const a of [-22,-11,11,22])for(const b of [-17,17])round(s,a,b,2.9,17);for(const a of [-22,22])for(const b of [-10,0,10])box(s,a,b,2.5,4,7);}
+  if(s.kind==='arch')for(const a of [-19,19])round(s,a,-17,5,19);
+  if(s.kind==='monolith')for(let j=0;j<5;j++)round(s,17*Math.sin(j*Math.PI*2/5),17*Math.cos(j*Math.PI*2/5),2.8,13+j*3);
  }
  return solids;
 }
@@ -2261,8 +2299,8 @@ function updateCanopy(camera,grounded){
   const t=near[i];
   if(t){
    const weight=(1-smooth(26,44,Math.sqrt(t.d)))*(1-smooth(5,9,i));
-   // Rectangular half-depth in quarter-metre units; fractional part is fade.
-   gl.uniform4f(canopySlots[i],t.x,t.z,t.size,t.depth?Math.round(t.depth*4)+weight*.99:weight);
+   // Quarter-metre half-depth for boxes, zero for cylinders; fraction is fade.
+   gl.uniform4f(canopySlots[i],t.x,t.z,t.size,t.size>=1024?Math.round(t.depth*4)+weight*.99:weight);
   }else gl.uniform4f(canopySlots[i],0,0,1,0);
  }
 }

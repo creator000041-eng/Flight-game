@@ -124,7 +124,28 @@ with sync_playwright() as pw:
       }
       const edge=aoSample(8,6,-.5),nearEdge=aoSample(9,6,-.2),far=aoSample(12,6,.25);
       if(edge[0]!==255||edge[1]!==255||nearEdge[0]<=0||nearEdge[0]>=255||nearEdge[1]<=0||nearEdge[1]>=255||far[0]!==0||far[1]!==0)throw Error('AO fade or cavity mismatch');
-      return {periodicCases:cases,scales:7,normalCases:9,aoCases:3,derivativesAndLogDepth:!!ext};
+      const sp=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
+       'precision highp float;uniform vec2 p;uniform vec3 sun;uniform float roundness,start,phase,haze;'+fn+
+       'void main(){vec2 reach=shadowReach(sun,9.);gl_FragColor=vec4(sweptShadow(p,reach,vec2(1.5),roundness,start),length(reach)/36.,shadowSunAmount(phase,1.,haze),1.);}');
+      gl.useProgram(sp);
+      const sa=gl.getAttribLocation(sp,'pos');
+      if(sa!==aa){gl.disableVertexAttribArray(aa);gl.enableVertexAttribArray(sa);gl.vertexAttribPointer(sa,2,gl.FLOAT,false,0,0);}
+      function cast(x,z,sun,roundness=0,start=0,phase=.5,haze=0){
+       gl.uniform2f(gl.getUniformLocation(sp,'p'),x,z);
+       gl.uniform3fv(gl.getUniformLocation(sp,'sun'),sun);
+       for(const [k,v] of Object.entries({roundness,start,phase,haze}))gl.uniform1f(gl.getUniformLocation(sp,k),v);
+       gl.drawArrays(gl.TRIANGLES,0,3);const px=new Uint8Array(4);
+       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return px;
+      }
+      const high=[.2,.98,0],midSun=[.8,.6,0],low=[.98,.2,0];
+      const highSample=cast(-10,0,high),midSample=cast(-10,0,midSun),lowSample=cast(-10,0,low);
+      if(highSample[0]!==0||midSample[0]!==255||lowSample[1]!==255||!(highSample[1]<midSample[1]&&midSample[1]<lowSample[1]))throw Error('Shadow length');
+      if(cast(10,0,midSun)[0]!==0||cast(10,0,[-.8,.6,0])[0]!==255)throw Error('Shadow direction');
+      const soft=cast(-18,2,low)[0];
+      if(soft<=0||soft>=255||cast(-18,5,low)[0]!==0)throw Error('Soft penumbra');
+      if(cast(0,0,low,1,.42)[0]!==0||cast(-22,0,low,1,.42)[0]!==255)throw Error('Tree crown projection');
+      if(cast(0,0,midSun,0,0,.0)[2]!==0||cast(0,0,midSun,0,0,.5)[2]!==255||cast(0,0,midSun,0,0,.5,1)[2]>=100)throw Error('Day/night/weather shadow fade');
+      return {periodicCases:cases,scales:7,normalCases:9,aoCases:3,shadowCases:5,derivativesAndLogDepth:!!ext};
     }""", json.loads(source))
     print(json.dumps(result))
     browser.close()
