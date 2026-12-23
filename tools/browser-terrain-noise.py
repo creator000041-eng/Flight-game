@@ -17,6 +17,12 @@ for(const ext of [false,true]){
  const ctx={gl:{getExtension:()=>ext}};
  vm.runInNewContext(code+';result=[vs,fs]',ctx);result.push(ctx.result);
 }
+const r=fs.readFileSync('src/render/reflections.js','utf8');
+const refl=r.slice(r.indexOf('const reflectionVS='),r.indexOf('let planarProgram='));
+for(const ext of [false,true]){
+ const ctx={projection:'z*1.0000005-0.16',depthHeader:ext?'#extension GL_EXT_frag_depth : enable\\n':'',depthWrite:ext?'gl_FragDepthEXT=log2(1.0+max(0.0,depth))/log2(300001.0);':''};
+ vm.runInNewContext(refl+';result=[reflectionVS,reflectionFS]',ctx);result.push(ctx.result);
+}
 console.log(JSON.stringify(result));
 """], text=True)
 with sync_playwright() as pw:
@@ -42,6 +48,8 @@ with sync_playwright() as pw:
       program(...sources[0]);
       const ext=gl.getExtension('OES_standard_derivatives')&&gl.getExtension('EXT_frag_depth');
       if(ext)program(...sources[1]);
+      const rp=program(...sources[2]);
+      if(ext)program(...sources[3]);
       const fs=sources[0][1],fn=fs.slice(fs.indexOf('float tnHash'),fs.indexOf('float mist('));
       const p=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
        'precision highp float;uniform vec2 q;uniform float cell,span,foot;'+fn+
@@ -166,7 +174,21 @@ with sync_playwright() as pw:
        if(farLeaf>nearLeaf+20)filtered++;
       }
       if(leaf(.5,.5,0)<200||gaps<8||filled<8||filtered<8)throw Error('Leaf alpha mask or distance filtering');
-      return {periodicCases:cases,scales:7,normalCases:9,aoCases:3,shadowCases:5,leafGaps:gaps,leafFilled:filled,filtered,derivativesAndLogDepth:!!ext};
+      gl.useProgram(rp);
+      const rb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,rb);
+      const pp=gl.getAttribLocation(rp,'p'),cc=gl.getAttribLocation(rp,'color');
+      gl.disableVertexAttribArray(la);gl.enableVertexAttribArray(pp);gl.enableVertexAttribArray(cc);
+      gl.vertexAttribPointer(pp,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(cc,3,gl.FLOAT,false,24,12);
+      for(const [k,v] of Object.entries({viewEye:[0,0,0],viewForward:[0,0,1],viewRight:[1,0,0],viewUp:[0,1,0],origin:[0,0,0],fog:[0,0,0]}))gl.uniform3fv(gl.getUniformLocation(rp,k),v);
+      for(const [k,v] of Object.entries({aspect:1,focal:1,dayLight:1}))gl.uniform1f(gl.getUniformLocation(rp,k),v);
+      function reflectedPixel(plane,red){
+       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-6,-6,3,red,.5,.4,18,-6,3,red,.5,.4,-6,18,3,red,.5,.4]),gl.STATIC_DRAW);
+       gl.uniform1f(gl.getUniformLocation(rp,'plane'),plane);
+       gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+       gl.drawArrays(gl.TRIANGLES,0,3);const px=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return px[0];
+      }
+      if(reflectedPixel(-10,.6)<120||reflectedPixel(20,.6)!==0||reflectedPixel(-10,-.6)!==0)throw Error('Reflection plane/water clipping');
+      return {periodicCases:cases,scales:7,normalCases:9,aoCases:3,shadowCases:5,leafGaps:gaps,leafFilled:filled,filtered,reflectionCases:3,derivativesAndLogDepth:!!ext};
     }""", json.loads(source))
     print(json.dumps(result))
     browser.close()

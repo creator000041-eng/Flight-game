@@ -28,6 +28,9 @@ uniform vec4 shipLamp,cycleLamp;
 uniform vec4 treeShade[8];
 uniform vec4 shipShade,bikeShade;
 uniform vec3 sunDir;
+uniform sampler2D planarTexture;
+uniform vec4 planarInfo;
+uniform vec3 planarOffset,planarForward,planarRight,planarUp;
 uniform vec3 shipBeam,cycleBeam;
 float spotlight(vec4 source,vec3 axis,float innerCos,float outerCos){
  vec3 delta=eyeDelta-source.xyz;
@@ -346,6 +349,22 @@ if(waterMask<-.5){
    float fresnel=.045+.58*pow(1.-clamp(-dot(incoming,normal),0.,1.),5.);
    float horizon=pow(1.-skyHeight,3.);
    skyTint+=vec3(.28,.105,.045)*horizon*dayLight*(1.-smoothstep(.0,.44,abs(sunDir.y)));
+   // Actual reflected scene, projected through the cached mirrored view.
+   // Only water near the selected local plane uses it.
+   if(planarInfo.y>.001&&abs(altitude-planarInfo.x)<2.5){
+    vec3 rp=eyeDelta+planarOffset;
+    float rz=dot(rp,planarForward);
+    if(rz>.08){
+     vec2 uv=vec2(dot(rp,planarRight)/planarInfo.z,dot(rp,planarUp))*planarInfo.w/rz*.5+.5;
+     uv+=vec2(ripple,micro-ripple*.35)*.006*distFade;
+     float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+     if(edge>0.){
+      float matchPlane=1.-smoothstep(.15,2.5,abs(altitude-planarInfo.x));
+      float strength=planarInfo.y*matchPlane*smoothstep(0.,.065,edge)*(1.-.55*weatherHaze);
+      skyTint=mix(skyTint,texture2D(planarTexture,uv).rgb,strength);
+     }
+    }
+   }
    liquid=mix(liquid,skyTint,fresnel*distFade);
    float flare=clamp(dot(reflected,sunDir),0.,1.);
    liquid+=mix(vec3(.48,.47,.36),vec3(.70,.37,.16),dawn)*pow(flare,groundTextures>2.5?140.:90.)*(1.-weatherHaze)*dayLight*distFade;
@@ -492,4 +511,4 @@ if(runwayLight>.5){
  // the existing horizon color and full fog at the far limit.
  float airDepth=(smoothstep(900.,18000.,rangeM)*(1.-smoothstep(.77,1.,f)))*dayLight*(1.-weatherHaze)*(.45+.55*(1.-down));
  vec3 aerialFog=underSea>.5?fog:mix(fog,fog*vec3(.92,1.015,1.09),airDepth*.70*(1.-dawn*.7));
- gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);
+ gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);

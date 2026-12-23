@@ -1,18 +1,18 @@
-// Maintain a bounded outer ring of cheap tree silhouettes; the full detail
-// radius and ground colliders remain unchanged.
+// Maintain a bounded outer ring of cheap tree silhouettes. Extra full
+// detail range follows the adaptive LOD headroom; collider reach is separate.
 function forestDetailRadius(radius,quality,density,tail){
  return density<2||quality===0?radius:radius+Math.min(radius*.75,quality===2?3000:1800)*(1-tail);
 }
 function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016){
  let kmh=onGround()?0:speed*3.6;
  if(!cfg.density||kmh>=cfg.off||pos[1]>18000+cfg.alt||pos[1]-ground(pos[0],pos[2])>cfg.alt)return;
- let fade=Math.max(0,Math.min(1,(kmh-cfg.cutoff*.8)/(cfg.cutoff*.2))),tail=Math.max(0,Math.min(1,(kmh-cfg.cutoff)/(cfg.off-cfg.cutoff))),radius=(cfg.near*(1-fade)+cfg.far*fade)*1000*(1-tail);
+ let fade=Math.max(0,Math.min(1,(kmh-cfg.cutoff*.8)/(cfg.cutoff*.2))),tail=Math.max(0,Math.min(1,(kmh-cfg.cutoff)/(cfg.off-cfg.cutoff))),radius=(cfg.near*(1-fade)+cfg.far*fade)*1000*(1-tail)*lodAreaMultiplier(cfg.quality,currentLodScale());
  let outer=forestDetailRadius(radius,cfg.quality,cfg.density,tail),ix=Math.floor(pos[0]/DETAIL),iz=Math.floor(pos[2]/DETAIL),range=Math.ceil(outer/DETAIL)+1,near=[],far=[];
  const grounded=groundApproach(),sceneClock=performance.now();
  for(let z=iz-range;z<=iz+range;z++)for(let x=ix-range;x<=ix+range;x++){
   let dx=(x+.5)*DETAIL-pos[0],dz=(z+.5)*DETAIL-pos[2],d=Math.hypot(dx,dz);
   if(d>outer+DETAIL*.71)continue;
-  if(grounded&&d<Math.max(DETAIL,cfg.groundRange+DETAIL*.37))continue;
+  if(grounded&&d<Math.max(DETAIL,groundSceneryReach()+DETAIL*.37))continue;
   let forward=dx*cf[0]+dz*cf[2],side=dx*cr[0]+dz*cr[2];
   if(d>DETAIL*2&&(forward<-DETAIL*2||Math.abs(side)>Math.max(0,forward)*aspect*.85+DETAIL*2))continue;
   (d<=radius+DETAIL*.71?near:far).push({x,z,d});

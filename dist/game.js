@@ -41,6 +41,9 @@ uniform vec4 shipLamp,cycleLamp;
 uniform vec4 treeShade[8];
 uniform vec4 shipShade,bikeShade;
 uniform vec3 sunDir;
+uniform sampler2D planarTexture;
+uniform vec4 planarInfo;
+uniform vec3 planarOffset,planarForward,planarRight,planarUp;
 uniform vec3 shipBeam,cycleBeam;
 float spotlight(vec4 source,vec3 axis,float innerCos,float outerCos){
  vec3 delta=eyeDelta-source.xyz;
@@ -359,6 +362,22 @@ if(waterMask<-.5){
    float fresnel=.045+.58*pow(1.-clamp(-dot(incoming,normal),0.,1.),5.);
    float horizon=pow(1.-skyHeight,3.);
    skyTint+=vec3(.28,.105,.045)*horizon*dayLight*(1.-smoothstep(.0,.44,abs(sunDir.y)));
+   // Actual reflected scene, projected through the cached mirrored view.
+   // Only water near the selected local plane uses it.
+   if(planarInfo.y>.001&&abs(altitude-planarInfo.x)<2.5){
+    vec3 rp=eyeDelta+planarOffset;
+    float rz=dot(rp,planarForward);
+    if(rz>.08){
+     vec2 uv=vec2(dot(rp,planarRight)/planarInfo.z,dot(rp,planarUp))*planarInfo.w/rz*.5+.5;
+     uv+=vec2(ripple,micro-ripple*.35)*.006*distFade;
+     float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+     if(edge>0.){
+      float matchPlane=1.-smoothstep(.15,2.5,abs(altitude-planarInfo.x));
+      float strength=planarInfo.y*matchPlane*smoothstep(0.,.065,edge)*(1.-.55*weatherHaze);
+      skyTint=mix(skyTint,texture2D(planarTexture,uv).rgb,strength);
+     }
+    }
+   }
    liquid=mix(liquid,skyTint,fresnel*distFade);
    float flare=clamp(dot(reflected,sunDir),0.,1.);
    liquid+=mix(vec3(.48,.47,.36),vec3(.70,.37,.16),dawn)*pow(flare,groundTextures>2.5?140.:90.)*(1.-weatherHaze)*dayLight*distFade;
@@ -505,7 +524,7 @@ if(runwayLight>.5){
  // the existing horizon color and full fog at the far limit.
  float airDepth=(smoothstep(900.,18000.,rangeM)*(1.-smoothstep(.77,1.,f)))*dayLight*(1.-weatherHaze)*(.45+.55*(1.-down));
  vec3 aerialFog=underSea>.5?fog:mix(fog,fog*vec3(.92,1.015,1.09),airDepth*.70*(1.-dawn*.7));
- gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);
+ gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995)),effectAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);
 const skyVS=`attribute vec2 screen;varying vec2 uv;void main(){uv=screen;gl_Position=vec4(screen,0.,1.);}`;
 const skyFS=`precision highp float;varying vec2 uv;uniform vec3 eye,forward,right,up,fog;uniform float aspect,clock,clouds,focal,dayLight,dayPhase,twilight,aurora,weatherHaze,underSea,cloudVeil;
 float hash2(vec2 p){p=mod(p,4096.);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -1302,7 +1321,7 @@ function freeMesh(m){gl.deleteBuffer(m.b);if(m.water)gl.deleteBuffer(m.water.b);
  if(shared&&!--shared.refs){gl.deleteBuffer(shared.ib);terrainIndices.delete(m.segments);meshBytes-=shared.bytes}
  meshBytes-=m.bytes||0;}}
 function clearTerrain(){if(!begun)prepareValley();epoch++;pending.clear();finished.length=0;for(let m of chunks.values())freeMesh(m);chunks.clear();}
-function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let bytes=data.vertices.byteLength+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,ib,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size:data.vertices[segments*6]};}
+function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let bytes=data.vertices.byteLength+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,ib,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size:data.vertices[segments*6],reflectionSamples:waterPlaneSamples(data,segments)};}
 function makeWorker(){try{workerURL=URL.createObjectURL(new Blob([WORKER_CODE],{type:'text/javascript'}));worker=new Worker(workerURL);worker.onmessage=e=>{let d=e.data;if(d.epoch!==epoch)return;if(d.error){worker.terminate();worker=null;pending.clear();return}finished.push(d)};worker.onerror=()=>{worker.terminate();worker=null;pending.clear()};}catch(e){worker=null;}}
 makeWorker();
 function terrainUploadBudget(ms){
@@ -1321,10 +1340,23 @@ try{let p=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'null');if(p&&typeof p=
   if(p.announced?.[id])progress.announced[id]=1;
  }progress.bicycle=p.bicycle===true;progress.floodlights=p.floodlights===true;progress.shipDark=p.shipDark===true;progress.bikeDark=p.bikeDark===true;progress.engine=clamp(Math.floor(Number(p.engine)||0),0,SHIP_LEVEL_MAX);progress.steer=clamp(Math.floor(Number(p.steer)||0),0,SHIP_LEVEL_MAX);progress.unlimited=p.unlimited===true&&progress.engine===SHIP_LEVEL_MAX&&progress.steer===SHIP_LEVEL_MAX;if(p.claimed&&typeof p.claimed==='object'&&!Array.isArray(p.claimed))progress.claimed=p.claimed;if(p.legendary&&typeof p.legendary==='object'&&!Array.isArray(p.legendary))progress.legendary=p.legendary;if(p.cosmetics&&typeof p.cosmetics==='object'&&!Array.isArray(p.cosmetics))progress.cosmetics=p.cosmetics;if(typeof p.skin==='string')progress.skin=p.skin;}}catch(e){saveAvailable=false;}
 
-// Slightly farther refinement bands, without increasing the outer view radius
-// or the vertex count of an individual tile. Low retains its original budget.
-function terrainDetailReach(quality,grounded){
- return grounded?1:[1,1.10,1.20][quality];
+// Extend refinement on capable systems, including accounts with older
+// saved quality presets. Adaptive resolution scales the *extra* reach down
+// smoothly as performance falls; the original LOD thresholds remain the floor.
+function terrainDetailReach(quality,grounded,scale=1){
+ const base=grounded?1:([1,1.10,1.20][quality]??1);
+ return base*lodAreaMultiplier(quality,scale);
+}
+function lodAreaMultiplier(quality,scale=1){
+ const bonus=[0,.12,.20][quality]??0;
+ const headroom=Math.max(0,Math.min(1,(scale-.8)/.2));
+ return 1+bonus*headroom;
+}
+function currentLodScale(){
+ return cfg.adaptive?(onGround()?groundRenderScale:renderScale):1;
+}
+function groundSceneryReach(){
+ return cfg.groundRange*lodAreaMultiplier(cfg.quality,currentLodScale());
 }
 function terrainLodMix(previous,split,seconds){
  const target=split?1:0;
@@ -1339,6 +1371,160 @@ function lodTransitionBudget(quality,seconds){
  if(quality===0||seconds>.075)return 0;
  if(seconds>.033)return quality===2?2:1;
  return quality===2?5:3;
+}
+// Local planar reflections. The small mirrored view uses only already
+// streamed, opaque terrain and scenery; no second world traversal or loading.
+function waterPlaneSamples(data,segments){
+ const out=[],water=data.water||[],triangles=Math.floor(water.length/18);
+ const stride=Math.max(1,Math.ceil(triangles/18));
+ for(let i=0;i<triangles;i+=stride){
+  const a=i*18,b=a+6,c=a+12;
+  const lo=Math.min(water[a+1],water[b+1],water[c+1]),hi=Math.max(water[a+1],water[b+1],water[c+1]);
+  if(hi-lo>.65)continue; // steep rivers retain the existing sky reflection
+  out.push([data.x0+(water[a]+water[b]+water[c])/3,(water[a+1]+water[b+1]+water[c+1])/3,data.z0+(water[a+2]+water[b+2]+water[c+2])/3]);
+ }
+ // Ocean surfaces are in the terrain mesh, not the inland water buffer.
+ const N=segments+1,step=Math.max(1,Math.floor(segments/4));
+ for(let j=0;j<N;j+=step)for(let i=0;i<N;i+=step){
+  const a=(j*N+i)*6,v=data.vertices;
+  if(v[a+3]<0&&Math.abs(v[a+1])<.1)out.push([data.x0+v[a],v[a+1],data.z0+v[a+2]]);
+ }
+ return out;
+}
+function choosePlanarWater(meshes,camera,forward,right,up,aspect,focal,previous){
+ let best=null,score=Infinity;
+ for(const m of meshes)for(const p of m.reflectionSamples||[]){
+  const d=p.map((v,i)=>v-camera[i]),height=-d[1];
+  if(height<.25||height>420)continue;
+  const range=Math.hypot(...d);if(range>1800)continue;
+  const depth=dot(d,forward);
+  if(depth<.7||Math.abs(dot(d,right))*focal>depth*aspect*1.6||Math.abs(dot(d,up))*focal>depth*1.6)continue;
+  const rank=range*(previous!==undefined&&Math.abs(previous-p[1])<.35?.79:1);
+  if(rank<score){score=rank;best=p;}
+ }
+ return best;
+}
+function mirroredWaterView(camera,forward,right,up,plane){
+ const invertY=v=>[v[0],-v[1],v[2]];
+ return {eye:[camera[0],2*plane-camera[1],camera[2]],forward:invertY(forward),right:invertY(right),up:invertY(up)};
+}
+function reflectionMeshDistance(m,camera,size=m.size||0){
+ const x=(m.x0||0)+size*.5-camera[0],z=(m.z0||0)+size*.5-camera[2];
+ return Math.hypot(Math.max(0,Math.abs(x)-size*.5),Math.max(0,Math.abs(z)-size*.5));
+}
+const reflectionVS=`attribute vec3 p,color;uniform vec3 viewEye,viewForward,viewRight,viewUp,origin;
+uniform float aspect,focal;varying vec3 tint;varying float altitude,depth,water;
+void main(){
+ vec3 d=p+origin-viewEye;altitude=p.y;depth=dot(d,viewForward);water=color.r<0.||color.b<0.?1.:0.;
+ tint=abs(color);
+ if(tint.r>=8.&&tint.r<28.)tint.r=mod(tint.r,2.);
+ if(color.r>=12.&&color.r<14.&&color.g>=2.&&color.b>=2.)tint.gb=fract(color.gb);
+ else if(tint.g>2.)tint.g=.714*tint.r;
+ float z=depth;gl_Position=vec4(dot(d,viewRight)*focal/aspect,dot(d,viewUp)*focal,${projection},z);
+}`;
+const reflectionFS=`${depthHeader}precision highp float;varying vec3 tint;varying float altitude,depth,water;
+uniform vec3 fog;uniform float plane,dayLight;
+void main(){
+ if(depth<.08||water>.05||altitude<plane+.035)discard;
+ vec3 col=clamp(tint,0.,1.)*mix(vec3(.37,.50,.73),vec3(1.),dayLight)*(.28+.72*dayLight);
+ float haze=1.-exp(-max(0.,depth)*.000065);
+ ${depthWrite}
+ gl_FragColor=vec4(mix(col,fog,haze),1.);
+}`;
+let planarProgram=null,planarP=-1,planarC=-1,planarU={},planarTarget=null,planarView=null,planarError=false,reflectionTerrain=[];
+const planarFallback=gl.createTexture();
+gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,planarFallback);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.uniform1i(u.planarTexture,0);
+function ensurePlanarTarget(w,h){
+ const width=Math.min(256,Math.max(96,Math.round(w*.28))),height=Math.min(256,Math.max(48,Math.round(width*h/w)));
+ if(planarTarget&&planarTarget.width===width&&planarTarget.height===height)return true;
+ if(!planarProgram){
+  planarProgram=gl.createProgram();gl.attachShader(planarProgram,shader(gl.VERTEX_SHADER,reflectionVS));gl.attachShader(planarProgram,shader(gl.FRAGMENT_SHADER,reflectionFS));gl.linkProgram(planarProgram);
+  if(!gl.getProgramParameter(planarProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(planarProgram));
+  planarP=gl.getAttribLocation(planarProgram,'p');planarC=gl.getAttribLocation(planarProgram,'color');
+  for(const key of ['viewEye','viewForward','viewRight','viewUp','origin','aspect','focal','fog','plane','dayLight'])planarU[key]=gl.getUniformLocation(planarProgram,key);
+ }
+ if(planarTarget){gl.deleteTexture(planarTarget.texture);gl.deleteRenderbuffer(planarTarget.depth);gl.deleteFramebuffer(planarTarget.frame);}
+ const texture=gl.createTexture(),frame=gl.createFramebuffer(),depth=gl.createRenderbuffer();
+ gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
+ for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,frame);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+ gl.bindRenderbuffer(gl.RENDERBUFFER,depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,width,height);
+ gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+ const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+ if(!ok){gl.deleteTexture(texture);gl.deleteRenderbuffer(depth);gl.deleteFramebuffer(frame);planarTarget=null;return false;}
+ planarTarget={texture,frame,depth,width,height};planarView=null;return true;
+}
+function recordReflectionTerrain(m,camera){
+ if(cfg.effects<2||cfg.quality<2||swim||planarError||reflectionTerrain.length>=160)return;
+ if(reflectionMeshDistance(m,camera)<4500)reflectionTerrain.push(m);
+}
+function staticReflectionMeshes(camera){
+ const list=[];
+ const add=(m,size)=>{if(m&&m.n&&reflectionMeshDistance(m,camera,size)<1700)list.push(m);};
+ for(const m of groundScenery.values())if(m.used>=tick-1)add(m,120);
+ for(const m of detailCache.values())if(m.used>=tick-1)add(m,DETAIL);
+ for(const e of townMeshes.values())add(e.mesh,120);
+ for(const e of stationMeshes.values())add(e.base,120);
+ for(const e of landmarkMeshes.values())add(e.mesh,80);
+ return list.sort((a,b)=>reflectionMeshDistance(a,camera)-reflectionMeshDistance(b,camera));
+}
+function renderPlanarScene(camera,forward,right,up,fog,w,h,time,plane,terrain){
+ const view=mirroredWaterView(camera,forward,right,up,plane),aspect=w/h,focal=viewFocal;
+ const target=planarTarget;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,target.frame);gl.viewport(0,0,target.width,target.height);
+ gl.clearColor(...fog,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ drawSky(view.eye,view.forward,view.right,view.up,fog,aspect,time);
+ gl.useProgram(planarProgram);gl.disableVertexAttribArray(pa);gl.disableVertexAttribArray(ca);gl.enableVertexAttribArray(planarP);gl.enableVertexAttribArray(planarC);
+ for(const [key,value] of [['viewEye',view.eye],['viewForward',view.forward],['viewRight',view.right],['viewUp',view.up],['fog',fog]])gl.uniform3fv(planarU[key],value);
+ gl.uniform1f(planarU.aspect,aspect);gl.uniform1f(planarU.focal,focal);gl.uniform1f(planarU.plane,plane);gl.uniform1f(planarU.dayLight,worldLight);
+ let tris=0,draws=0;
+ const render=m=>{
+  if(!m.n||!gl.isBuffer(m.b)||draws>=44||tris+m.n/3>100000)return;
+  gl.uniform3f(planarU.origin,m.x0||0,0,m.z0||0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(planarP,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(planarC,3,gl.FLOAT,false,24,12);
+  if(m.ib){if(!gl.isBuffer(m.ib))return;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0);}
+  else gl.drawArrays(gl.TRIANGLES,0,m.n);
+  tris+=m.n/3;draws++;
+ };
+ for(const m of terrain.filter(m=>m.maxY>plane+.04).sort((a,b)=>reflectionMeshDistance(a,camera)-reflectionMeshDistance(b,camera)).slice(0,30))render(m);
+ for(const m of staticReflectionMeshes(camera).slice(0,14))render(m);
+ gl.disableVertexAttribArray(planarP);gl.disableVertexAttribArray(planarC);gl.useProgram(program);gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+ planarView={...view,plane,aspect,focal,camera:camera.slice(),time,draws};
+}
+function updatePlanarReflection(camera,forward,right,up,fog,w,h,time,seconds){
+ const terrain=reflectionTerrain;reflectionTerrain=[];
+ gl.useProgram(program);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,planarFallback);
+ gl.uniform4f(u.planarInfo,0,0,1,1);
+ if(planarError||swim||cfg.effects<2||cfg.quality<2||!terrain.length||(!photo&&(seconds>(cfg.adaptive?.055:.090)||fps<(cfg.adaptive?24:14)))){planarView=null;return;}
+ const target=choosePlanarWater(terrain,camera,forward,right,up,w/h,viewFocal,planarView?.plane);
+ if(!target){planarView=null;return;}
+ try{
+  if(!ensurePlanarTarget(w,h)){planarError=true;return;}
+  const changed=!planarView||Math.abs(target[1]-planarView.plane)>.35;
+  const moved=planarView?Math.hypot(...camera.map((v,i)=>v-planarView.camera[i])):Infinity;
+  const age=planarView?time-planarView.time:Infinity;
+  if(changed||age>.18||age>.075&&(moved>2.5||dot(forward,planarView.forward.map((v,i)=>i===1?-v:v))<.996))
+   renderPlanarScene(camera,forward,right,up,fog,w,h,time,target[1],terrain);
+  const v=planarView;if(!v)return;
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,planarTarget.texture);
+  gl.uniform4f(u.planarInfo,v.plane,.86,v.aspect,v.focal);
+  gl.uniform3fv(u.planarOffset,camera.map((x,i)=>x-v.eye[i]));
+  gl.uniform3fv(u.planarForward,v.forward);gl.uniform3fv(u.planarRight,v.right);gl.uniform3fv(u.planarUp,v.up);
+ }catch(e){
+  // A driver/FBO failure must never leave the main framebuffer or shader bound.
+  planarError=true;planarView=null;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+  gl.useProgram(program);if(planarP>=0)gl.disableVertexAttribArray(planarP);if(planarC>=0)gl.disableVertexAttribArray(planarC);
+  gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);gl.bindTexture(gl.TEXTURE_2D,planarFallback);gl.uniform4f(u.planarInfo,0,0,1,1);
+ }
 }
 function shipMaxed(){return progress.engine===SHIP_LEVEL_MAX&&progress.steer===SHIP_LEVEL_MAX;}
 function speedCap(){return progress.unlimited?Infinity:(5000+1800*progress.engine+800*progress.steer)/3.6;}
@@ -2207,21 +2393,21 @@ else if(chance<.22){let col=geologyColor(k,palettes[k],.52).map(v=>v*.78);rock(x
 else if([5,13,17,1,22,24,32,34,46,47,59,63].includes(k)&&chance<.55){cone(x,y,z,2.1,3.8,[.27,.43,.16],5)}
 }
 for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}return {vertices:new Float32Array(arr),x0,z0,colliders:[]}}
-// Maintain a bounded outer ring of cheap tree silhouettes; the full detail
-// radius and ground colliders remain unchanged.
+// Maintain a bounded outer ring of cheap tree silhouettes. Extra full
+// detail range follows the adaptive LOD headroom; collider reach is separate.
 function forestDetailRadius(radius,quality,density,tail){
  return density<2||quality===0?radius:radius+Math.min(radius*.75,quality===2?3000:1800)*(1-tail);
 }
 function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016){
  let kmh=onGround()?0:speed*3.6;
  if(!cfg.density||kmh>=cfg.off||pos[1]>18000+cfg.alt||pos[1]-ground(pos[0],pos[2])>cfg.alt)return;
- let fade=Math.max(0,Math.min(1,(kmh-cfg.cutoff*.8)/(cfg.cutoff*.2))),tail=Math.max(0,Math.min(1,(kmh-cfg.cutoff)/(cfg.off-cfg.cutoff))),radius=(cfg.near*(1-fade)+cfg.far*fade)*1000*(1-tail);
+ let fade=Math.max(0,Math.min(1,(kmh-cfg.cutoff*.8)/(cfg.cutoff*.2))),tail=Math.max(0,Math.min(1,(kmh-cfg.cutoff)/(cfg.off-cfg.cutoff))),radius=(cfg.near*(1-fade)+cfg.far*fade)*1000*(1-tail)*lodAreaMultiplier(cfg.quality,currentLodScale());
  let outer=forestDetailRadius(radius,cfg.quality,cfg.density,tail),ix=Math.floor(pos[0]/DETAIL),iz=Math.floor(pos[2]/DETAIL),range=Math.ceil(outer/DETAIL)+1,near=[],far=[];
  const grounded=groundApproach(),sceneClock=performance.now();
  for(let z=iz-range;z<=iz+range;z++)for(let x=ix-range;x<=ix+range;x++){
   let dx=(x+.5)*DETAIL-pos[0],dz=(z+.5)*DETAIL-pos[2],d=Math.hypot(dx,dz);
   if(d>outer+DETAIL*.71)continue;
-  if(grounded&&d<Math.max(DETAIL,cfg.groundRange+DETAIL*.37))continue;
+  if(grounded&&d<Math.max(DETAIL,groundSceneryReach()+DETAIL*.37))continue;
   let forward=dx*cf[0]+dz*cf[2],side=dx*cr[0]+dz*cr[2];
   if(d>DETAIL*2&&(forward<-DETAIL*2||Math.abs(side)>Math.max(0,forward)*aspect*.85+DETAIL*2))continue;
   (d<=radius+DETAIL*.71?near:far).push({x,z,d});
@@ -2385,7 +2571,7 @@ function updateCanopy(camera,grounded){
   }else gl.uniform4f(canopySlots[i],0,0,1,0);
  }
 }
-function drawGroundScenery(leaves){const sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=cfg.groundRange*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){requestScene("ground",key,tile,m);made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)for(let p of g.colliders)if(Math.abs(p.x-pos[0])<nearRange&&Math.abs(p.z-pos[2])<nearRange)groundColliders.push(p);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
+function drawGroundScenery(leaves){const sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){requestScene("ground",key,tile,m);made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)for(let p of g.colliders)if(Math.abs(p.x-pos[0])<nearRange&&Math.abs(p.z-pos[2])<nearRange)groundColliders.push(p);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
  const fraction=fade*Math.min(1,(sceneTime-g.revealStart)/650);
  if(fraction<1)gl.uniform1f(u.sceneryReveal,fraction);
  draw(g);
@@ -5850,7 +6036,7 @@ let camera=pos.map((v,i)=>v-chaseF[i]*(34+2*boostFX+1.5*speedFX)+up[i]*12);if(mo
 if(tumble&&!tumble.bail&&!photo){
  let a=(tumble.bank<0?-1:1)*.19*smooth(0,.27,tumble.time)*(1-smooth(.06,.65,tumble.landed));
  cr=cr.map((v,i)=>v*Math.cos(a)+cu[i]*Math.sin(a));cu=cross(cf,cr);
-}if(cockpit&&mode==='flight'&&!photo){cr=rr;cu=uu;}drawSky(camera,cf,cr,cu,fog,w/h,t/1000);currentCamera=camera;updateBeams(camera,f,uu);gl.uniform3fv(u.eye,camera);gl.uniform3fv(u.forward,cf);gl.uniform3fv(u.right,cr);gl.uniform3fv(u.up,cu);gl.uniform3fv(u.fog,fog);gl.uniform1f(u.aspect,w/h);gl.uniform1f(u.focal,viewFocal);gl.uniform1f(u.groundZoomFactor,mode==="walk"?Math.max(1,viewFocal/.90):1);gl.uniform1f(u.qualityFX,cfg.effects);gl.uniform1f(u.surfaceDetail,cfg.effects===2&&scale>.65?1:0);gl.uniform1f(u.worldTime,t/1000);gl.uniform1f(u.dayLight,worldLight);gl.uniform1f(u.solarPhase,expDay?expedition.clock:.5);gl.uniform1f(u.weatherHaze,swim?0:worldWeather.strength);gl.uniform1f(u.cloudVeil,!swim&&cfg.clouds&&(!onGround()||cfg.groundClouds)?cloudEntry:0);gl.uniform1f(u.underSea,swim?1:0);let ix=Math.floor(pos[0]/SIZE),iz=Math.floor(pos[2]/SIZE),origin=ix+','+iz;
+}if(cockpit&&mode==='flight'&&!photo){cr=rr;cu=uu;}updatePlanarReflection(camera,cf,cr,cu,fog,w,h,t/1000,realDt);drawSky(camera,cf,cr,cu,fog,w/h,t/1000);currentCamera=camera;updateBeams(camera,f,uu);gl.uniform3fv(u.eye,camera);gl.uniform3fv(u.forward,cf);gl.uniform3fv(u.right,cr);gl.uniform3fv(u.up,cu);gl.uniform3fv(u.fog,fog);gl.uniform1f(u.aspect,w/h);gl.uniform1f(u.focal,viewFocal);gl.uniform1f(u.groundZoomFactor,mode==="walk"?Math.max(1,viewFocal/.90):1);gl.uniform1f(u.qualityFX,cfg.effects);gl.uniform1f(u.surfaceDetail,cfg.effects===2&&scale>.65?1:0);gl.uniform1f(u.worldTime,t/1000);gl.uniform1f(u.dayLight,worldLight);gl.uniform1f(u.solarPhase,expDay?expedition.clock:.5);gl.uniform1f(u.weatherHaze,swim?0:worldWeather.strength);gl.uniform1f(u.cloudVeil,!swim&&cfg.clouds&&(!onGround()||cfg.groundClouds)?cloudEntry:0);gl.uniform1f(u.underSea,swim?1:0);let ix=Math.floor(pos[0]/SIZE),iz=Math.floor(pos[2]/SIZE),origin=ix+','+iz;
 const root=15360;let lodX=photo?camera[0]:pos[0],lodZ=photo?camera[2]:pos[2];zoomLOD=mode==="walk"?Math.min(2.6,Math.max(1,Math.sqrt(viewFocal/.90))):1;sceneryZoom=mode==="walk"?Math.min(3.2,Math.max(1,viewFocal/.90)):1;let grounded=groundApproach();groundReveal=grounded?Math.min(1,groundReveal+dt/2.4):0;let reveal=easeLanding(0,1,groundReveal);gl.uniform1f(u.sceneryReveal,1);let nextGroundLeaves=new Map(),groundVisible=[],localVillage=grounded?townAt(pos[0],pos[2],650):null;
 function node(x,z,size){
  let cx=(x+.5)*size,cz=(z+.5)*size,dist=Math.max(Math.abs(cx-lodX),Math.abs(cz-lodZ));
@@ -5867,6 +6053,7 @@ function visible(tile){
 // landing and ground play the exact selected leaf remains the sole surface.
 let terrainTransitions=0;const transitionBudget=lodTransitionBudget(cfg.quality,realDt);
 function terrainDraw(m,mask=0){
+ if(mask>=0)recordReflectionTerrain(m,camera);
  if(mask!==0)gl.uniform1f(u.lodFade,mask);
  draw(m);if(m.water)draw(m.water);
  if(mask!==0)gl.uniform1f(u.lodFade,0);
@@ -5875,7 +6062,7 @@ function visit(tile,checked=false){
  if(!checked&&!visible(tile))return;
  if(!ready(tile))return;
  const m=chunks.get(tile.k),runway=runwayApproachTile(tile);
- let split=runway||(tile.size>SIZE&&tile.dist<tile.size*(m.split?2.68:2.2)*terrainDetailReach(cfg.quality,grounded))||(grounded&&tile.size<=SIZE&&tile.size>60&&tile.dist<({1920:900,960:550,480:320,240:150,120:125}[tile.size]||0)*[.85,1.2,1.65][cfg.groundDetail]*(tile.dist<150?1:zoomLOD)*(m.split?1.12:1));
+ let split=runway||(tile.size>SIZE&&tile.dist<tile.size*(m.split?2.68:2.2)*terrainDetailReach(cfg.quality,grounded,swim?0:currentLodScale()))||(grounded&&tile.size<=SIZE&&tile.size>60&&tile.dist<({1920:900,960:550,480:320,240:150,120:125}[tile.size]||0)*[.85,1.2,1.65][cfg.groundDetail]*(tile.dist<150?1:zoomLOD)*(m.split?1.12:1)*lodAreaMultiplier(cfg.quality,swim?0:currentLodScale()));
  if(grounded&&tile.size>60&&tile.dist<650){
   let village=localVillage;if(village&&Math.abs(tile.cx-village.x)<tile.size*.5+110&&Math.abs(tile.cz-village.z)<tile.size*.5+110)split=true;
  }

@@ -1,0 +1,154 @@
+// Local planar reflections. The small mirrored view uses only already
+// streamed, opaque terrain and scenery; no second world traversal or loading.
+function waterPlaneSamples(data,segments){
+ const out=[],water=data.water||[],triangles=Math.floor(water.length/18);
+ const stride=Math.max(1,Math.ceil(triangles/18));
+ for(let i=0;i<triangles;i+=stride){
+  const a=i*18,b=a+6,c=a+12;
+  const lo=Math.min(water[a+1],water[b+1],water[c+1]),hi=Math.max(water[a+1],water[b+1],water[c+1]);
+  if(hi-lo>.65)continue; // steep rivers retain the existing sky reflection
+  out.push([data.x0+(water[a]+water[b]+water[c])/3,(water[a+1]+water[b+1]+water[c+1])/3,data.z0+(water[a+2]+water[b+2]+water[c+2])/3]);
+ }
+ // Ocean surfaces are in the terrain mesh, not the inland water buffer.
+ const N=segments+1,step=Math.max(1,Math.floor(segments/4));
+ for(let j=0;j<N;j+=step)for(let i=0;i<N;i+=step){
+  const a=(j*N+i)*6,v=data.vertices;
+  if(v[a+3]<0&&Math.abs(v[a+1])<.1)out.push([data.x0+v[a],v[a+1],data.z0+v[a+2]]);
+ }
+ return out;
+}
+function choosePlanarWater(meshes,camera,forward,right,up,aspect,focal,previous){
+ let best=null,score=Infinity;
+ for(const m of meshes)for(const p of m.reflectionSamples||[]){
+  const d=p.map((v,i)=>v-camera[i]),height=-d[1];
+  if(height<.25||height>420)continue;
+  const range=Math.hypot(...d);if(range>1800)continue;
+  const depth=dot(d,forward);
+  if(depth<.7||Math.abs(dot(d,right))*focal>depth*aspect*1.6||Math.abs(dot(d,up))*focal>depth*1.6)continue;
+  const rank=range*(previous!==undefined&&Math.abs(previous-p[1])<.35?.79:1);
+  if(rank<score){score=rank;best=p;}
+ }
+ return best;
+}
+function mirroredWaterView(camera,forward,right,up,plane){
+ const invertY=v=>[v[0],-v[1],v[2]];
+ return {eye:[camera[0],2*plane-camera[1],camera[2]],forward:invertY(forward),right:invertY(right),up:invertY(up)};
+}
+function reflectionMeshDistance(m,camera,size=m.size||0){
+ const x=(m.x0||0)+size*.5-camera[0],z=(m.z0||0)+size*.5-camera[2];
+ return Math.hypot(Math.max(0,Math.abs(x)-size*.5),Math.max(0,Math.abs(z)-size*.5));
+}
+const reflectionVS=`attribute vec3 p,color;uniform vec3 viewEye,viewForward,viewRight,viewUp,origin;
+uniform float aspect,focal;varying vec3 tint;varying float altitude,depth,water;
+void main(){
+ vec3 d=p+origin-viewEye;altitude=p.y;depth=dot(d,viewForward);water=color.r<0.||color.b<0.?1.:0.;
+ tint=abs(color);
+ if(tint.r>=8.&&tint.r<28.)tint.r=mod(tint.r,2.);
+ if(color.r>=12.&&color.r<14.&&color.g>=2.&&color.b>=2.)tint.gb=fract(color.gb);
+ else if(tint.g>2.)tint.g=.714*tint.r;
+ float z=depth;gl_Position=vec4(dot(d,viewRight)*focal/aspect,dot(d,viewUp)*focal,${projection},z);
+}`;
+const reflectionFS=`${depthHeader}precision highp float;varying vec3 tint;varying float altitude,depth,water;
+uniform vec3 fog;uniform float plane,dayLight;
+void main(){
+ if(depth<.08||water>.05||altitude<plane+.035)discard;
+ vec3 col=clamp(tint,0.,1.)*mix(vec3(.37,.50,.73),vec3(1.),dayLight)*(.28+.72*dayLight);
+ float haze=1.-exp(-max(0.,depth)*.000065);
+ ${depthWrite}
+ gl_FragColor=vec4(mix(col,fog,haze),1.);
+}`;
+let planarProgram=null,planarP=-1,planarC=-1,planarU={},planarTarget=null,planarView=null,planarError=false,reflectionTerrain=[];
+const planarFallback=gl.createTexture();
+gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,planarFallback);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.uniform1i(u.planarTexture,0);
+function ensurePlanarTarget(w,h){
+ const width=Math.min(256,Math.max(96,Math.round(w*.28))),height=Math.min(256,Math.max(48,Math.round(width*h/w)));
+ if(planarTarget&&planarTarget.width===width&&planarTarget.height===height)return true;
+ if(!planarProgram){
+  planarProgram=gl.createProgram();gl.attachShader(planarProgram,shader(gl.VERTEX_SHADER,reflectionVS));gl.attachShader(planarProgram,shader(gl.FRAGMENT_SHADER,reflectionFS));gl.linkProgram(planarProgram);
+  if(!gl.getProgramParameter(planarProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(planarProgram));
+  planarP=gl.getAttribLocation(planarProgram,'p');planarC=gl.getAttribLocation(planarProgram,'color');
+  for(const key of ['viewEye','viewForward','viewRight','viewUp','origin','aspect','focal','fog','plane','dayLight'])planarU[key]=gl.getUniformLocation(planarProgram,key);
+ }
+ if(planarTarget){gl.deleteTexture(planarTarget.texture);gl.deleteRenderbuffer(planarTarget.depth);gl.deleteFramebuffer(planarTarget.frame);}
+ const texture=gl.createTexture(),frame=gl.createFramebuffer(),depth=gl.createRenderbuffer();
+ gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
+ for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,frame);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+ gl.bindRenderbuffer(gl.RENDERBUFFER,depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,width,height);
+ gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+ const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+ if(!ok){gl.deleteTexture(texture);gl.deleteRenderbuffer(depth);gl.deleteFramebuffer(frame);planarTarget=null;return false;}
+ planarTarget={texture,frame,depth,width,height};planarView=null;return true;
+}
+function recordReflectionTerrain(m,camera){
+ if(cfg.effects<2||cfg.quality<2||swim||planarError||reflectionTerrain.length>=160)return;
+ if(reflectionMeshDistance(m,camera)<4500)reflectionTerrain.push(m);
+}
+function staticReflectionMeshes(camera){
+ const list=[];
+ const add=(m,size)=>{if(m&&m.n&&reflectionMeshDistance(m,camera,size)<1700)list.push(m);};
+ for(const m of groundScenery.values())if(m.used>=tick-1)add(m,120);
+ for(const m of detailCache.values())if(m.used>=tick-1)add(m,DETAIL);
+ for(const e of townMeshes.values())add(e.mesh,120);
+ for(const e of stationMeshes.values())add(e.base,120);
+ for(const e of landmarkMeshes.values())add(e.mesh,80);
+ return list.sort((a,b)=>reflectionMeshDistance(a,camera)-reflectionMeshDistance(b,camera));
+}
+function renderPlanarScene(camera,forward,right,up,fog,w,h,time,plane,terrain){
+ const view=mirroredWaterView(camera,forward,right,up,plane),aspect=w/h,focal=viewFocal;
+ const target=planarTarget;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,target.frame);gl.viewport(0,0,target.width,target.height);
+ gl.clearColor(...fog,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ drawSky(view.eye,view.forward,view.right,view.up,fog,aspect,time);
+ gl.useProgram(planarProgram);gl.disableVertexAttribArray(pa);gl.disableVertexAttribArray(ca);gl.enableVertexAttribArray(planarP);gl.enableVertexAttribArray(planarC);
+ for(const [key,value] of [['viewEye',view.eye],['viewForward',view.forward],['viewRight',view.right],['viewUp',view.up],['fog',fog]])gl.uniform3fv(planarU[key],value);
+ gl.uniform1f(planarU.aspect,aspect);gl.uniform1f(planarU.focal,focal);gl.uniform1f(planarU.plane,plane);gl.uniform1f(planarU.dayLight,worldLight);
+ let tris=0,draws=0;
+ const render=m=>{
+  if(!m.n||!gl.isBuffer(m.b)||draws>=44||tris+m.n/3>100000)return;
+  gl.uniform3f(planarU.origin,m.x0||0,0,m.z0||0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(planarP,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(planarC,3,gl.FLOAT,false,24,12);
+  if(m.ib){if(!gl.isBuffer(m.ib))return;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0);}
+  else gl.drawArrays(gl.TRIANGLES,0,m.n);
+  tris+=m.n/3;draws++;
+ };
+ for(const m of terrain.filter(m=>m.maxY>plane+.04).sort((a,b)=>reflectionMeshDistance(a,camera)-reflectionMeshDistance(b,camera)).slice(0,30))render(m);
+ for(const m of staticReflectionMeshes(camera).slice(0,14))render(m);
+ gl.disableVertexAttribArray(planarP);gl.disableVertexAttribArray(planarC);gl.useProgram(program);gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+ planarView={...view,plane,aspect,focal,camera:camera.slice(),time,draws};
+}
+function updatePlanarReflection(camera,forward,right,up,fog,w,h,time,seconds){
+ const terrain=reflectionTerrain;reflectionTerrain=[];
+ gl.useProgram(program);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,planarFallback);
+ gl.uniform4f(u.planarInfo,0,0,1,1);
+ if(planarError||swim||cfg.effects<2||cfg.quality<2||!terrain.length||(!photo&&(seconds>(cfg.adaptive?.055:.090)||fps<(cfg.adaptive?24:14)))){planarView=null;return;}
+ const target=choosePlanarWater(terrain,camera,forward,right,up,w/h,viewFocal,planarView?.plane);
+ if(!target){planarView=null;return;}
+ try{
+  if(!ensurePlanarTarget(w,h)){planarError=true;return;}
+  const changed=!planarView||Math.abs(target[1]-planarView.plane)>.35;
+  const moved=planarView?Math.hypot(...camera.map((v,i)=>v-planarView.camera[i])):Infinity;
+  const age=planarView?time-planarView.time:Infinity;
+  if(changed||age>.18||age>.075&&(moved>2.5||dot(forward,planarView.forward.map((v,i)=>i===1?-v:v))<.996))
+   renderPlanarScene(camera,forward,right,up,fog,w,h,time,target[1],terrain);
+  const v=planarView;if(!v)return;
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,planarTarget.texture);
+  gl.uniform4f(u.planarInfo,v.plane,.86,v.aspect,v.focal);
+  gl.uniform3fv(u.planarOffset,camera.map((x,i)=>x-v.eye[i]));
+  gl.uniform3fv(u.planarForward,v.forward);gl.uniform3fv(u.planarRight,v.right);gl.uniform3fv(u.planarUp,v.up);
+ }catch(e){
+  // A driver/FBO failure must never leave the main framebuffer or shader bound.
+  planarError=true;planarView=null;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+  gl.useProgram(program);if(planarP>=0)gl.disableVertexAttribArray(planarP);if(planarC>=0)gl.disableVertexAttribArray(planarC);
+  gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);gl.bindTexture(gl.TEXTURE_2D,planarFallback);gl.uniform4f(u.planarInfo,0,0,1,1);
+ }
+}

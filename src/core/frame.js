@@ -34,7 +34,7 @@ let camera=pos.map((v,i)=>v-chaseF[i]*(34+2*boostFX+1.5*speedFX)+up[i]*12);if(mo
 if(tumble&&!tumble.bail&&!photo){
  let a=(tumble.bank<0?-1:1)*.19*smooth(0,.27,tumble.time)*(1-smooth(.06,.65,tumble.landed));
  cr=cr.map((v,i)=>v*Math.cos(a)+cu[i]*Math.sin(a));cu=cross(cf,cr);
-}if(cockpit&&mode==='flight'&&!photo){cr=rr;cu=uu;}drawSky(camera,cf,cr,cu,fog,w/h,t/1000);currentCamera=camera;updateBeams(camera,f,uu);gl.uniform3fv(u.eye,camera);gl.uniform3fv(u.forward,cf);gl.uniform3fv(u.right,cr);gl.uniform3fv(u.up,cu);gl.uniform3fv(u.fog,fog);gl.uniform1f(u.aspect,w/h);gl.uniform1f(u.focal,viewFocal);gl.uniform1f(u.groundZoomFactor,mode==="walk"?Math.max(1,viewFocal/.90):1);gl.uniform1f(u.qualityFX,cfg.effects);gl.uniform1f(u.surfaceDetail,cfg.effects===2&&scale>.65?1:0);gl.uniform1f(u.worldTime,t/1000);gl.uniform1f(u.dayLight,worldLight);gl.uniform1f(u.solarPhase,expDay?expedition.clock:.5);gl.uniform1f(u.weatherHaze,swim?0:worldWeather.strength);gl.uniform1f(u.cloudVeil,!swim&&cfg.clouds&&(!onGround()||cfg.groundClouds)?cloudEntry:0);gl.uniform1f(u.underSea,swim?1:0);let ix=Math.floor(pos[0]/SIZE),iz=Math.floor(pos[2]/SIZE),origin=ix+','+iz;
+}if(cockpit&&mode==='flight'&&!photo){cr=rr;cu=uu;}updatePlanarReflection(camera,cf,cr,cu,fog,w,h,t/1000,realDt);drawSky(camera,cf,cr,cu,fog,w/h,t/1000);currentCamera=camera;updateBeams(camera,f,uu);gl.uniform3fv(u.eye,camera);gl.uniform3fv(u.forward,cf);gl.uniform3fv(u.right,cr);gl.uniform3fv(u.up,cu);gl.uniform3fv(u.fog,fog);gl.uniform1f(u.aspect,w/h);gl.uniform1f(u.focal,viewFocal);gl.uniform1f(u.groundZoomFactor,mode==="walk"?Math.max(1,viewFocal/.90):1);gl.uniform1f(u.qualityFX,cfg.effects);gl.uniform1f(u.surfaceDetail,cfg.effects===2&&scale>.65?1:0);gl.uniform1f(u.worldTime,t/1000);gl.uniform1f(u.dayLight,worldLight);gl.uniform1f(u.solarPhase,expDay?expedition.clock:.5);gl.uniform1f(u.weatherHaze,swim?0:worldWeather.strength);gl.uniform1f(u.cloudVeil,!swim&&cfg.clouds&&(!onGround()||cfg.groundClouds)?cloudEntry:0);gl.uniform1f(u.underSea,swim?1:0);let ix=Math.floor(pos[0]/SIZE),iz=Math.floor(pos[2]/SIZE),origin=ix+','+iz;
 const root=15360;let lodX=photo?camera[0]:pos[0],lodZ=photo?camera[2]:pos[2];zoomLOD=mode==="walk"?Math.min(2.6,Math.max(1,Math.sqrt(viewFocal/.90))):1;sceneryZoom=mode==="walk"?Math.min(3.2,Math.max(1,viewFocal/.90)):1;let grounded=groundApproach();groundReveal=grounded?Math.min(1,groundReveal+dt/2.4):0;let reveal=easeLanding(0,1,groundReveal);gl.uniform1f(u.sceneryReveal,1);let nextGroundLeaves=new Map(),groundVisible=[],localVillage=grounded?townAt(pos[0],pos[2],650):null;
 function node(x,z,size){
  let cx=(x+.5)*size,cz=(z+.5)*size,dist=Math.max(Math.abs(cx-lodX),Math.abs(cz-lodZ));
@@ -51,6 +51,7 @@ function visible(tile){
 // landing and ground play the exact selected leaf remains the sole surface.
 let terrainTransitions=0;const transitionBudget=lodTransitionBudget(cfg.quality,realDt);
 function terrainDraw(m,mask=0){
+ if(mask>=0)recordReflectionTerrain(m,camera);
  if(mask!==0)gl.uniform1f(u.lodFade,mask);
  draw(m);if(m.water)draw(m.water);
  if(mask!==0)gl.uniform1f(u.lodFade,0);
@@ -59,7 +60,7 @@ function visit(tile,checked=false){
  if(!checked&&!visible(tile))return;
  if(!ready(tile))return;
  const m=chunks.get(tile.k),runway=runwayApproachTile(tile);
- let split=runway||(tile.size>SIZE&&tile.dist<tile.size*(m.split?2.68:2.2)*terrainDetailReach(cfg.quality,grounded))||(grounded&&tile.size<=SIZE&&tile.size>60&&tile.dist<({1920:900,960:550,480:320,240:150,120:125}[tile.size]||0)*[.85,1.2,1.65][cfg.groundDetail]*(tile.dist<150?1:zoomLOD)*(m.split?1.12:1));
+ let split=runway||(tile.size>SIZE&&tile.dist<tile.size*(m.split?2.68:2.2)*terrainDetailReach(cfg.quality,grounded,swim?0:currentLodScale()))||(grounded&&tile.size<=SIZE&&tile.size>60&&tile.dist<({1920:900,960:550,480:320,240:150,120:125}[tile.size]||0)*[.85,1.2,1.65][cfg.groundDetail]*(tile.dist<150?1:zoomLOD)*(m.split?1.12:1)*lodAreaMultiplier(cfg.quality,swim?0:currentLodScale()));
  if(grounded&&tile.size>60&&tile.dist<650){
   let village=localVillage;if(village&&Math.abs(tile.cx-village.x)<tile.size*.5+110&&Math.abs(tile.cz-village.z)<tile.size*.5+110)split=true;
  }

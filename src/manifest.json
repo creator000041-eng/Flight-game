@@ -12,6 +12,7 @@
     "core/vectors",
     "@terrain",
     "render/streaming",
+    "render/reflections",
     "game/upgrades",
     "game/settlements",
     "render/villages",

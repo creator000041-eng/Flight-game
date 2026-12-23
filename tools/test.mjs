@@ -137,8 +137,21 @@ assert.equal(lodContext.lodTransitionBudget(2,.2),0)
 assert.equal(lodContext.lodTransitionBudget(1,.05),1)
 assert.ok(lodContext.lodTransitionBudget(2,.016)>lodContext.lodTransitionBudget(2,.05))
 assert.equal(lodContext.terrainDetailReach(0,false),1)
-assert.equal(lodContext.terrainDetailReach(2,false),1.2)
-assert.equal(lodContext.terrainDetailReach(2,true),1)
+assert.ok(Math.abs(lodContext.terrainDetailReach(1,false)-1.232)<1e-12)
+assert.ok(Math.abs(lodContext.terrainDetailReach(2,false)-1.44)<1e-12)
+assert.ok(Math.abs(lodContext.terrainDetailReach(2,true)-1.20)<1e-12)
+assert.equal(lodContext.terrainDetailReach(2,false,.8),1.2)
+assert.equal(lodContext.terrainDetailReach(2,true,.65),1)
+assert.ok(Math.abs(lodContext.lodAreaMultiplier(1,.9)-1.06)<1e-12)
+assert.equal(lodContext.lodAreaMultiplier(0,1),1)
+assert.equal(lodContext.lodAreaMultiplier(2,.45),1)
+Object.assign(lodContext,{cfg:{quality:1,adaptive:1,groundRange:650},onGround:()=>true,groundRenderScale:1,renderScale:.7})
+assert.ok(Math.abs(lodContext.groundSceneryReach()-728)<1e-12)
+lodContext.groundRenderScale=.70
+assert.equal(lodContext.groundSceneryReach(),650)
+lodContext.cfg.adaptive=0
+assert.ok(Math.abs(lodContext.groundSceneryReach()-728)<1e-12)
+
 let mix=0
 for(let i=0;i<6;i++)mix=lodContext.terrainLodMix(mix,true,.075)
 assert.equal(mix,1)
@@ -186,6 +199,27 @@ assert.equal(cavityContext.terrainCavity(100,90,110,80,120,10),0)
 assert.equal(cavityContext.terrainCavity(100,95,95,95,95,10),0)
 assert.ok(cavityContext.terrainCavity(100,105,105,105,105,10)>.15)
 assert.ok(cavityContext.terrainCavity(100,104,104,100,100,10)>0)
+// Mirrored camera projection must agree with main projection for all
+// points on the reflecting plane, and avoid water behind or above the eye.
+const reflectionSource=readFileSync('src/render/reflections.js','utf8')
+const reflectionContext={dot:(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0)}
+runInNewContext(reflectionSource.slice(reflectionSource.indexOf('function waterPlaneSamples'),reflectionSource.indexOf('const reflectionVS')),reflectionContext)
+const reflectionCamera=[100,20,100],reflectionForward=[0,-.6,.8],reflectionRight=[1,0,0],reflectionUp=[0,.8,.6]
+const mirror=reflectionContext.mirroredWaterView(reflectionCamera,reflectionForward,reflectionRight,reflectionUp,5)
+assert.equal(JSON.stringify(mirror.eye),JSON.stringify([100,-10,100]))
+for(const pt of [[110,5,140],[90,5,105],[100,5,125]]){
+ const a=pt.map((v,i)=>v-reflectionCamera[i]),b=pt.map((v,i)=>v-mirror.eye[i])
+ for(const [major,minor] of [[reflectionForward,mirror.forward],[reflectionRight,mirror.right],[reflectionUp,mirror.up]])
+  assert.equal(reflectionContext.dot(a,major),reflectionContext.dot(b,minor))
+}
+const potential=[{reflectionSamples:[[100,5,130],[100,5,60],[100,25,120],[100,5,4000]]}]
+assert.equal(JSON.stringify(reflectionContext.choosePlanarWater(potential,reflectionCamera,reflectionForward,reflectionRight,reflectionUp,1.78,1.2)),JSON.stringify([100,5,130]))
+assert.equal(reflectionContext.choosePlanarWater([{reflectionSamples:[[100,25,120]]}],reflectionCamera,reflectionForward,reflectionRight,reflectionUp,1.78,1.2),null)
+const sampleData={x0:100,z0:200,vertices:new Float32Array(24),water:new Float32Array([0,5,0,-.1,.2,.3,2,5,0,-.1,.2,.3,0,5,2,-.1,.2,.3,0,5,0,-.1,.2,.3,2,9,0,-.1,.2,.3,0,5,2,-.1,.2,.3])}
+const sampled=reflectionContext.waterPlaneSamples(sampleData,1)
+assert.equal(sampled.length,1)
+assert.equal(sampled[0][1],5)
+console.log('Planar reflection camera and flat-water selection checks passed.')
 console.log('Terrain cavity and foundation contact checks passed.')
 // Exercise the real quadtree presentation branch for split, merge and
 // grounding, not just the interpolation helper.
@@ -196,10 +230,11 @@ const chunksLod=new Map(),events=[]
 let currentMask=0
 const makeNode=(x,z,size)=>({x,z,size,dist:1000,cx:(x+.5)*size,cz:(z+.5)*size,k:x+','+z+','+size})
 const lodFrameContext={
+ recordReflectionTerrain:()=>{},camera:[0,0,0],
  SIZE:960,chunks:chunksLod,node:makeNode,visible:()=>true,ready:tile=>chunksLod.has(tile.k),
  gl:{uniform1f:(name,value)=>{currentMask=value}},u:{lodFade:'lodFade'},
  draw:m=>events.push([m.id,currentMask]),runwayApproachTile:()=>false,
- terrainDetailReach:lodContext.terrainDetailReach,terrainLodMix:lodContext.terrainLodMix,lodTransitionBudget:lodContext.lodTransitionBudget,
+ terrainDetailReach:lodContext.terrainDetailReach,lodAreaMultiplier:lodContext.lodAreaMultiplier,currentLodScale:()=>1,swim:false,terrainLodMix:lodContext.terrainLodMix,lodTransitionBudget:lodContext.lodTransitionBudget,
  cfg:{quality:2,groundDetail:1},grounded:false,active:true,realDt:.075,tick:1,
  zoomLOD:1,localVillage:null,nextGroundLeaves:new Map(),groundVisible:[]
 }
