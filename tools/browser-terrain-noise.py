@@ -145,7 +145,28 @@ with sync_playwright() as pw:
       if(soft<=0||soft>=255||cast(-18,5,low)[0]!==0)throw Error('Soft penumbra');
       if(cast(0,0,low,1,.42)[0]!==0||cast(-22,0,low,1,.42)[0]!==255)throw Error('Tree crown projection');
       if(cast(0,0,midSun,0,0,.0)[2]!==0||cast(0,0,midSun,0,0,.5)[2]!==255||cast(0,0,midSun,0,0,.5,1)[2]>=100)throw Error('Day/night/weather shadow fade');
-      return {periodicCases:cases,scales:7,normalCases:9,aoCases:3,shadowCases:5,derivativesAndLogDepth:!!ext};
+      const lp=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
+       'precision highp float;uniform vec2 uv;uniform float foot;'+fn+
+       'void main(){gl_FragColor=vec4(leafCutout(uv,foot),0.,0.,1.);}');
+      gl.useProgram(lp);
+      const la=gl.getAttribLocation(lp,'pos');
+      if(la!==sa){gl.disableVertexAttribArray(sa);gl.enableVertexAttribArray(la);gl.vertexAttribPointer(la,2,gl.FLOAT,false,0,0);}
+      function leaf(u,v,foot){
+       gl.uniform2f(gl.getUniformLocation(lp,'uv'),u,v);
+       gl.uniform1f(gl.getUniformLocation(lp,'foot'),foot);
+       gl.drawArrays(gl.TRIANGLES,0,3);const px=new Uint8Array(4);
+       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return px[0];
+      }
+      let gaps=0,filled=0,filtered=0;
+      for(let j=1;j<19;j++)for(let i=1;i<19;i++){
+       const u=i/20,v=j/20;
+       if(Math.abs(u-.5)>Math.min(v,1-v)*.95)continue;
+       let nearLeaf=leaf(u,v,0),farLeaf=leaf(u,v,.2);
+       if(nearLeaf<115)gaps++;else filled++;
+       if(farLeaf>nearLeaf+20)filtered++;
+      }
+      if(leaf(.5,.5,0)<200||gaps<8||filled<8||filtered<8)throw Error('Leaf alpha mask or distance filtering');
+      return {periodicCases:cases,scales:7,normalCases:9,aoCases:3,shadowCases:5,leafGaps:gaps,leafFilled:filled,filtered,derivativesAndLogDepth:!!ext};
     }""", json.loads(source))
     print(json.dumps(result))
     browser.close()

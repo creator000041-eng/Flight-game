@@ -43,6 +43,50 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier){
    emit(v,A,w,c);if(R)emit(w,A,B,c);v=A;w=B;
   }
  }
+ // Leaves remain opaque depth-tested cutouts. Pack corner UVs into the
+ // otherwise unused integer part of G/B for tag 12, so vertex stride and
+ // worker mesh formats stay identical.
+ function leafTri(a,b,c,gain,uvA,uvB,uvC){
+  const col=green(gain,true);
+  const tag=(uv)=>[col[0],col[1]+2+uv[0]*8,col[2]+2+uv[1]*8];
+  arr.push(...a,...tag(uvA),...b,...tag(uvB),...c,...tag(uvC));
+ }
+ function spray(base,a,len,w,rise,gain){
+  const tip=ringPoint(base,a,len,rise),mid=ringPoint(base,a,len*.5,rise*.55);
+  const L=ringPoint(mid,a-1.570796,w,0),R=ringPoint(mid,a+1.570796,w,0);
+  leafTri(base,L,tip,gain,[.5,0],[0,.5],[.5,1]);
+  leafTri(base,tip,R,gain*.91,[.5,0],[.5,1],[1,.5]);
+ }
+ // Orient tapered limb rings perpendicular to the branch axis rather than
+ // using horizontal trunk rings. Terminating limbs need only three faces.
+ function limb(a,b,r,R,gain){
+  const d=b.map((v,i)=>v-a[i]),n=Math.hypot(...d)||1,D=d.map(v=>v/n);
+  const horiz=Math.hypot(D[0],D[2]);
+  const U=horiz>.001?[-D[2]/horiz,0,D[0]/horiz]:[1,0,0];
+  const V=[D[1]*U[2]-D[2]*U[1],D[2]*U[0]-D[0]*U[2],D[0]*U[1]-D[1]*U[0]];
+  const point=(p,q,r)=>p.map((v,i)=>v+h*r*(U[i]*Math.cos(q)+V[i]*Math.sin(q)));
+  for(let i=0;i<3;i++){
+   const q=i*pi2/3,Q=(i+1)*pi2/3,A=point(a,q,r),B=point(a,Q,r);
+   const C=R?point(b,q,R):b,E=R?point(b,Q,R):b;
+   const col=paint(bark,gain*(.77+.12*i),8);
+   emit(A,B,C,col);if(R)emit(B,E,C,col);
+  }
+ }
+ // Deterministic binary branching, depth one on Balanced and a second
+ // fork on some Ultra broadleaf limbs. Bounded by the nearby mesh tier.
+ function growBranch(a,b,r,angle,len,depth,key,gain){
+  limb(a,b,r,depth?r*.46:0,.88);
+  if(!depth){
+   const reach=len*(.90+.30*rand(key+1800));
+   spray(b,angle,reach,reach*.36,.04+reach*.16,gain);
+   return;
+  }
+  for(const side of [-1,1]){
+   const q=angle+side*(.53+.34*rand(key+1900+side));
+   const tip=ringPoint(b,q,len*(.78+.22*rand(key+2001+side)),.025+.045*rand(key+2010+side));
+   growBranch(b,tip,r*.49,q,len*.61,depth-1,key*2+(side+1)/2+3,gain*(.90+.13*rand(key+2100+side)));
+  }
+ }
  const thickness=palm?.023:pale?.027:k===82?.046:.035;
  const lean=(palm?.116:.028*rand(8))*style.lean,top=palm?.78:fir?.94:.68;
  const stem=t=>pt(phase,lean*(t/top)**2,t);
@@ -89,10 +133,12 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier){
    const ridge=ringPoint(base,a,len*.48,up),end=ringPoint(base,a,len,up-.29*rand(81+i)-.046);
    for(let side of [-1,1]){
     const edge=ringPoint(ridge,a+side*1.571,.048,-.034);
-    emit(base,ridge,edge,green(.93+.15*side));emit(edge,ridge,end,green(.81+.15*side));
+    emit(base,ridge,edge,green(.93+.15*side));
+    if(tier>=2)leafTri(edge,ridge,end,.93+.15*side,[0,.5],[.5,0],[.5,1]);
+    else emit(edge,ridge,end,green(.81+.15*side));
     if(tier===3)for(let j=1;j<=4;j++){
      const mid=ridge.map((v,d)=>v+(end[d]-v)*j*.18);
-     emit(mid,ringPoint(mid,a+side*.99,.093-j*.008,-.067),ringPoint(mid,a,.037,-.009),green(.95+.24*rand(i*6+j),true));
+     leafTri(mid,ringPoint(mid,a+side*.99,.093-j*.008,-.067),ringPoint(mid,a,.037,-.009),.95+.24*rand(i*6+j),[.5,0],[0,.5],[.5,1]);
     }
    }
   }
@@ -109,9 +155,9 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier){
      const gain=.78+.29*u+.15*Math.cos(a)+.092*rand(id);
      emit(tip,last,b,green(gain));
      if(tier>=1)emit(core,b,last,green(gain*.65));
-     if(tier>=2){
-      const tuft=ringPoint(base,a-.43*pi2/N,r*1.08,-.057*rand(id));
-      emit(stem(t+.138),last,tuft,green(gain*1.17,true));emit(stem(t+.138),tuft,b,green(gain*.92,true));
+     if(tier>=2&&((i===Math.floor(N*.4))||(tier===3&&i===Math.floor(N*.85)))){
+      const dir=a-.31*pi2/N,tip=ringPoint(base,dir,r*.73,-.055);
+      growBranch(stem(t+.075),tip,.010*(1-.45*u),dir,r*.34,1,300+j*41+i,gain*1.02);
      }
     }
     last=b;
@@ -125,21 +171,31 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier){
    const base=pt(a,d,t+(j?.12*rand(90+j):.128));
    const r=width*(count===1?1:j?.53+.149*rand(63+j):.76);
    const tall=(flat?.126:swamp?.315:.234)*(j?.74+.34*rand(70+j):1.12);
-   if(tier>=2&&j)wood(stem(.308+.17*rand(j+81)),base,.016,.006,3,.82);
-   const peak=ringPoint(base,a,r*.16,tall),bottom=ringPoint(base,a,0,-tall*.61);
+   if(tier>=2&&j){
+    // The lower branch forks outward just beneath its crown. The second
+    // recursive level is confined to alternating Ultra boughs.
+    const fork=ringPoint(base,a,r*.14,-tall*.51);
+    growBranch(stem(.288+.15*rand(j+81)),fork,.017,a,r*.55,tier===3&&j%2===1?2:1,500+j*17,1.04);
+   }
+   const hull=tier>=2?r*.85:r;
+   const peak=ringPoint(base,a,hull*.16,tall),bottom=ringPoint(base,a,0,-tall*.61);
    let prev,upper;
    for(let i=0;i<=N;i++){
     const angle=a+pi2*i/N,id=120+j*31+i%N;
-    const b=ringPoint(base,angle,r*(.82+.32*rand(id)),(.21*rand(id+9)-.14)*tall);
-    const c=ringPoint(base,angle+.24,r*.77,tall*(.45+.27*rand(id+17)));
+    const b=ringPoint(base,angle,hull*(.82+.32*rand(id)),(.21*rand(id+9)-.14)*tall);
+    const c=ringPoint(base,angle+.24,hull*.77,tall*(.45+.27*rand(id+17)));
     if(prev){
      const gain=.83+.18*Math.cos(angle-.47)+.19*rand(id)+(j===0?.13:0);
      emit(prev,b,bottom,green(gain*.62));
      if(tier>=2){
-      emit(prev,b,upper,green(gain));emit(upper,b,c,green(gain*1.09));emit(upper,c,peak,green(gain*1.24));
       if(tier===3){
-       const edge=ringPoint(base,angle-.37,r*(1+.26*rand(id)),tall*(rand(id+11)-.36));
-       emit(prev,b,edge,green(gain*.94,true));emit(b,upper,edge,green(gain*1.25,true));
+       emit(prev,b,upper,green(gain));emit(upper,b,c,green(gain*1.09));emit(upper,c,peak,green(gain*1.24));
+      }else emit(prev,b,peak,green(gain*1.07));
+      if(tier===3||tier===2){
+       const edge=ringPoint(base,angle-.37,r*(1+.20*rand(id)),tall*(rand(id+11)-.36));
+       // Cutout outer foliage, with an opaque inner crown for distant fullness.
+       leafTri(prev,b,edge,gain*.94,[0,.5],[.5,0],[.5,1]);
+
       }
      }else emit(prev,b,peak,green(gain*1.07));
     }

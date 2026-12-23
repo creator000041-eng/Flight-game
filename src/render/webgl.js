@@ -6,19 +6,24 @@ const derivatives=!!gl.getExtension("OES_standard_derivatives");const derivative
 // moves the far clip plane through large triangles that straddle the camera.
 // The fragment shader still writes logarithmic depth when supported.
 const projection="z*1.0000005-0.16";
-const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&color.r<14.&&groundTextures>1.5&&dot(d,d)<40000.){
+const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta;void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&color.r<14.&&groundTextures>1.5&&dot(d,d)<40000.){
  float ripple=sin(worldTime*1.71+detailXZ.x*.53+detailXZ.y*.34+altitude*.9);
  float sway=sin(worldTime*.85+detailXZ.x*.19+detailXZ.y*.21);
  d.xz+=vec2(.048,.022)*(sway+ripple*(color.r>=12.?.63:.23))*(1.-smoothstep(120.,200.,length(d)));
 }
 eyeDelta=d;float z=dot(d,forward);float x=dot(d,right),y=dot(d,up);gl_Position=vec4(x/aspect*focal,y*focal,${projection},z);v=abs(color);
 waterMask=color.b<0.?-1.:(color.r<0.?1.:0.);
- waterEdge=0.;
+ waterEdge=0.;foliageUV=vec2(-1.);
+ if(color.r>=12.&&color.r<14.&&color.g>=2.&&color.b>=2.){
+  vec2 encodedUV=color.gb-2.;
+  foliageUV=floor(encodedUV)*.125;
+  v.gb=fract(encodedUV);
+ }
  if(waterMask>.5&&color.g>=2.){
   waterEdge=clamp((floor(color.g)-2.)*.01,0.,1.);
   v.g=fract(color.g);
  }
- depth=z;}`;const fs=`${depthHeader}${derivativeHeader}precision highp float;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ;varying vec3 eyeDelta;uniform vec3 fog;uniform vec3 eye;uniform float runwayLight,cloudShade,landPass;
+ depth=z;}`;const fs=`${depthHeader}${derivativeHeader}precision highp float;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta;uniform vec3 fog;uniform vec3 eye;uniform float runwayLight,cloudShade,landPass;
 uniform vec4 shipLamp,cycleLamp;
 uniform vec4 treeShade[8];
 uniform vec4 shipShade,bikeShade;
@@ -86,6 +91,19 @@ float sweptShadow(vec2 p,vec2 shift,vec2 halfSize,float roundness,float start){
 }
 float shadowSunAmount(float phase,float light,float haze){
  return smoothstep(.015,.19,sin((phase-.25)*6.283185307))*light*(1.-.84*haze);
+}
+// Procedural leaflets on a diamond-shaped spray. The stem stays intact;
+// subpixel leaf gaps gradually become a solid silhouette.
+float leafCutout(vec2 uv,float footprint){
+ float x=abs(uv.x*2.-1.);
+ float taper=max(.14,1.-abs(uv.y*2.-1.)*.78);
+ float side=x/taper;
+ float row=fract(uv.y*4.5+step(.5,uv.x)*.5)-.5;
+ vec2 leaf=vec2((side-.43)*2.12,(row+side*.23)*2.65);
+ float lobes=1.-smoothstep(.76,1.12,dot(leaf,leaf));
+ float stem=1.-smoothstep(.035,.095,x);
+ float envelope=1.-smoothstep(.85,1.04,side);
+ return mix(max(lobes,stem)*envelope,envelope,smoothstep(.045,.16,footprint));
 }
 float mist(vec2 p,float y){float weather=n(p/18000.+vec2(13.,81.));float patch=smoothstep(.31,.67,weather)*smoothstep(.18,.57,n(p/6300.+vec2(5.,17.)));float ceiling=400.+1750.*n(p/11000.+vec2(19.,23.));float low=exp(-max(y-100.,0.)/max(160.,ceiling*.48));float yNorm=(y-ceiling)/(160.+ceiling*.22);float layer=exp(-yNorm*yNorm);return patch*(.000092*low+.000060*layer);}
 float lodThreshold(vec2 p){
@@ -263,6 +281,13 @@ if(artTag>0.&&groundTextures>1.5&&opticalD<420.){
   }
  }
 }
+// Alpha-test leaf cards before evaluating expensive material shading.
+ // Far-away trees use geometric silhouettes; no blending or sorting.
+ if(timber>11.&&foliageUV.x>=0.&&groundTextures>1.5&&opticalD<180.){
+  float uvFoot=${derivatives?`max(fwidth(foliageUV.x),fwidth(foliageUV.y))`:`opticalD/max(100.,groundPixels)*.45`};
+  float mask=leafCutout(foliageUV,uvFoot);
+  if(mix(mask,1.,smoothstep(85.,180.,opticalD))<.45)discard;
+ }
 if(timber>0.&&opticalD<165.&&groundTextures>.5){
  vec3 woodPos=mod(materialPos,2048.);
  float closeUp=1.-smoothstep(42.,165.,opticalD);
@@ -286,7 +311,7 @@ if(timber>0.&&opticalD<165.&&groundTextures>.5){
    float leaves=gn3(woodPos*vec3(22.,34.,22.),131072.);
    pattern=mix(pattern,leaves,.50*(1.-smoothstep(13.,36.,opticalD)));
   }
-  if(timber>11.&&pattern<.42*closeUp)discard;
+  if(timber>11.&&foliageUV.x<0.&&pattern<.42*closeUp)discard;
   surface*=1.+closeUp*((pattern-.5)*1.12+.13*smoothstep(.56,.71,speckle));
   if(groundTextures>1.5)surface*=1.-.13*cavityAO(clusters-.5)*closeUp;
   float backlight=max(0.,dot(normalize(eyeDelta),sunDir));

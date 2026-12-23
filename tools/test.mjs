@@ -80,6 +80,36 @@ for(const type of [1,4,17,30,67,69,73,82,90,97,99]){
 }
 assert.notEqual(treeContext.woodlandStyle(82).width,treeContext.woodlandStyle(17).width)
 assert.notDeepEqual(treeContext.woodlandStyle(99).foliage,treeContext.woodlandStyle(30).foliage)
+// Near-only recursive limbs and packed UV cutouts retain the six-float
+// vertex stride; distant tiers may never pay for the alpha mask.
+for(const biome of [4,11,17,33,67,82,99]){
+ for(const tier of [-1,0,1,2,3]){
+  const tree=[],again=[];
+  treeContext.woodlandTree(tree,400,135,800,18,biome,12345,tier)
+  treeContext.woodlandTree(again,400,135,800,18,biome,12345,tier)
+  assert.deepEqual(tree,again)
+  assert.equal(tree.length%18,0)
+  let cardCount=0
+  for(let i=0;i<tree.length;i+=18){
+   const uv=[]
+   for(let j=0;j<3;j++){
+    const a=i+6*j,r=tree[a+3],g=tree[a+4],b=tree[a+5]
+    if(r>=12&&r<14&&g>=2&&b>=2){
+     const u=Math.floor(g-2)/8,v=Math.floor(b-2)/8
+     assert.ok(u>=0&&u<=1&&v>=0&&v<=1)
+     assert.ok(g-2-u*8>=0&&g-2-u*8<1&&b-2-v*8>=0&&b-2-v*8<1)
+     uv.push([u,v])
+    }
+   }
+   if(uv.length){assert.equal(uv.length,3);assert.equal(new Set(uv.map(p=>p.join(','))).size,3);cardCount++}
+  }
+  if(tier<2)assert.equal(cardCount,0)
+  else assert.ok(cardCount>0)
+  if(tier===2)assert.ok(tree.length/18<=220)
+  if(tier===3)assert.ok(tree.length/18<=480)
+ }
+}
+console.log('Fractal tree budgets and packed leaf UVs passed.')
 console.log('Distant tree silhouette and quality budget checks passed.')
 // Material tags must survive geometry face shading without leaking into
 // foliage IDs, and ordinary colors must remain unmodified.
