@@ -1,8 +1,33 @@
 const skyVS=`attribute vec2 screen;varying vec2 uv;void main(){uv=screen;gl_Position=vec4(screen,0.,1.);}`;
-const skyFS=`precision highp float;varying vec2 uv;uniform vec3 eye,forward,right,up,fog;uniform float aspect,clock,clouds,focal,dayLight,dayPhase,twilight,aurora,weatherHaze,underSea,cloudVeil;
+const skyFS=`precision highp float;varying vec2 uv;uniform vec3 eye,forward,right,up,fog;uniform float aspect,clock,clouds,focal,dayLight,dayPhase,twilight,aurora,weatherHaze,underSea,cloudVeil,volumeFX;
 float hash2(vec2 p){p=mod(p,4096.);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),mix(hash2(i+vec2(0.,1.)),hash2(i+vec2(1.,1.)),f.x),f.y);}
 float fb(vec2 p){return noise2(p)*.53+noise2(p*2.03+17.)*.27+noise2(p*4.11-21.)*.13+noise2(p*8.23+9.)*.07;}
+// A bounded approximation of light transmission through a drifting cloud deck.
+float volumeTransmission(vec3 point,vec3 sun){
+ float climb=max(0.,2300.-point.y);
+ vec2 projected=point.xz+sun.xz*climb/max(.16,sun.y);
+ vec2 weather=projected*.00030+vec2(-.008,.003)*clock;
+ float cloud=smoothstep(.34,.72,noise2(weather));
+ return mix(1.,.12+.88*(1.-cloud),clamp(climb/420.,0.,1.));
+}
+vec3 atmosphericLight(vec3 ray,vec3 sun,float alignment){
+ // Analytic optical depth, with one or two light-path samples, not a ray march.
+ float daylight=smoothstep(.015,.22,sun.y)*dayLight;
+ float forwardLobe=pow(alignment,5.)*.42+pow(alignment,15.)*.58;
+ float heightFade=exp(-max(eye.y,0.)*.00022);
+ float viewLength=min(23000.,4200./max(.18,ray.y+.21));
+ float optical=1.-exp(-viewLength*.00013*(.66+weatherHaze*.65));
+ float transmission=1.;
+ if(clouds>.5){
+  transmission=volumeTransmission(eye+ray*(viewLength*.42),sun);
+  if(volumeFX>1.5)transmission=mix(transmission,volumeTransmission(eye+ray*(viewLength*.78),sun),.45);
+ }
+ float scatter=optical*forwardLobe*heightFade*daylight*transmission*(.62+.38*weatherHaze);
+ scatter*=smoothstep(-.02,.055,ray.y)*(1.-cloudVeil*.72);
+ vec3 tint=mix(vec3(.57,.69,.82),vec3(1.,.58,.26),1.-smoothstep(.09,.56,sun.y));
+ return tint*scatter*(volumeFX>1.5?.27:.16);
+}
 void main(){vec3 ray=normalize(forward+right*uv.x*aspect/focal+up*uv.y/focal);float elev=max(0.,ray.y);
  if(underSea>.5){
   gl_FragColor=vec4(mix(fog,vec3(.09,.32,.36),elev),1.);
@@ -22,10 +47,10 @@ void main(){vec3 ray=normalize(forward+right*uv.x*aspect/focal+up*uv.y/focal);fl
  col=mix(col,fog,(1.-smoothstep(0.,.065,elev))*.32);
  col+=vec3(.10,.085,.05)*pow(sunDot,150.)*dayLight*(1.-weatherHaze);
  col+=vec3(1.,.475,.185)*pow(sunDot,14.)*twilight*.38;col+=vec3(.139,.044,.021)*exp(-elev*7.)*twilight*(.4+.6*sunDot);col+=vec3(1.,.94,.705)*smoothstep(.9983,.9988,sunDot)*(1.-weatherHaze*.8)*dayLight;col+=vec3(.73,.84,1.)*(smoothstep(.9992,.99965,moonDot)+.16*pow(moonDot,92.))*(1.-dayLight)*(1.-weatherHaze*.85);
- col+=vec3(.085,.047,.023)*exp(-elev*10.)*dayLight*(1.-weatherHaze);if(dayLight<.90&&ray.y>0.&&underSea<.5){vec2 st=vec2(atan(ray.z,ray.x),asin(clamp(ray.y,-1.,1.)))*220.;float star=step(.995,hash2(floor(st)))*(1.-smoothstep(.08,.26,length(fract(st)-.5)))*smoothstep(0.,.15,ray.y)*(1.-dayLight)*(1.-weatherHaze);col+=vec3(.7,.85,1.)*star;}col+=vec3(.13,.095,.045)*pow(sunDot,48.)*dayLight*(1.-weatherHaze)*smoothstep(-.09,.05,ray.y);if(aurora>.01&&ray.y>.0){float az=atan(ray.z,ray.x),wave=.28+.10*sin(az*5.+clock*.02)+.045*sin(az*13.);float arc=(ray.y-wave)/.055;float ribbon=exp(-arc*arc)*fb(vec2(az*14.,ray.y*8.-clock*.018));col+=mix(vec3(.09,.45,.27),vec3(.23,.16,.49),smoothstep(.28,.5,ray.y))*ribbon*aurora*1.8;}col=mix(col,mix(vec3(.25,.32,.44),vec3(.78,.83,.87),dayLight),clamp(cloudVeil*.68,0.,.65));
+ col+=vec3(.085,.047,.023)*exp(-elev*10.)*dayLight*(1.-weatherHaze);if(dayLight<.90&&ray.y>0.&&underSea<.5){vec2 st=vec2(atan(ray.z,ray.x),asin(clamp(ray.y,-1.,1.)))*220.;float star=step(.995,hash2(floor(st)))*(1.-smoothstep(.08,.26,length(fract(st)-.5)))*smoothstep(0.,.15,ray.y)*(1.-dayLight)*(1.-weatherHaze);col+=vec3(.7,.85,1.)*star;}col+=vec3(.13,.095,.045)*pow(sunDot,48.)*dayLight*(1.-weatherHaze)*smoothstep(-.09,.05,ray.y);if(aurora>.01&&ray.y>.0){float az=atan(ray.z,ray.x),wave=.28+.10*sin(az*5.+clock*.02)+.045*sin(az*13.);float arc=(ray.y-wave)/.055;float ribbon=exp(-arc*arc)*fb(vec2(az*14.,ray.y*8.-clock*.018));col+=mix(vec3(.09,.45,.27),vec3(.23,.16,.49),smoothstep(.28,.5,ray.y))*ribbon*aurora*1.8;}if(volumeFX>.5&&sunDot>.06&&sun.y>.015)col+=atmosphericLight(ray,sun,sunDot);col=mix(col,mix(vec3(.25,.32,.44),vec3(.78,.83,.87),dayLight),clamp(cloudVeil*.68,0.,.65));
 gl_FragColor=vec4(col,1.);}`;
-let skyProgram=gl.createProgram();gl.attachShader(skyProgram,shader(gl.VERTEX_SHADER,skyVS));gl.attachShader(skyProgram,shader(gl.FRAGMENT_SHADER,skyFS));gl.linkProgram(skyProgram);if(!gl.getProgramParameter(skyProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(skyProgram));let skyA=gl.getAttribLocation(skyProgram,'screen'),skyU={};for(let n of ['eye','forward','right','up','fog','aspect','clock','clouds','focal','dayLight','dayPhase','twilight','aurora','weatherHaze','underSea','cloudVeil'])skyU[n]=gl.getUniformLocation(skyProgram,n);let skyBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-function drawSky(camera,cf,cr,cu,fog,aspect,time){gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(skyProgram);gl.disableVertexAttribArray(pa);gl.disableVertexAttribArray(ca);gl.enableVertexAttribArray(skyA);gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);gl.vertexAttribPointer(skyA,2,gl.FLOAT,false,0,0);for(let [n,v] of [['eye',camera],['forward',cf],['right',cr],['up',cu],['fog',fog]])gl.uniform3fv(skyU[n],v);gl.uniform1f(skyU.aspect,aspect);gl.uniform1f(skyU.focal,viewFocal);gl.uniform1f(skyU.clock,time);gl.uniform1f(skyU.clouds,cfg.clouds);gl.uniform1f(skyU.dayLight,worldLight);gl.uniform1f(skyU.dayPhase,expDay?expedition.clock:.5);gl.uniform1f(skyU.twilight,worldTwilight);gl.uniform1f(skyU.aurora,worldAurora);gl.uniform1f(skyU.weatherHaze,worldWeather.strength);gl.uniform1f(skyU.underSea,swim?1:0);gl.uniform1f(skyU.cloudVeil,!swim&&cfg.clouds&&(!onGround()||cfg.groundClouds)?cloudEntry:0);gl.drawArrays(gl.TRIANGLES,0,3);gl.disableVertexAttribArray(skyA);gl.useProgram(program);gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);}
+let skyProgram=gl.createProgram();gl.attachShader(skyProgram,shader(gl.VERTEX_SHADER,skyVS));gl.attachShader(skyProgram,shader(gl.FRAGMENT_SHADER,skyFS));gl.linkProgram(skyProgram);if(!gl.getProgramParameter(skyProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(skyProgram));let skyA=gl.getAttribLocation(skyProgram,'screen'),skyU={};for(let n of ['eye','forward','right','up','fog','aspect','clock','clouds','focal','dayLight','dayPhase','twilight','aurora','weatherHaze','underSea','cloudVeil','volumeFX'])skyU[n]=gl.getUniformLocation(skyProgram,n);let skyBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+function drawSky(camera,cf,cr,cu,fog,aspect,time){gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(skyProgram);gl.disableVertexAttribArray(pa);gl.disableVertexAttribArray(ca);gl.enableVertexAttribArray(skyA);gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);gl.vertexAttribPointer(skyA,2,gl.FLOAT,false,0,0);for(let [n,v] of [['eye',camera],['forward',cf],['right',cr],['up',cu],['fog',fog]])gl.uniform3fv(skyU[n],v);gl.uniform1f(skyU.aspect,aspect);gl.uniform1f(skyU.focal,viewFocal);gl.uniform1f(skyU.clock,time);gl.uniform1f(skyU.clouds,cfg.clouds&&(!onGround()||cfg.groundClouds)?1:0);gl.uniform1f(skyU.volumeFX,cfg.effects>1&&currentLodScale()<.75?1:cfg.effects);gl.uniform1f(skyU.dayLight,worldLight);gl.uniform1f(skyU.dayPhase,expDay?expedition.clock:.5);gl.uniform1f(skyU.twilight,worldTwilight);gl.uniform1f(skyU.aurora,worldAurora);gl.uniform1f(skyU.weatherHaze,worldWeather.strength);gl.uniform1f(skyU.underSea,swim?1:0);gl.uniform1f(skyU.cloudVeil,!swim&&cfg.clouds&&(!onGround()||cfg.groundClouds)?cloudEntry:0);gl.drawArrays(gl.TRIANGLES,0,3);gl.disableVertexAttribArray(skyA);gl.useProgram(program);gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);}
 
 // Each slice has a fixed world-space footprint. The camera basis is only
 // used for projection, so banking and pitching cannot rotate the cloud.

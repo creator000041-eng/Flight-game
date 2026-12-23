@@ -64,7 +64,13 @@ function lowlandStream(x,z,h,site){
  if(r>=2.5)return null;
  const bed=level-3.6*(1-r*r),bank=level+3*(r-1);
  const floor=r<=1?bed:lerp(bank,Math.max(level,h),smooth(1,2.5,r));
- return {h:floor,level,depth:level-floor,r,grade:(c.levels[i]-c.levels[i+1])/riverStep,bank:1-smooth(1,2.3,r),kind:0};
+ const grade=(c.levels[i]-c.levels[i+1])/riverStep;
+ // Curving lowland courses carry a tangent directed down the descending
+ // segment, including reversed courses. No extra height/hydrology queries.
+ const slope=490/1340*Math.cos(along/1340+c.phase)+185/480*Math.cos(along/480+c.phase*3)+45/194*Math.cos(along/194+c.phase*7);
+ const current=(.30+.52*smooth(0,.045,grade))*c.sign/Math.hypot(1,slope);
+ return {h:floor,level,depth:level-floor,r,grade,bank:1-smooth(1,2.3,r),kind:0,
+  flowX:(c.u-c.v*slope)*current,flowZ:(c.v+c.u*slope)*current};
 }
 function cachePut(m,k,v,limit){if(m.size>=limit)m.delete(m.keys().next().value);m.set(k,v);return v;}
 function hydroNode(i,j){let key=i+','+j,n=hydroNodes.get(key);if(n)return n;let x=(i+.27+.46*hash(i+513,j-12))*hydroGrid,z=(j+.27+.46*hash(i-71,j+923))*hydroGrid,m=biomeMix(x,z),h=naturalHeight(x,z,m);return cachePut(hydroNodes,key,{i,j,x,z,h,k:m[0]},24000);}
@@ -145,7 +151,7 @@ function streamAt(x,z,h,k,site){
   if(dist>185)continue;
   const width=e.width*(.92+.22*noise(x/95+14,z/95-22))*
     (e.source?.53+.47*smooth(0,.35,t):1);
-  let r=dist/width,level=lerp(e.y,e.end,t),depth=e.depth;
+  let r=dist/width,level=lerp(e.y,e.end,t),depth=e.depth,poolBlend=0;
   // A channel that runs into a depression spreads into a sheltered pool.
   // Limit the shoreline by local relief instead of carving a circular wall.
   if(e.outlet){
@@ -153,7 +159,7 @@ function streamAt(x,z,h,k,site){
    const pool=Math.hypot(x-e.to.x,z-e.to.z)/radius+
      .85*smooth(8,22,h-e.end)+smooth(0,5,e.end-h);
    if(pool<r){
-    const blend=smooth(0,.65,r-pool);
+    const blend=smooth(0,.65,r-pool);poolBlend=blend;
     r=pool;
     level=lerp(level,e.end,blend);
     depth+=blend*1.8;
@@ -166,7 +172,13 @@ function streamAt(x,z,h,k,site){
   const target=r<=1?bed:lerp(bank,h,smooth(1,2.8,r));
   let H=lerp(h,Math.min(h,target),1-smooth(2.25,2.8,r));
   if(r>1)H=Math.max(level+.015,H);
-  best={h:H,level,depth:level-H,r,grade:e.grade,bank:1-smooth(1,2.4,r),kind:0};
+  // Derivative of riverBend; the direction follows the bend instead of
+  // cutting directly across it. Sheltered terminal pools slow the current.
+  const wave=2*Math.PI*t+e.phase;
+  const turn=e.bend*(Math.PI*Math.cos(Math.PI*t)*(.72+.48*Math.sin(wave))+.96*Math.PI*Math.sin(Math.PI*t)*Math.cos(wave))/e.L;
+  const current=(.39+.61*smooth(.005,.48,e.grade))*(1-.88*poolBlend)/Math.hypot(1,turn);
+  best={h:H,level,depth:level-H,r,grade:e.grade,bank:1-smooth(1,2.4,r),kind:0,
+   flowX:(e.dx-e.dz*turn)/e.L*current,flowZ:(e.dz+e.dx*turn)/e.L*current};
  }
  return best;
 }

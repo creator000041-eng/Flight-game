@@ -337,6 +337,16 @@ for(const green of [.21,.32,.74,.79]){
  const coarse=unpackShore(shoreContext.shoreMaterial(0,80,green))[0]
  assert.ok(coarse<=.1)
 }
+// Current metadata preserves blue and quantizes two signed components
+// independently before raster interpolation; still water has no flow tag.
+for(const x of [-1,-.63,0,.26,1])for(const z of [-1,-.33,0,.41,1]){
+ const blue=.374,encoded=Math.fround(shoreContext.flowMaterial(x,z,blue));
+ if(x===0&&z===0){assert.ok(encoded<1);continue}
+ const bits=Math.floor(encoded)-2;
+ const decodedX=(Math.floor(bits/17)-8)/8,decodedZ=(bits%17-8)/8;
+ assert.ok(Math.abs(decodedX-x)<=.063&&Math.abs(decodedZ-z)<=.063);
+ assert.ok(Math.abs(encoded-Math.floor(encoded)-blue)<.00004);
+}
 let sampleCalls=0,heightCalls=0
 const cacheTest={biomeMix:()=>[0,[0],[1]],lowlandSites:new Set(),sample:(x,z,mix,water,streams)=>({h:x+z,water,streams,col:[.1,.2,.3],tag:++sampleCalls}),height:(x,z)=>{heightCalls++;return x+z},naturalHeight:(x,z)=>x+z,terraceHeight:(x,z,h)=>h}
 runInNewContext(terrainSource.slice(terrainSource.indexOf('const terrainVertexCache'),terrainSource.indexOf('function buildTerrain')),cacheTest)
@@ -363,6 +373,11 @@ for(let n=0;n<3;n++){
     const x=reach.x+reach.dx*t-reach.dz/reach.L*bend
     const z=reach.z+reach.dz*t+reach.dx/reach.L*bend
     assert.equal(hydrology.waterAt(x,z),1,'Dry channel at '+x+','+z)
+    if(q>2&&q<38){
+      const p=hydrology.sample(x,z);
+      assert.ok(p.flowX*reach.dx+p.flowZ*reach.dz>0,'Current must flow downstream');
+      assert.ok(Math.hypot(p.flowX,p.flowZ)<=1.001&&Math.hypot(p.flowX,p.flowZ)>.015);
+    }
   }
   const next=hydrology.hydroEdge(reach.to.i,reach.to.j)
   if(next) assert.equal(next.y,reach.end)
@@ -380,6 +395,8 @@ for(const [a,b] of [[-2,0],[-2,-3],[-1,3],[0,-4],[-3,-2]]){
     const [x,z]=hydrology.coursePoint(c,s)
     const p=hydrology.sample(x,z,undefined,true,false)
     assert.ok(p.river&&p.waterLevel<=previous+1e-6,'Broken or uphill river at '+[x,z])
+    assert.ok((p.flowX*c.u+p.flowZ*c.v)*c.sign>0,'Lowland current must follow the descending course');
+    assert.ok(Math.hypot(p.flowX,p.flowZ)<=1.001);
     assert.equal(hydrology.waterAt(x,z),1)
     assert.equal(hydrology.height(x,z),p.h)
     assert.equal(hydrology.hydroEdge(Math.floor(x/480),Math.floor(z/480)),null)
@@ -392,6 +409,10 @@ for(const [a,b] of [[-2,0],[-2,-3],[-1,3],[0,-4],[-3,-2]]){
   assert.deepEqual(hydrology.lowlandCourse(site),c)
 }
 // Compare the shared edge of adjacent 960 m tiles at different input resolutions.
+const riverMesh=hydrology.buildTerrain(-139,46,40,960).water;
+assert.ok(riverMesh.length>0&&riverMesh.some((v,i)=>i%6===5&&v>=2),'River mesh lost packed flow maps');
+const lakeMesh=hydrology.buildTerrain(7,8,40,960).water;
+assert.ok(lakeMesh.length>0&&lakeMesh.every((v,i)=>i%6!==5||v<1),'Lake acquired a false current');
 const boundary=-139*960
 function riverSeam(i,segments){
   const {water}=hydrology.buildTerrain(i,46,segments,960)
@@ -490,3 +511,5 @@ runInNewContext(readFileSync('src/render/lights.js','utf8')+`
  assert.ok(haloData.every(Number.isFinite));
 `,{assert})
 console.log('Runway and engine light placement passed.')
+
+await import('./particles-test.mjs')

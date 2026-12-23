@@ -13,6 +13,7 @@
     "@terrain",
     "render/streaming",
     "render/reflections",
+    "render/bloom",
     "game/upgrades",
     "game/settlements",
     "render/villages",
