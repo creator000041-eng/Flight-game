@@ -1,0 +1,85 @@
+"""Verify the production terrain GLSL in WebGL, including periodic seams.
+Run from repo root; requires Playwright and a Chromium executable.
+Set SUNWARD_CHROME to override the Chromium path.
+"""
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+source = subprocess.check_output(['node','--input-type=module','-e', """
+import fs from 'node:fs';import vm from 'node:vm';
+const s=fs.readFileSync('src/render/webgl.js','utf8');
+const code=s.slice(s.indexOf('const derivatives='),s.indexOf(';function shader('));
+let result=[];
+for(const ext of [false,true]){
+ const ctx={gl:{getExtension:()=>ext}};
+ vm.runInNewContext(code+';result=[vs,fs]',ctx);result.push(ctx.result);
+}
+console.log(JSON.stringify(result));
+"""], text=True)
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(
+        executable_path=os.getenv('SUNWARD_CHROME') or shutil.which('chromium'),
+        args=['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage'])
+    page = browser.new_page()
+    result = page.evaluate("""sources=>{
+      const c=document.createElement('canvas');c.width=1;c.height=1;
+      const gl=c.getContext('webgl',{preserveDrawingBuffer:true});
+      if(!gl)throw Error('WebGL unavailable');
+      const check=(t,s)=>{
+        const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);
+        if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+        return sh;
+      };
+      const program=(v,f)=>{
+        const p=gl.createProgram();gl.attachShader(p,check(gl.VERTEX_SHADER,v));
+        gl.attachShader(p,check(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);
+        if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+        return p;
+      };
+      program(...sources[0]);
+      const ext=gl.getExtension('OES_standard_derivatives')&&gl.getExtension('EXT_frag_depth');
+      if(ext)program(...sources[1]);
+      const fs=sources[0][1],fn=fs.slice(fs.indexOf('float tnHash'),fs.indexOf('float mist('));
+      const p=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
+       'precision highp float;uniform vec2 q;uniform float cell,span,foot;'+fn+
+       'void main(){gl_FragColor=vec4(tn(q,cell,span),terrainBand(cell,foot),0.,1.);}');
+      gl.useProgram(p);
+      const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+      const a=gl.getAttribLocation(p,'pos');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+      gl.disable(gl.DITHER);
+      const loc=Object.fromEntries(['q','cell','span','foot'].map(k=>[k,gl.getUniformLocation(p,k)]));
+      function sample(x,y,cell,span,foot){
+       gl.uniform2f(loc.q,x,y);gl.uniform1f(loc.cell,cell);gl.uniform1f(loc.span,span);gl.uniform1f(loc.foot,foot);
+       gl.drawArrays(gl.TRIANGLES,0,3);const px=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return px;
+      }
+      let cases=0;
+      for(const [cell,span] of [[512,65536],[64,8192],[16,8192],[4,8192],[1,8192],[.25,8192],[.0625,8192]]){
+       const values=new Set();
+       for(let i=0;i<5;i++){
+        let x=cell*(i*2+.25),y=cell*(i*3+.5);
+        let a=sample(x,y,cell,span,0);
+        values.add(a[0]);
+        for(const [dx,dy] of [[span,0],[-span,0],[0,span],[0,-span]]){
+         let b=sample(x+dx,y+dy,cell,span,0);
+         if(Math.abs(a[0]-b[0])>2)throw Error('Periodic mismatch '+cell);
+         cases++;
+        }
+       }
+       if(values.size<3)throw Error('Insufficient variation '+cell);
+       const l=sample(span-cell/16,cell*.5,cell,span,0);
+       const r=sample(-cell/16,cell*.5,cell,span,0);
+       if(Math.abs(l[0]-r[0])>2)throw Error('Wrapped edge mismatch '+cell);
+       const sharp=sample(0,0,cell,span,cell*.05)[1];
+       const faded=sample(0,0,cell,span,cell*.23)[1];
+       const gone=sample(0,0,cell,span,cell*.5)[1];
+       if(sharp!==255||faded<=0||faded>=255||gone!==0)throw Error('Footprint fade '+cell);
+      }
+      return {periodicCases:cases,scales:7,derivativesAndLogDepth:!!ext};
+    }""", json.loads(source))
+    print(json.dumps(result))
+    browser.close()

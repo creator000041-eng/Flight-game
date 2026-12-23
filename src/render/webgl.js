@@ -42,6 +42,12 @@ float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h
 // Periodic, world-anchored mineral grains and mottled ground.
 float gh3(vec3 p,float period){p=mod(p,period);p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float gn3(vec3 p,float period){vec3 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(mix(gh3(i,period),gh3(i+vec3(1,0,0),period),q.x),mix(gh3(i+vec3(0,1,0),period),gh3(i+vec3(1,1,0),period),q.x),q.y),mix(mix(gh3(i+vec3(0,0,1),period),gh3(i+vec3(1,0,1),period),q.x),mix(gh3(i+vec3(0,1,1),period),gh3(i+vec3(1,1,1),period),q.x),q.y),q.z);}
+// Four ALU hashes rather than eight 3D corner samples for horizontal
+// terrain. Wrap the lattice, not just the input, so both sides of
+// each world-coordinate period interpolate to the same value.
+float tnHash(vec2 p,float period){vec3 a=fract(vec3(mod(p,period),mod(p.x+p.y,period))*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
+float tn(vec2 q,float cell,float span){float period=span/cell;vec2 p=q/cell,i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(tnHash(i,period),tnHash(i+vec2(1.,0.),period),f.x),mix(tnHash(i+vec2(0.,1.),period),tnHash(i+vec2(1.,1.),period),f.x),f.y);}
+float terrainBand(float cell,float footprint){return 1.-smoothstep(cell*.10,cell*.42,footprint);}
 float mist(vec2 p,float y){float weather=n(p/18000.+vec2(13.,81.));float patch=smoothstep(.31,.67,weather)*smoothstep(.18,.57,n(p/6300.+vec2(5.,17.)));float ceiling=400.+1750.*n(p/11000.+vec2(19.,23.));float low=exp(-max(y-100.,0.)/max(160.,ceiling*.48));float yNorm=(y-ceiling)/(160.+ceiling*.22);float layer=exp(-yNorm*yNorm);return patch*(.000092*low+.000060*layer);}
 float lodThreshold(vec2 p){
  vec2 a=mod(floor(p),2.),b=mod(floor(p*.5),2.);
@@ -79,22 +85,57 @@ if(landPass>.5&&underSea<.5&&rangeM>22000.&&f>.998){
  gl_FragColor=vec4(mix(clamp(surface,0.,1.),fog,.995),effectAlpha);return;
 }
 
-if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detailXZ.y);float pixelFoot=max(.004,opticalD/max(100.,groundPixels)*1.9);float cliffWeight=0.;float landLight=1.;${derivatives?`if(groundMaterial>.001&&groundTextures>.5){vec3 ddx=dFdx(materialPos),ddy=dFdy(materialPos);vec3 nn=cross(ddx,ddy);float lenN=max(length(nn),.0000001);cliffWeight=1.-smoothstep(.30,.78,abs(nn.y)/lenN);vec3 normLand=nn/lenN;if(normLand.y<0.)normLand=-normLand;landLight=mix(1.,.77+.37*max(0.,dot(normLand,sunDir)),groundMaterial*dayLight);pixelFoot=max(.004,max(length(ddx),length(ddy)));}`:''}if(surfaceDetail>.5&&d<6500.&&(groundMaterial>.001||waterMask>.05||d>150.)){float nearFade=1.-smoothstep(700.,6500.,d);if(waterMask>.25){vec2 q=mod(detailXZ,8192.);float wave=sin(q.x*.022+q.y*.013+worldTime*.7)*sin(q.y*.047-q.x*.021-worldTime*.4);surface+=vec3(.012,.019,.023)*wave*nearFade*waterMask;}else if(altitude>0.){vec2 q=mod(detailXZ,8192.);float grain=n(q/9.);surface*=1.+(grain-.5)*.11*nearFade;}}// Cheap, stable landscape-scale variation visible from the aircraft,
- // overlapping the existing close-range mineral grains without UV seams.
+if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detailXZ.y);float pixelFoot=max(.004,opticalD/max(100.,groundPixels)*1.9);float cliffWeight=0.;float landLight=1.;${derivatives?`if(landPass>.5&&groundTextures>.5){vec3 ddx=dFdx(eyeDelta),ddy=dFdy(eyeDelta);vec3 nn=cross(ddx,ddy);float lenN=max(length(nn),.0000001);cliffWeight=1.-smoothstep(.30,.78,abs(nn.y)/lenN);vec3 normLand=nn/lenN;if(normLand.y<0.)normLand=-normLand;landLight=mix(1.,.77+.37*max(0.,dot(normLand,sunDir)),groundMaterial*dayLight);pixelFoot=max(.004,max(length(ddx),length(ddy)));}`:''}if(surfaceDetail>.5&&d<6500.&&(groundMaterial>.001||waterMask>.05||d>150.)){float nearFade=1.-smoothstep(700.,6500.,d);if(waterMask>.25){vec2 q=mod(detailXZ,8192.);float wave=sin(q.x*.022+q.y*.013+worldTime*.7)*sin(q.y*.047-q.x*.021-worldTime*.4);surface+=vec3(.012,.019,.023)*wave*nearFade*waterMask;}else if(altitude>0.&&!(landPass>.5&&groundTextures>.5&&waterMask<.05&&underSea<.5)){vec2 q=mod(detailXZ,8192.);float grain=n(q/9.);surface*=1.+(grain-.5)*.11*nearFade;}}// Landscape, regional patches and mineral-scale detail share the same
+ // world-space lattice at every LOD and flight/ground transition.
  if(landPass>.5&&groundTextures>.5&&waterMask<.05&&altitude>.02&&underSea<.5){
-  float coverage=(1.-smoothstep(8500.,18500.,rangeM))*(1.-groundMaterial*.65);
+  float coverage=(1.-smoothstep(11000.,30000.,rangeM))*(1.-smoothstep(.88,.995,f));
   if(coverage>.001){
-   vec2 q=mod(worldXZ,8192.);
-   float broad=n(q/128.);
-   float detailFade=1.-smoothstep(4.,20.,pixelFoot);
-   float mottled=detailFade>.001?n(q/32.):.5;
-   float green=smoothstep(.015,.16,v.g-v.r);
-   float texture=(broad-.5)*.21+(mottled-.5)*.19*detailFade;
-   surface*=1.+texture*coverage;
-   surface+=vec3(.012,.031,.008)*(broad-.5)*green*coverage;
+   vec2 q=mod(detailXZ,8192.);
+   float footprint=pixelFoot;
+   float steep=cliffWeight;
+   float green=smoothstep(.015,.16,baseColor.g-baseColor.r)*(1.-steep);
+   float sand=smoothstep(.025,.20,baseColor.r-baseColor.b)*(1.-green)*(1.-steep);
+   float rock=max(steep,1.-max(green,sand));
+   // Large variations aren't multiplied by the near-ground material reveal.
+   float macroFade=terrainBand(512.,footprint);
+   float macro=macroFade>.001?(tn(mod(worldXZ,65536.),512.,65536.)-.5)*macroFade:0.;
+   float midFade=terrainBand(64.,footprint);
+   float mid=midFade>.001?(tn(q+vec2(116.,332.),64.,8192.)-.5)*midFade:0.;
+   float fieldFade=terrainBand(16.,footprint);
+   float field=0.;
+   if(fieldFade>.001)field=(tn(q+vec2(48.,92.),16.,8192.)-.5)*fieldFade;
+   // Cliff detail uses height as well as horizontal position, replacing the
+   // horizontal pattern rather than stacking two competing textures.
+   float relief=macro*.22+mid*.26+field*.24;
+   if(groundTextures>1.5){
+    float stoneFade=terrainBand(4.,footprint);
+    if(stoneFade>.001){
+     float stone;
+     float cliffMix=smoothstep(.25,.75,steep);
+     if(cliffMix<.999)stone=tn(q+vec2(27.,131.),4.,8192.)-.5;
+     else stone=0.;
+     if(cliffMix>.001)stone=mix(stone,gn3(mod(materialPos,8192.)*.25,2048.)-.5,cliffMix);
+     float veins=1.-smoothstep(.10,.32,abs(stone));
+     relief+=(stone*.35+(veins-.5)*.10*rock)*stoneFade;
+    }
+    float fineFade=terrainBand(1.,footprint);
+    if(fineFade>.001){
+     float grain=tn(q+vec2(71.,13.),1.,8192.)-.5;
+     if(steep>.25)grain=mix(grain,gn3(mod(materialPos,8192.),8192.)-.5,smoothstep(.25,.75,steep));
+     relief+=(grain*.35+smoothstep(.18,.44,grain)*.10*rock)*fineFade;
+    }
+    float gritFade=terrainBand(.25,footprint);
+    if(gritFade>.001)relief+=(tn(q,.25,8192.)-.5)*.28*gritFade*(1.-steep*.70);
+    float microFade=terrainBand(.0625,footprint);
+    if(groundTextures>2.5&&microFade>.001)relief+=(tn(q,.0625,8192.)-.5)*.24*microFade*(1.-steep*.70);
+   }
+   vec3 hue=mix(vec3(.065,.045,.024),vec3(.017,.077,.022),green);
+   hue=mix(hue,vec3(.074,.070,.062),rock);
+   // Broad color variation on forest floors, dry sand and exposed stone.
+   surface=clamp(surface*(1.+relief*coverage)+hue*(macro*.8+mid*.65+field*.45)*coverage,0.,1.);
   }
  }
- if(groundTextures>.5&&groundMaterial>.001&&(altitude>.02||underSea>.5)&&waterMask<.25&&opticalD<4500.){
+ if(groundTextures>.5&&groundMaterial>.001&&(altitude>.02||underSea>.5)&&waterMask<.25&&opticalD<4500.&&!(landPass>.5&&waterMask<.05&&underSea<.5)){
 vec3 q=mod(materialPos,8192.);float footprint=pixelFoot;
 float wide=gn3(q*.125,1024.);float patch=gn3(q*.5,4096.);float fade=1.-smoothstep(800.,4500.,opticalD);
 float green=smoothstep(.015,.16,v.g-v.r);float sand=smoothstep(.025,.20,v.r-v.b)*(1.-green);float rock=max(cliffWeight,1.-max(green,sand));
