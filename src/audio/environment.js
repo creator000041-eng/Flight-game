@@ -1,13 +1,6 @@
-// Offline procedural soundscape. A separate, gain-capped effects bus keeps the score in front.
-let nextBubble=0;
-let audioLastUpdate=-Infinity,audioAnimal=null,nextAnimal=0,nextThunder=0,lastAudioStep=-Infinity,audioHabitat='plains',audioHabitatKey='',audioMode='',audioEventCount=0;
+let audioLastUpdate=-Infinity,audioAnimal=null,nextAnimal=0,nextThunder=0,nextBubble=0;
+let audioHabitat='plains',audioHabitatKey='',audioMode='';
 function noteAudioAnimal(kind,x,y,z){if(!active||!expSound||swim||!onGround()||kind==='fish'||kind==='ray')return;let d=Math.hypot(x-pos[0],y-pos[1],z-pos[2]);if(d>100||audioAnimal&&audioAnimal.d<=d)return;audioAnimal={kind,x,y,z,d};}
-function audioNoiseBuffer(seconds,seed,decay){let n=Math.floor(ac.sampleRate*seconds),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0),v=0,r=seed|0;for(let i=0;i<n;i++){r=(Math.imul(r,1664525)+1013904223)|0;let w=(r>>>0)/2147483648-1;v=decay*v+(1-decay)*w;d[i]=Math.max(-1,Math.min(1,v*2.1+w*.10));}let fade=Math.min(Math.floor(ac.sampleRate*.025),Math.floor(n/2));for(let i=0;i<fade;i++){let k=i/fade;d[i]*=k;d[n-1-i]*=k;}return b;}
-function audioPanner(dest){if(!ac.createPanner)return null;let p=ac.createPanner();p.panningModel=spatialAudio?'HRTF':'equalpower';p.distanceModel='inverse';p.rolloffFactor=0;p.setPosition(0,0,-2);p.connect(dest);return p;}
-function audioDirection(p,x,y,z){if(!p)return;let len=Math.max(1,Math.hypot(x,y,z)),now=ac.currentTime,px=x/len*3,py=y/len*3,pz=-z/len*3;if(p.positionX){p.positionX.setTargetAtTime(px,now,.20);p.positionY.setTargetAtTime(py,now,.20);p.positionZ.setTargetAtTime(pz,now,.20);}else p.setPosition(px,py,pz);}
-function initEnvAudio(){if(!ac||expAudio)return;try{let bus=ac.createGain(),limit=ac.createDynamicsCompressor(),context=ac.createBiquadFilter();bus.gain.value=0;limit.threshold.value=-26;limit.knee.value=10;limit.ratio.value=8;limit.attack.value=.018;limit.release.value=.35;context.type='lowpass';context.frequency.value=1600;context.Q.value=.25;bus.connect(context);context.connect(limit);limit.connect(audioMaster||ac.destination);let sources=[];for(let [type,decay,cutoff,seed] of [['wind',.96,500,7],['rain',.55,1350,19],['water',.87,950,29],['forest',.90,620,41],['underwater',.985,170,52],['cabin',.992,135,67],['sand',.78,720,81],['coast',.98,380,93],['insects',.68,1250,105]]){let src=ac.createBufferSource(),filter=ac.createBiquadFilter(),g=ac.createGain();src.buffer=audioNoiseBuffer(4.7,seed,decay);src.loop=true;filter.type=type==='insects'?'bandpass':'lowpass';filter.frequency.value=cutoff;filter.Q.value=type==='insects'?1.1:.32;g.gain.value=0;src.connect(filter);filter.connect(g);let p=['wind','water','forest','coast','insects'].includes(type)?audioPanner(bus):null;if(p)g.connect(p);else g.connect(bus);src.start(0,seed%4);sources.push({type,src,filter,gain:g,p});}expAudio={sources,bus,context,noise:audioNoiseBuffer(2.8,251,.78)};}catch(e){expAudio={sources:[]};}}
-function audioProfile(modeName,habitat,velocity,weather,wind,water,under,cock,t){let flight=modeName==='flight'||modeName==='landing'||modeName==='takeoff',grounded=modeName==='walk'||modeName==='landed',v=clamp(Math.log1p(Math.max(0,velocity)/65)/4,0,1),gust=.80+.20*Math.sin(t*.65),wet=weather.kind==='Rain'||weather.kind==='Thunderstorm',forest=['forest','tropical','wetland'].includes(habitat),dry=habitat==='desert',cold=habitat==='cold'||habitat==='mountain';if(under)return {wind:0,rain:0,water:.065,forest:0,underwater:.115,cabin:0,sand:0,coast:0,insects:0};return {wind:(flight?.045+.11*v: .020+Math.min(.04,wind*.0014))*gust*(cock?.27:1)*(cold?1.15:1),rain:(wet?.06*weather.strength:weather.kind==='Snow'?.014*weather.strength:0)*(cock?.4:1),water:grounded?water*.85:0,forest:grounded&&forest?.052*(.7+.3*Math.sin(t*.37)):grounded&&habitat==='plains'?.015:0,underwater:0,cabin:flight&&cock?.025+.025*v:0,sand:dry||weather.kind==='Sandstorm'?(grounded?.038:.025)*(.5+weather.strength*.5)*(cock?.28:1):0,coast:grounded&&habitat==='coast'?.035*(.65+.35*Math.sin(t*.45)):0,insects:grounded&&['tropical','wetland','forest'].includes(habitat)?.015:0};}
-let ambientWater={x:Infinity,z:Infinity,t:-Infinity,level:0,dir:[0,0]};
 function stationHabitat(x,z){
  const s=outpostAt(x,z);
  if(!s)return '';
@@ -16,17 +9,109 @@ function stationHabitat(x,z){
  if(s===stations.ice||s===stations.peak)return 'cold';
  return '';
 }
-function updateEnvAudio(){if(!ac||ac.state!=='running')return;audioLastUpdate=performance.now();if(!expSound&&!expAudio)return;initEnvAudio();if(!expAudio?.bus)return;let enable=expSound&&active&&!expUI&&ambienceLevel>0,now=ac.currentTime,x=pos[0],z=pos[2],key=Math.floor(x/250)+','+Math.floor(z/250);if(enable&&key!==audioHabitatKey){audioHabitatKey=key;audioHabitat=animalHabitat(region(x,z));}if(enable&&onGround()&&!swim&&(audioLastUpdate-ambientWater.t>2400||Math.hypot(x-ambientWater.x,z-ambientWater.z)>16)){ambientWater={x,z,t:audioLastUpdate,level:0,dir:[0,0]};for(let [dx,dz] of [[0,0],[12,0],[-12,0],[0,12],[0,-12],[28,0],[-28,0],[0,28],[0,-28],[55,0],[-55,0],[0,55],[0,-55]]){if(waterAt(x+dx,z+dz)>.15||seaDepth(x+dx,z+dz)>1){ambientWater.level=.085*(1-Math.hypot(dx,dz)/85);ambientWater.dir=[dx,dz];break;}}}let cock=cockpit&&mode==='flight',velocity=riding?bikeSpeed:speed,v=clamp(Math.log1p(Math.max(0,velocity)/(riding?12:65))/4,0,1),weights=audioProfile(mode,stationHabitat(x,z)||audioHabitat,velocity,worldWeather,riding?Math.hypot(windX-bikeSpeed*Math.sin(yaw),windZ-bikeSpeed*Math.cos(yaw)):Math.hypot(windX,windZ),ambientWater.level,!!swim,cock,now),sum=Object.values(weights).reduce((a,b)=>a+b,0),scale=Math.min(1,.18/Math.max(.001,sum));let mix=Math.min(.32,ambienceLevel/100*.42);if(musicEnabled&&musicLevel>0)mix=Math.min(mix,.16*musicLevel/85);expAudio.bus.gain.setTargetAtTime(enable?mix:0,now,.24);expAudio.context.frequency.setTargetAtTime(swim?330:cock?620:1600,now,.6);for(let s of expAudio.sources){s.gain.gain.setTargetAtTime(enable?weights[s.type]*scale:0,now,.55);if(s.type==='wind')s.filter.frequency.setTargetAtTime(cock?175:280+v*440,now,.6);if(s.type==='water')s.filter.frequency.setTargetAtTime(swim?180:950,now,.6);if(s.p){let model=spatialAudio?'HRTF':'equalpower';if(s.p.panningModel!==model)s.p.panningModel=model;if(s.type==='wind')audioDirection(s.p,windX-(riding?bikeSpeed*Math.sin(yaw):0),.2,windZ-(riding?bikeSpeed*Math.cos(yaw):0));else if(s.type==='water'||s.type==='coast')audioDirection(s.p,ambientWater.dir[0],-.5,ambientWater.dir[1]);else audioDirection(s.p,-2,.4,1);}}
-if(!enable)return;
- if(swim&&now>=nextBubble){
-  nextBubble=now+3.5+Math.random();
-  audioCue('splash',.023,.45,0,1,.4);
+
+// Stagger terrain probes. Keep a world position so direction follows the listener.
+const waterProbes=[[0,0],[10,0],[-10,0],[0,10],[0,-10],[29,0],[-29,0],[0,29],[0,-29],[45,45],[-45,45],[45,-45],[-45,-45]];
+let waterIndex=0,shore=null,probeX=Infinity,probeZ=Infinity,probesLeft=0;
+function nearbyWater(x,z){
+ if(shore&&Math.hypot(x-shore.x,z-shore.z)>82)shore=null;
+ if(Math.hypot(x-probeX,z-probeZ)>3){
+  probeX=x;probeZ=z;probesLeft=waterProbes.length;
  }
- if(audioMode!==mode+(swim?':swim':'') ){if(swim||audioMode.endsWith(':swim'))audioCue('splash',.06,.65,0,0,1);else if(mode==='landed'&&audioMode==='landing')audioCue('impact',.045,.65,0,-1,0);audioMode=mode+(swim?':swim':'');}if(audioAnimal&&audioAnimal.d<100&&now>=nextAnimal&&!swim&&onGround()){let a=audioAnimal;nextAnimal=now+6+Math.random()*9;animalCall(a);}if(worldWeather.storm>.5&&now>=nextThunder){nextThunder=now+16+Math.random()*18;audioCue('thunder',.075,1.8,windX,1,windZ);}}
-function audioCue(kind,vol,d,x,y,z){if(!ac||!expSound||!active||!expAudio?.bus||ac.state!=='running'||audioEventCount>=5)return;try{let t=ac.currentTime,src=ac.createBufferSource(),filter=ac.createBiquadFilter(),g=ac.createGain(),p=spatialAudio?audioPanner(expAudio.bus):null;src.buffer=expAudio.noise;src.playbackRate.value=kind==='thunder'?.48:kind==='splash'?.85:1.15;filter.type='lowpass';filter.frequency.value=kind==='thunder'?115:kind==='impact'?230:kind==='sand'?620:kind==='snow'?460:kind==='splash'?850:kind==='gravel'?1050:720;filter.Q.value=.35;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.055,d*.25));g.gain.exponentialRampToValueAtTime(.0001,t+d);src.connect(filter);filter.connect(g);g.connect(p||expAudio.bus);audioDirection(p,x,y,z);audioEventCount++;src.start(t,Math.random()*.45);src.stop(t+d+.02);src.onended=()=>{audioEventCount=Math.max(0,audioEventCount-1);src.disconnect();filter.disconnect();g.disconnect();p?.disconnect();};}catch(e){}}
-function audioFootstep(impact){if(!ac||swim||mode!=='walk'||ac.currentTime-lastAudioStep<.13)return;lastAudioStep=ac.currentTime;let kind=audioHabitat==='cold'?'snow':audioHabitat==='desert'?'sand':audioHabitat==='mountain'?'gravel':impact?'impact':'earth';audioCue(kind,impact?.085:.048,impact?.32:.18,0,-1,0);}
-function animalCall(a){if(audioEventCount>=5||!expAudio?.bus)return;let type=a.kind,bird=['bird','eagle','gull'].includes(type),small=['fox','rabbit','penguin','turtle'].includes(type);if(type==='rabbit'||type==='turtle')return;let base=bird?450:type==='elephant'?72:type==='wolf'?170:type==='bear'?95:type==='seal'?160:small?230:135,d=bird?.45:type==='wolf'?1.4:.85,vol=.045*Math.max(.06,1-a.d/110);try{let t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter(),p=spatialAudio?audioPanner(expAudio.bus):null;o.type=bird?'sine':'triangle';o.frequency.setValueAtTime(base*.86,t);o.frequency.exponentialRampToValueAtTime(base*1.14,t+d*.28);o.frequency.exponentialRampToValueAtTime(base*.67,t+d*.86);f.type='lowpass';f.frequency.value=bird?800:420;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+d*.22);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(f);f.connect(g);g.connect(p||expAudio.bus);audioDirection(p,a.x-pos[0],a.y-pos[1],a.z-pos[2]);audioEventCount++;o.start(t);o.stop(t+d+.03);o.onended=()=>{audioEventCount=Math.max(0,audioEventCount-1);o.disconnect();f.disconnect();g.disconnect();p?.disconnect();};}catch(e){}}
-function sonicSound(){audioCue('thunder',.11,.7,0,0,-1);}
-window.addEventListener('pagehide',saveExp);document.addEventListener('visibilitychange',()=>{if(document.hidden){if(active)window.onblur();saveProgress();saveExp();}});
-
-
+ for(let i=0;i<2&&probesLeft>0;i++){
+  probesLeft--;
+  const [dx,dz]=waterProbes[waterIndex++%waterProbes.length];
+  const a=x+dx,b=z+dz;
+  if(shore&&Math.hypot(dx,dz)>=Math.hypot(shore.x-x,shore.z-z))continue;
+  const k=region(a,b),h=naturalHeight(a,b);
+  const pool=h>0?hydrology(a,b,h,k):null;
+  if(h<=0||pool?.depth>.03)shore={x:a,z:b,river:pool?.kind===0};
+ }
+ return shore;
+}
+function fallsVector(x,z){
+ let dx=7260-x,dz=7470-z;
+ for(const s of lmList){
+  if(s.kind!=='falls'||!s.edge)continue;
+  const e=s.edge;
+  const t=clamp(((x-e.x)*e.dx+(z-e.z)*e.dz)/(e.L*e.L),.12,.87);
+  const bend=riverBend(e,t)/e.L;
+  const a=e.x+e.dx*t-e.dz*bend-x,b=e.z+e.dz*t+e.dx*bend-z;
+  if(a*a+b*b<dx*dx+dz*dz){dx=a;dz=b}
+ }
+ return [dx,2,dz];
+}
+function forestVector(x,z){
+ let nearest=6400,dir=[-12,5,8];
+ for(const tree of groundColliders){
+  if(!tree.treeHeight)continue;
+  const dx=tree.x-x,dz=tree.z-z,d=dx*dx+dz*dz;
+  if(d<nearest){nearest=d;dir=[dx,tree.treeHeight*.6,dz]}
+ }
+ return dir;
+}
+const climates={
+ forest:[.056,1150],tropical:[.082,2600],wetland:[.068,1850],cold:[.054,410],
+ mountain:[.042,710],desert:[.064,1420],coast:[.094,370],plains:[.035,850]
+};
+function updateEnvAudio(){
+ if(!ac||ac.state!=='running')return;
+ audioLastUpdate=performance.now();
+ initEnvAudio();
+ const {env,game}=expAudio,now=ac.currentTime;
+ const playing=active&&!expUI,enabled=playing&&expSound&&ambienceLevel>0;
+ const ground=onGround(),outdoors=enabled&&ground&&!swim,cock=cockpit&&mode==='flight';
+ const [x,y,z]=pos,key=Math.floor(x/96)+','+Math.floor(z/96);
+ if(playing&&key!==audioHabitatKey){audioHabitatKey=key;audioHabitat=animalHabitat(region(x,z))}
+ const habitat=stationHabitat(x,z)||audioHabitat;
+ targetAudio(env.gain.gain,enabled?ambienceLevel/100:0,.15);
+ targetAudio(game.gain.gain,playing?gameplayLevel/100:0,crashed?.48:.12);
+ for(const bus of [env,game])targetAudio(bus.filter.frequency,swim?440:cock?2200:11000,.3);
+ movementAudio(playing&&gameplayLevel>0,now,habitat);
+ const velocity=riding?bikeSpeed:ground?Math.hypot(walkVX,walkVZ):speed;
+ const wx=windX-velocity*Math.sin(yaw),wz=windZ-velocity*Math.cos(yaw);
+ const heightFactor=clamp(y/8500,0,1);
+ // Flight speed is already air-relative. Keep the wind soft even at Mach speeds.
+ const wind=ground?clamp(Math.log1p(Math.hypot(wx,wz)/24)/3.6,0,1)
+                  :clamp(Math.log1p(Math.max(0,speed)/65)/3.6,0,1);
+ const gust=.89+.08*Math.sin(now*.69)+.03*Math.sin(now*1.87);
+ const airGain=(ground?.035+wind*.25:.018+wind*.085)*gust*(1-.42*heightFactor)*(cock?.38:1);
+ loopVoice('wind',env,enabled&&!swim?airGain:0,ground?240+950*wind+350*heightFactor:220+520*wind+120*heightFactor,.7+wind,[wx,.4,wz]);
+ const [level,freq]=climates[habitat]||climates.plains;
+ const storm=worldWeather.strength;
+ const wet=['Rain','Thunderstorm'].includes(worldWeather.kind);
+ loopVoice('weather',env,enabled&&!swim?(outdoors?level:0)+storm*(wet?.12:.046):0,
+  wet&&storm>.2?3200:freq,1+.04*Math.sin(now*.5));
+ const wooded=['forest','wetland','tropical'].includes(habitat);
+ loopVoice('forest',env,outdoors&&wooded?.23:0,habitat==='tropical'?8800:5700,.97,outdoors&&wooded?forestVector(x,z):[0,1,1]);
+ const water=outdoors?nearbyWater(x,z):null;
+ const bank=water?[water.x-x,-1,water.z-z]:[0,-1,0];
+ const strength=water?1-smooth(2,82,Math.hypot(...bank)):0;
+ loopVoice('river',env,strength*(water?.river?.17:.10)*(.86+.14*Math.sin(now*1.7)),water?.river?1820:650,1.32,bank);
+ const falls=outdoors?fallsVector(x,z):[500,0,0];
+ loopVoice('falls',env,.24*(1-smooth(12,280,Math.hypot(...falls))),620,.84,falls);
+ loopVoice('depth',env,enabled&&swim?.21:0,165,.61);
+ if(!playing)return;
+ const state=swim?'swim':mode;
+ if(audioMode!==state){
+  if(swim||audioMode==='swim')cue('water',.21,.48,2900,.78);
+  audioMode=state;
+ }
+ if(!enabled)return;
+ if(swim&&now>=nextBubble){nextBubble=now+2+Math.random()*3;cue('water',.13,.38,950,.66,[0,1,1])}
+ if(outdoors&&audioAnimal&&now>=nextAnimal){
+  const a=audioAnimal;
+  if(!['rabbit','turtle'].includes(a.kind)){
+   const bird=['bird','eagle','gull'].includes(a.kind);
+   const pitch=bird?900:({elephant:72,wolf:170,bear:95,seal:160})[a.kind]||230;
+   cue('',.095*(1-a.d/110),bird?.46:1.05,2100,1,[a.x-x,a.y-y,a.z-z],pitch);
+   nextAnimal=now+5+Math.random()*9;
+  }
+ }
+ if(worldWeather.storm>.5&&now>=nextThunder){
+  nextThunder=now+14+Math.random()*18;
+  cue('rumble',.23,1.9,155,.48,[windX,2,windZ]);
+ }
+}
+window.addEventListener('pagehide',saveExp);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(active)window.onblur();saveProgress();saveExp();}});

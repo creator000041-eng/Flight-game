@@ -1,27 +1,63 @@
 function drawLandingGear(camera){if(mode!=="landed"&&mode!=="walk"&&!(mode==="landing"&&landing.t>landing.alignEnd&&pos[1]-landing.y<18))return;let p=mode==="walk"&&park?park.p:pos,heading=mode==="walk"&&park?park.yaw:yaw,cs=Math.cos(heading),sn=Math.sin(heading),key=(mode==="landing"?p.map(v=>Math.round(v*4)/4).join(","):p.join(","))+":"+heading+":"+(groundLeaves.get(Math.floor(p[0]/60)+","+Math.floor(p[2]/60)+",60")?.segments||0);if(key!==gearKey){if(gearMesh)gl.deleteBuffer(gearMesh.b);let a=[],col=[.30,.34,.36];function post(x,z,top,bottom,r){for(let i=0;i<8;i++){let t=i*Math.PI/4,u=(i+1)*Math.PI/4,A=[x+Math.cos(t)*r,top,z+Math.sin(t)*r],B=[x+Math.cos(u)*r,top,z+Math.sin(u)*r],C=[x+Math.cos(u)*r,bottom,z+Math.sin(u)*r],D=[x+Math.cos(t)*r,bottom,z+Math.sin(t)*r];tri(a,A,B,C,col);tri(a,A,C,D,col)}}for(let [lx,lz] of [[0,3],[-2.3,-4],[2.3,-4]]){let x=lx*cs+lz*sn,z=-lx*sn+lz*cs,y=mode==="landing"?Math.min(p[1]-1.2,Math.max(p[1]-3.8,walkGround(p[0]+x,p[2]+z))):walkGround(p[0]+x,p[2]+z);post(x,z,p[1]-.32,y+.14,.15);post(x,z,y+.18,y-.12,.64);for(let i=0;i<8;i++){let t=i*Math.PI/4,u=(i+1)*Math.PI/4;tri(a,[x,y+.18,z],[x+Math.cos(t)*.64,y+.18,z+Math.sin(t)*.64],[x+Math.cos(u)*.64,y+.18,z+Math.sin(u)*.64],col)}}gearMesh=mesh(a);gearMesh.local=true;gearMesh.x0=p[0];gearMesh.z0=p[2];gearKey=key;}draw(gearMesh)}
-// Project the nearest tree crowns onto the terrain mesh in camera space.
-// Eight entries keep the extra work bounded and avoid another render pass.
+// Eight shared contact slots for trees, rocks and structure footprints.
+// Size >=1024 packs structure height and half-width; no new uniforms.
 const canopySlots=Array.from({length:8},(_,i)=>gl.getUniformLocation(program,'treeShade['+i+']'));
-function updateCanopy(camera,grounded){
- if(!grounded||cfg.groundTextures<3)return;
+function groundShadowSources(colliders,camera,solids=[]){
  const near=[];
- for(const p of groundColliders){
-  if(!p.treeHeight)continue;
-  const x=p.x-camera[0],z=p.z-camera[2],d=x*x+z*z;
-  if(d>1024)continue;
+ for(const list of [colliders,solids])for(const p of list){
+  if(!p.treeHeight&&!p.rock&&!p.sx)continue;
+  const x=p.x-camera[0],z=p.z-camera[2];
+  const dx=p.sx?Math.max(0,Math.abs(x)-p.sx):x,dz=p.sx?Math.max(0,Math.abs(z)-(p.sz||p.sx)):z;
+  const d=p.sx&&!p.sz?Math.max(0,Math.hypot(x,z)-p.sx)**2:dx*dx+dz*dz;
+  if(d>1936)continue;
   let i=near.length;
   while(i>0&&near[i-1].d>d)i--;
   if(i>=8)continue;
-  near.splice(i,0,{x,z,d,h:p.treeHeight});
+  const size=p.sx?1024+32*Math.round(2*Math.max(.5,Math.min(48,p.height||6)))+p.sx:p.treeHeight||-p.rock;
+  near.splice(i,0,{x,z,d,size,depth:p.sx?p.sz||0:0});
   if(near.length>8)near.pop();
  }
+ return near;
+}
+function foundationSources(camera){
+ const solids=[],x=camera[0],z=camera[2];
+ const box=(s,a,b,sx,sz,height=6)=>solids.push({x:s.x+a,z:s.z+b,sx,sz,height});
+ const round=(s,a,b,r,height)=>solids.push({x:s.x+a,z:s.z+b,sx:r,sz:0,height});
+ const town=townAt(x,z,52);
+ if(town)for(const p of town.buildings)box(town,p.x,p.z,p.sx,p.sz,(p.h||6)+1.5);
+ if(town&&workshop(town))box(town,0,0,5,4,4);
+ const site=outpostAt(x,z);
+ if(site){
+  if(site.rescue){box(site,-34,32,5,2.8,2.4);box(site,41,40,3,3,3);}
+  else{
+   box(site,-12,44,7,5);box(site,28,41,7,4);box(site,-54,34,2,1.5,3);box(site,-30,36,1.4,1.3,15);
+   if(site.ruins){round(site,-20,-32,1.75,7.5);round(site,20,-32,1.75,7.5);if(site!==stations.vault)box(site,0,-33,4.2,1.65);}
+   if(site.lens)box(site,0,-33,3,3.6,7);
+   if(site.trail){const [a,,b]=site.trail.at(-1);box(site,a,b+10,5,4);}
+  }
+ }
+ for(const s of lmList){
+  if(Math.abs(s.x-x)>100||Math.abs(s.z-z)>100)continue;
+  if(s.kind==='observatory'){round(s,0,-17,11,19);round(s,-13,13,1.4,8);round(s,13,13,1.4,8);}
+  if(s.kind==='temple'){for(const a of [-22,-11,11,22])for(const b of [-17,17])round(s,a,b,2.9,17);for(const a of [-22,22])for(const b of [-10,0,10])box(s,a,b,2.5,4,7);}
+  if(s.kind==='arch')for(const a of [-19,19])round(s,a,-17,5,19);
+  if(s.kind==='monolith')for(let j=0;j<5;j++)round(s,17*Math.sin(j*Math.PI*2/5),17*Math.cos(j*Math.PI*2/5),2.8,13+j*3);
+ }
+ return solids;
+}
+function updateCanopy(camera,grounded){
+ if(!grounded||cfg.groundTextures<2)return;
+ const near=groundShadowSources(groundColliders,camera,foundationSources(camera));
  for(let i=0;i<8;i++){
   const t=near[i];
-  if(t)gl.uniform4f(canopySlots[i],t.x,t.z,t.h,(1-smooth(18,32,Math.sqrt(t.d)))*(1-smooth(3,8,i)));
-  else gl.uniform4f(canopySlots[i],0,0,1,0);
+  if(t){
+   const weight=(1-smooth(26,44,Math.sqrt(t.d)))*(1-smooth(5,9,i));
+   // Quarter-metre half-depth for boxes, zero for cylinders; fraction is fade.
+   gl.uniform4f(canopySlots[i],t.x,t.z,t.size,t.size>=1024?Math.round(t.depth*4)+weight*.99:weight);
+  }else gl.uniform4f(canopySlots[i],0,0,1,0);
  }
 }
-function drawGroundScenery(leaves){const sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=cfg.groundRange*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){requestScene("ground",key,tile,m);made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)for(let p of g.colliders)if(Math.abs(p.x-pos[0])<nearRange&&Math.abs(p.z-pos[2])<nearRange)groundColliders.push(p);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
+function drawGroundScenery(leaves){const sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){requestScene("ground",key,tile,m);made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)for(let p of g.colliders)if(Math.abs(p.x-pos[0])<nearRange&&Math.abs(p.z-pos[2])<nearRange)groundColliders.push(p);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
  const fraction=fade*Math.min(1,(sceneTime-g.revealStart)/650);
  if(fraction<1)gl.uniform1f(u.sceneryReveal,fraction);
  draw(g);

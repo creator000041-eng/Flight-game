@@ -24,7 +24,11 @@ function changeGuide(enabled){
 $('skipIntro').onclick=()=>changeGuide(false);
 $('routeSwitch').onclick=()=>changeGuide(!guideOn);
 $('returnRoute').onclick=()=>{reset(true);if(!progress.claimed.lumen&&!shipMaxed())changeGuide(true);start()};
-function syncSession(){if(!active)saveLocation();
+function syncRecording(){
+ document.body.classList.toggle('recording',recordingMode);
+ if(recordingMode&&gain&&ac)targetAudio(gain.gain,0,.055);
+}
+function syncSession(){syncRecording();if(!active)saveLocation();
  document.body.classList.toggle('playing',active);
  menu.classList.toggle('inSession',begun);
  refreshRoute();

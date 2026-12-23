@@ -37,7 +37,7 @@ function graze(dx,dz){
   const keep=.97*Math.sqrt(1-closing*closing);
   bikeSpeed*=keep;
   if(ride.air)ride.horizontal*=keep;
-  audioFootstep(true);
+  audioImpact('hit',bikeSpeed*Math.abs(closing));
  }
  ride.scrape=.18;
  return true;

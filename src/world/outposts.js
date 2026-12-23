@@ -27,6 +27,7 @@ Object.assign(stations,{
  vault:{name:'Vault of Tides',x:120000,y:864,z:-260000,ruins:true}
 });
 const stationList=Object.values(stations);
+const diveShores=stationList.filter(s=>s.sea);
 const runways=stationList.filter(s=>s.strip);
 // Keep a full terrain cell of flat shoulder beyond the pavement. Otherwise
 // a triangle interpolating from outside the grade can bury the threshold.

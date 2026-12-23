@@ -1,4 +1,4 @@
-function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walkGround(X+x,Z+z):ground(X+x,Z+z),shade=(c,f)=>c.map(v=>v*f);function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){let a=[x-sx,y,z-sz],b=[x+sx,y,z-sz],c=[x+sx,y,z+sz],d=[x-sx,y,z+sz],e=[x-sx,y+h,z-sz],f=[x+sx,y+h,z-sz],g=[x+sx,y+h,z+sz],j=[x-sx,y+h,z+sz];quad(a,b,f,e,shade(col,.82));quad(b,c,g,f,shade(col,.68));quad(c,d,j,g,shade(col,.90));quad(d,a,e,j,shade(col,.76));quad(e,f,g,j,col);}
+function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walkGround(X+x,Z+z):ground(X+x,Z+z),shade=artShade;function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){let a=[x-sx,y,z-sz],b=[x+sx,y,z-sz],c=[x+sx,y,z+sz],d=[x-sx,y,z+sz],e=[x-sx,y+h,z-sz],f=[x+sx,y+h,z-sz],g=[x+sx,y+h,z+sz],j=[x-sx,y+h,z+sz];quad(a,b,f,e,shade(col,.82));quad(b,c,g,f,shade(col,.68));quad(c,d,j,g,shade(col,.90));quad(d,a,e,j,shade(col,.76));quad(e,f,g,j,col);}
 let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
@@ -13,11 +13,13 @@ let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58]
 roof=[[.13,.245,.293],[.64,.228,.13],[.15,.345,.325]][style];
  const accent=[[.146,.29,.239],[.63,.255,.143],[.68,.55,.39],[.18,.24,.31],[.33,.48,.44]][p.district];
  roof=roof.map((a,i)=>a*.28+accent[i]*.72);
- if(s.id==='lumen'&&p.index%3===0)roof=[.66,.236,.132];
+ if(s.id==='lumen')roof=p.index===0||p.index===4?[.31,.175,.105]:[.165,.213,.218];
+ roof=artMaterial(16,roof);
 let color=walls[Math.floor(hash(s.i+p.index*113,s.j+97)*walls.length)];const plaster=[[.46,.335,.235],[.85,.687,.51],[.82,.78,.67],[.51,.56,.59],[.56,.36,.235]][p.district];
- color=color.map((v,i)=>v*.25+plaster[i]*.67+palette[i]*.08);if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
+ const localPlaster=geologyColor(biome,plaster,.23);
+ color=artMaterial(14,s.id==='lumen'?(p.index%3===0?[.62,.56,.45]:[.55,.49,.39]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
  for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
- block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,[.32,.29,.25]);block(x-sx+1.1,floor,z,.55,1.15,1.8,[.33,.25,.17]);block(x+sx-1.2,floor,z,.65,.72,1.25,[.38,.31,.23]);}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6],E=[x-sx-.6,top+3.8,z],F=[x+sx+.6,top+3.8,z];const timber=[.25,.178,.13],trim=[.78,.68,.49],windowColor=p.index%2?[.91,4.,.36]:[.27,.44,.5];
+ block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,[.32,.29,.25]);block(x-sx+1.1,floor,z,.55,1.15,1.8,[.33,.25,.17]);block(x+sx-1.2,floor,z,.65,.72,1.25,[.38,.31,.23]);}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6],E=[x-sx-.6,top+3.8,z],F=[x+sx+.6,top+3.8,z];const timber=artMaterial(18,[.25,.178,.13]),trim=[.78,.68,.49],windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
 if(p.roofKind===0){
  quad(A,B,F,E,roof);quad(E,F,C,D,shade(roof,.8));tri(arr,A,E,D,shade(color,.76));tri(arr,B,C,F,shade(color,.84));
  block(x,top+3.73,z,sx+.72,.26,.24,timber);
@@ -166,7 +168,7 @@ if(grounded){
   for(const sign of [-1,1]){
     let wz=z+sign*sz*.43;
     block(wallX,y+2.15,wz,.13,2.64,1.47,timber);
-    block(wallX+d*.14,y+2.31,wz,.04,2.29,1.28,style===1?[.88,.575,.285]:[.29,.42,.475]);
+    block(wallX+d*.14,y+2.31,wz,.04,2.29,1.28,artMaterial(24,style===1?[.88,.575,.285]:[.29,.42,.475]));
     block(wallX+d*.19,y+2.2,wz,.038,2.49,.07,timber);
     block(wallX+d*.19,y+3.5,wz,.038,.13,1.45,timber);
     block(wallX,y+2.11,wz,.32,.15,1.67,trim);
@@ -228,7 +230,7 @@ if(grounded){
  }
  block(wx,y+2.5,face, .055,1.8,.07,timber);
  block(wx,y+3.35,face,1.25,.085,.07,timber);
- if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],glass);}}}
+ if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],artMaterial(24,glass));}}}
 // Landmark mast and sealed salvage cache in an open central square.
 if(workshop(s)){
  if(!progress.floodlights)lampKit(block,-2.8,s.y+1.17,2);
@@ -237,7 +239,7 @@ if(workshop(s)){
 }
 if(s.id==='lumen'){
  // Radial apron and stone footpath on the level part of the shelf.
- const slate=[.22,.30,.31],rim=[.54,.60,.54],paint=[.97,.68,.29];
+ const slate=artMaterial(20,[.22,.30,.31]),rim=[.54,.60,.54],paint=[.97,.68,.29];
  const pt=(r,a)=>[-50+r*Math.cos(a),202.058,r*Math.sin(a)];
  for(let n=0;n<40;n++){
   const a=n*Math.PI/20,b=(n+1)*Math.PI/20;
@@ -249,7 +251,7 @@ if(s.id==='lumen'){
  if(grounded){
   for(let j=0;j<13;j++){
    const x=-35.05+j*2;
-   block(x,201.89,0,.962,.17,2.08,j%2?[.46,.461,.392]:[.443,.452,.38]);
+   block(x,201.89,0,.962,.17,2.08,artMaterial(20,j%2?[.46,.461,.392]:[.443,.452,.38]));
    for(let d of [-1,1]){
     block(x,201.92,2.28*d,.96,.17,.153,j%4===0?paint:slate);
     if(j===2||j===6||j===9){
@@ -275,7 +277,7 @@ let my=at(21,0);
    const edge=p.z-p.side*(p.sz+2);
    for(let i=1;i<6;i++){
     const z=edge-p.side*(i*.995),y=at(p.x,z);
-    block(p.x,y-.16,z,1.82,.192,.45,i%2?[.47,.403,.304]:[.53,.46,.353]);
+    block(p.x,y-.16,z,1.82,.192,.45,artMaterial(20,i%2?[.47,.403,.304]:[.53,.46,.353]));
    }
   }
  }
@@ -298,31 +300,59 @@ block(cx,y+.83,cz,.3,.055,.045,[.25,.27,.26]);
 block(cx,y,cz,.60,.62,.43,[.19,.23,.24]);block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
 let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;return m;}
 function townGroundKey(s){let m=groundLeaves.get(Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60');return m?'fine'+m.segments:'coarse';}
-// Columns of spray following the spillway. A separate material scrolls
-// vertically, so the edge of the cliff stays put while the water moves.
-let cascadeMesh=null;
+// Broad continuous ribbons over the spillway, with shared vertices and a
+// softly blended foam apron instead of gaps and repeated white stripes.
+let cascadeMesh=null,cascadeFoamMesh=null;
+function cascadeGeometry(){
+ const verts=[],foam=[],{quad}=geometryBuilder(verts);
+ const strips=[[-192,74],[-99,177],[94,31],[158,56]];
+ for(const [start,width] of strips){
+  const parts=Math.ceil(width/6),steps=14;
+  // Precompute each common border once for seamless ribbons and a much
+  // cheaper first appearance; neighbouring columns reuse exact coordinates.
+  const columns=Array.from({length:parts+1},(_,i)=>{
+   const d=start+i*width/parts,h=lumenBed(7260+d,7412),curl=noise((7260+d)/38,7412/38);
+   return Array.from({length:steps+1},(_,j)=>{
+    const t=j/steps,x=d*(1+.115*t*t),z=-58+137*smooth(0,.62,t)+6*t+3*(curl-.5)*t;
+    const floor=lumenBed(7260+x,7470+z);
+    return [x,Math.max(lerp(h+4,171.1,t*t),floor+lerp(8,.2,t)),z];
+   });
+  });
+  const tint=d=>{const k=.88+.12*noise(d/30+30,15);return [.49*k,.68*k,-.70*k];};
+  for(let i=0;i<parts;i++){
+   const a=start+i*width/parts,b=start+(i+1)*width/parts,L=columns[i],R=columns[i+1],col=tint((a+b)*.5);
+   for(let j=0;j<steps;j++)quad(L[j],R[j],R[j+1],L[j+1],col);
+   const baseA=L[steps],baseB=R[steps];
+   function apron(p,d,row){
+    const plume=18+15*noise(d/52+18,25);
+    return [p[0],171.095,p[2]-1+plume*row];
+   }
+   const color=(d,row)=>{
+    const edge=1-smooth(.64,1,row);
+    const strength=(.72+.24*noise(d/18+11,31))*edge;
+    return [.61,2+Math.round(strength*8)+.77,-.79];
+   };
+   function ftri(A,B,C,ca,cb,cc){foam.push(...A,...ca,...B,...cb,...C,...cc);}
+   for(let j=0;j<3;j++){
+    const t=j/3,u=(j+1)/3,A=apron(baseA,a,t),B=apron(baseB,b,t),C=apron(baseB,b,u),D=apron(baseA,a,u);
+    const ca=color(a,t),cb=color(b,t),cc=color(b,u),cd=color(a,u);
+    ftri(A,B,C,ca,cb,cc);ftri(A,C,D,ca,cc,cd);
+   }
+  }
+ }
+ return {verts,foam};
+}
 function drawCascade(){
  if(swim||Math.abs(pos[0]-7260)>6100||Math.abs(pos[2]-7470)>6100)return;
  if(!cascadeMesh){
-  const verts=[],{quad}=geometryBuilder(verts);
-  for(const [base,width] of [[-192,74],[-99,177],[94,31],[158,56]]){
-   const parts=Math.ceil(width/5);
-   for(let i=0;i<parts;i++){
-    const x=base+i*width/parts,X=x+width/parts+.2,seed=hash(33,x|0),shade=.69+.28*seed;
-    const point=(d,j)=>{
-     const h=lumenBed(7260+d,7412);
-     const t=j/12;
-     return [d*(1+.15*t*t),lerp(h+3,167,t*t),-58+80*t+25*t*t+4*seed];
-    };
-    for(let j=0;j<12;j++)quad(point(x,j),point(X,j),point(X,j+1),point(x,j+1),[.56*shade,.92*shade,-shade]);
-    const a=point(x,12),b=point(X,12);
-    const f=seed*36+12;
-    quad([a[0],174,a[2]-9],[b[0],174,b[2]-9],[b[0],171.5,b[2]+f],[a[0],171.5,a[2]+f],[.57,.83,-.82]);
-   }
-  }
-  cascadeMesh=mesh(verts);cascadeMesh.x0=7260;cascadeMesh.z0=7470;cascadeMesh.local=true;
+  const {verts,foam}=cascadeGeometry();
+  cascadeMesh=mesh(verts);cascadeFoamMesh=mesh(foam);
+  for(const m of [cascadeMesh,cascadeFoamMesh]){m.x0=7260;m.z0=7470;m.local=true;}
  }
  draw(cascadeMesh);
+ // The shallow foam is the only translucent piece of the cascade.
+ gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+ draw(cascadeFoamMesh);gl.disable(gl.BLEND);gl.depthMask(true);
 }
 
 function drawTowns(t,grounded){drawCascade();let range=grounded?Math.min(cfg.groundView*1000,Math.max(1800,cfg.groundRange*sceneryZoom*2)):8000;let visible=townList.filter(s=>townDist(s)<range);let here=lumenRange(pos[0],pos[2])<3000?townSite(townCandidate(0,0)):townAt(pos[0],pos[2]);if(here&&!visible.some(s=>s.id===here.id))visible.push(here);visible.sort((a,b)=>townDist(a)-townDist(b));let keep=new Set();for(let s of visible.slice(0,8)){keep.add(s.id);let detail=(grounded||s.id==="lumen")&&townDist(s)<550,tag=(detail?townGroundKey(s):'flight')+':'+!!progress.claimed[s.id]+':'+!!progress.floodlights,entry=townMeshes.get(s.id);if((!entry||entry.tag!==tag)&&t-lastTownBuild>100){lastTownBuild=t;let m=townGeometry(s,detail);if(entry)gl.deleteBuffer(entry.mesh.b);entry={mesh:m,tag};townMeshes.set(s.id,entry);}if(entry)draw(entry.mesh);}for(let [id,entry] of townMeshes)if(!keep.has(id)){gl.deleteBuffer(entry.mesh.b);townMeshes.delete(id);}}

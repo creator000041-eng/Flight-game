@@ -31,7 +31,7 @@ function airAdvance(dt){
   if(y>=Math.max(0,raw)+75)continue;
   const pool=hydrology(x,z,raw,mix[0]),floor=pool&&pool.depth>0?pool.level:terraceHeight(x,z,pool?pool.h:raw);
   if(y<Math.max(0,floor)+radius||townObstacle(x,z,y,5)||stationBlocked(x,z,y,4)||landmarkFlightObstacle(x,y,z)){
-   pos=[x,y,z];distance+=travel*u;crashed=true;active=false;syncSession();cgPlay(false);keys={};
+   pos=[x,y,z];distance+=travel*u;audioImpact('crash',Math.hypot(...airVelocity()));crashed=true;active=false;syncSession();cgPlay(false);keys={};
    document.querySelector('#crashStats').textContent='Impact speed '+Math.round(3.6*Math.hypot(...airVelocity())).toLocaleString()+' km/h · Distance '+(distance/1000).toFixed(2)+' km';
    document.querySelector('#crash').style.display='grid';return;
   }

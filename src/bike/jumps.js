@@ -18,7 +18,7 @@ function landBike(h,slope){
  ride.alt=h;ride.lock=.09;ride.grade=Math.atan(slope);
  ride.compression=Math.min(.14,impact*.014);
  landingBob=Math.min(.14,impact*.014);
- if(impact>1.4)audioFootstep(true);
+ if(impact>1.4)audioImpact('spring',impact);
 }
 function bikeJumpStep(step,dx,dz,h,brake){
  const n=Math.max(1,Math.ceil(step*ride.horizontal/.15)),dtAir=step/n;
