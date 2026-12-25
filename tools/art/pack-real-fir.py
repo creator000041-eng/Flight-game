@@ -1,0 +1,93 @@
+"""Pack the approved Poly Haven derived ground/flight GLBs into Sunward.
+Run from root with the extracted Sunward-Real-Fir-Assets.zip directory:
+  python tools/art/pack-real-fir.py /path/to/extracted
+Uses the existing 6-float vertex format; foliage UVs occupy unused integer
+parts of two colour channels. The original high-density model is not shipped.
+"""
+import base64, io, json, math, struct, sys
+from pathlib import Path
+from collections import defaultdict
+import numpy as np
+from PIL import Image
+ROOT=Path.cwd(); SOURCE=Path(sys.argv[1])
+SIZE=1024; PAD=5
+def load_glb(path):
+    b=path.read_bytes();magic,ver,length=struct.unpack_from('<4sII',b);assert magic==b'glTF' and ver==2 and length==len(b)
+    n,typ=struct.unpack_from('<I4s',b,12);assert typ==b'JSON'
+    doc=json.loads(b[20:20+n]);size,typ=struct.unpack_from('<I4s',b,20+n);assert typ==b'BIN\0'
+    binary=b[28+n:28+n+size]
+    def view(i):
+        v=doc['bufferViews'][i];return v.get('byteOffset',0),v['byteLength']
+    def acc(i):
+        a=doc['accessors'][i];start,_=view(a['bufferView']);width={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4}[a['type']];dtype={5126:'<f4',5125:'<u4',5123:'<u2',5121:'u1'}[a['componentType']]
+        return np.frombuffer(binary,dtype=dtype,count=a['count']*width,offset=start+a.get('byteOffset',0)).reshape(-1,width)
+    def image(mat):
+        m=doc['materials'][mat];tex=m['pbrMetallicRoughness']['baseColorTexture']['index'];im=doc['images'][doc['textures'][tex]['source']]
+        off,n=view(im['bufferView']);return Image.open(io.BytesIO(binary[off:off+n])).convert('RGBA')
+    result=[]
+    for mesh in doc['meshes']:
+        for p in mesh['primitives']:
+            mat=p['material'];a=p['attributes'];pos=acc(a['POSITION']);uv=acc(a['TEXCOORD_0']);ids=acc(p['indices']).reshape(-1,3)
+            result.append((doc['materials'][mat]['alphaMode']=='MASK' if 'alphaMode' in doc['materials'][mat] else False,pos,uv,ids,image(mat)))
+    return result
+models={k:load_glb(SOURCE/f'Fir-{name}.glb') for k,name in [('near','Ground'),('flight','Flight')]}
+tiles={}
+for key,parts in models.items():
+    for leaf,pos,uv,ids,img in parts:
+        if not leaf:continue
+        W,H=img.size
+        for tri in ids:
+            coords=uv[tri];box=(round(float(coords[:,0].min())*W),round(float(coords[:,1].min())*H),round(float(coords[:,0].max())*W),round(float(coords[:,1].max())*H))
+            assert box[2]>box[0] and box[3]>box[1] and 0<=box[0]<box[2]<=W and 0<=box[1]<box[3]<=H,(key,box)
+            tiles[(key,box)]=img.crop(box)
+# Pack individual card rectangles instead of shipping two mostly empty atlases.
+atlas=Image.new('RGBA',(SIZE,SIZE),(53,89,65,1));regions={}
+x=y=row=0
+for k,img in sorted(tiles.items(),key=lambda item:(-item[1].height,-item[1].width,item[0])):
+    w,h=img.size
+    if x+w+PAD*2>SIZE:x=0;y+=row;row=0
+    if y+h+PAD*2>SIZE:raise ValueError('Foliage atlas exceeded fixed budget')
+    padded=np.pad(np.asarray(img),((PAD,PAD),(PAD,PAD),(0,0)),mode='edge')
+    atlas.paste(Image.fromarray(padded),(x,y));regions[k]=(x+PAD,y+PAD,w,h)
+    x+=w+2*PAD;row=max(row,h+2*PAD)
+print('Repacked',len(regions),'cards; occupied height',y+row,'of',SIZE)
+meshes={}
+# Use original ground model height for matching all tiers. Trunk photos are
+# sampled to lightweight vertex colours, retaining existing bark shader.
+allpos=np.concatenate([p for _,p,_,_,_ in models['near']],axis=0)
+y0=float(allpos[:,1].min());height=float(allpos[:,1].max()-y0)
+for key,parts in models.items():
+    out=[]
+    for leaf,pos,uv,ids,img in parts:
+        W,H=img.size
+        for tri in ids:
+            coords=uv[tri]
+            box=(round(float(coords[:,0].min())*W),round(float(coords[:,1].min())*H),round(float(coords[:,0].max())*W),round(float(coords[:,1].max())*H))
+            if leaf:ax,ay,aw,ah=regions[(key,box)]
+            for ix in tri:
+                X,Y,Z=map(float,pos[ix]);Y=(Y-y0)/height
+                X/=height;Z/=height
+                # Only the lower trunk is widened slightly so the unchanged
+                # collider does not become an invisible obstacle against a
+                # pencil-thin imported trunk.
+                if not leaf:
+                    factor=1+2.3*max(0,min(1,(.36-Y)/.26))
+                    if Y<.023:factor=min(factor,1.5)
+                    X*=factor;Z*=factor
+                out.extend([round(X*10000),round((Y-.045)*10000),round(Z*10000)])
+                u,v=map(float,uv[ix])
+                if leaf:
+                    uu=round(ax+u*W-box[0]);vv=round(ay+v*H-box[1])
+                    assert 0<uu<SIZE and 0<vv<SIZE
+                    out.extend([1,uu,vv,0])
+                else:
+                    r,g,b,_=img.getpixel((min(W-1,int((u%1)*W)),min(H-1,int((v%1)*H))))
+                    out.extend([0,r,g,b])
+    meshes[key]=out
+    print(key,len(out)//21,'triangles')
+assert [len(meshes[k])//21 for k in ['near','flight']]==[180,48]
+(ROOT/'src/world/real-fir-asset.js').write_text('// Generated by tools/art/pack-real-fir.py from Poly Haven CC0 derivative.\n// Seven integers: xyz / 10000, foliage flag, atlas UV pixels or bark RGB.\nconst realFirMesh='+json.dumps(meshes,separators=(',',':'))+';\n')
+buf=io.BytesIO();atlas.save(buf,format='WEBP',lossless=True,method=6,exact=True)
+b64=base64.b64encode(buf.getvalue()).decode()
+(ROOT/'src/render/real-fir-atlas-data.js').write_text('// Shared 1024-square RGBA foliage atlas. Original Poly Haven source: CC0.\nconst realFirAtlasWebP="'+b64+'";\n')
+print('Lossless WebP bytes',len(buf.getvalue()))

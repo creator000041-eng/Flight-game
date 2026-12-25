@@ -18,7 +18,25 @@ for(const [style,ids] of [
  [7,[24,59,81]],[8,[99]],[9,[82]],[10,[4,25,51,57]]
 ])for(const k of ids)woodlandStyleByBiome[k]=style;
 function woodlandStyle(k){return woodlandStyles[woodlandStyleByBiome[k]||0]}
-function woodlandTree(arr,x,y,z,h,k,seed,tier){
+// Art trial: a single hillside grove north-west of the Lumen settlement
+// in world coordinates. The edge tapers deterministically into old trees.
+function lumenRealFirGrove(x,z){
+ const a=(x-7410)/350,b=(z-8370)/320,r=a*a+b*b;
+ return r<.68||r<1&&hash(Math.floor(x/9)+714,Math.floor(z/9)-531)<(1-r)/.32;
+}
+function emitRealFir(arr,x,y,z,h,widthScale,heightScale,phase,sun,tier){
+ const a=tier>=2?realFirMesh.near:realFirMesh.flight,cs=Math.cos(phase),sn=Math.sin(phase);
+ const sx=h*widthScale,sy=h*heightScale,shade=Math.max(.05,Math.min(.95,(sun-.75)/.40));
+ for(let j=0;j<a.length;j+=7){
+  const X=a[j]*.0001*sx,Y=a[j+1]*.0001*sy,Z=a[j+2]*.0001*sx;
+  const foliage=a[j+3]===1;
+  arr.push(x+X*cs-Z*sn,y+Y,z+X*sn+Z*cs,
+   foliage?13+shade:8+Math.min(.99,a[j+4]/255*sun),
+   foliage?2+a[j+4]+.125:Math.min(.99,a[j+5]/255*sun),
+   foliage?2+a[j+5]+.125:Math.min(.99,a[j+6]/255*sun));
+ }
+}
+function woodlandTree(arr,x,y,z,h,k,seed,tier,realFir=false){
  const rand=i=>hash(seed,i+271),pi2=6.2831853,phase=pi2*rand(1),style=woodlandStyle(k);
  const widthScale=style.width*(.88+.24*rand(310)),heightScale=style.stretch*(.92+.16*rand(311));
  const palm=[4,25,51,57].includes(k),pale=[67,90,99].includes(k);
@@ -29,6 +47,11 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier){
   fir?[.106,.302,.222]:flat?[.40,.46,.163]:swamp?[.21,.37,.205]:[.212,.427,.166]);
  const sun=.86+.23*rand(3),warm=rand(4)-.5;
  const leaf=[foliage[0]*(1+warm*.39),foliage[1]*(.88+.22*rand(319)),foliage[2]*(1-warm*.31)];
+ // This pilot changes exactly one stand of existing conifers. No tree
+ // placement, spawn distribution, biome, or collider is changed.
+ if(realFir&&k===11&&tier>=0&&lumenRealFirGrove(x,z)){
+  emitRealFir(arr,x,y,z,h,widthScale,heightScale,phase,sun,tier);return;
+ }
  // Red offsets are material IDs for bark, foliage and perforated leaf sprays.
  const paint=(c,f,tag)=>[tag+Math.min(.99,c[0]*f),Math.min(.99,c[1]*f),Math.min(.99,c[2]*f)];
  const green=(f,spray=false)=>paint(leaf,f*sun,spray?12:10);

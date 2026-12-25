@@ -29,7 +29,7 @@ function lump(x,y,z,rx,ry,rz,col,seed,n=8,form=0){
 function grass(x,y,z,h,col,seed,reed=false,flower=false,style=coverStyles[0]){for(let i=0;i<(cfg.groundDetail===2?(reed?3:3):1);i++){let a=hash(seed+i,32)*6.283,r=.04+hash(seed+i,45)*.14,dx=Math.cos(a),dz=Math.sin(a),w=(reed?.025:.045)*(.5+hash(seed+i,89))*style.width,H=h*(.55+.65*hash(seed+i,201))*style.height;let X=x+dx*r,Z=z+dz*r,Y=meshHeight(m,X,Z),base=[X,Y-.09,Z],mid=[X+dx*H*.22*style.bend,Y+H*.58,Z+dz*H*.22*style.bend],tip=[X+dx*H*.62*style.bend,Y+H,Z+dz*H*.62*style.bend];let L=[base[0]-dz*w,base[1],base[2]+dx*w],R=[base[0]+dz*w,base[1],base[2]-dx*w],M=[mid[0]-dz*w*.55,mid[1],mid[2]+dx*w*.55],N=[mid[0]+dz*w*.55,mid[1],mid[2]-dx*w*.55];emit(L,R,M,shade(col,.78));emit(R,N,M,col);emit(M,N,tip,shade(col,1.12));if(flower&&i===0){let fc=style.flowers[hash(seed,45)>.5?1:0];for(let j=0;j<5;j++){let a=j*1.257;emit(tip,[tip[0]+Math.cos(a)*.095,tip[1]+.025,tip[2]+Math.sin(a)*.095],[tip[0]+Math.cos(a+1.1)*.095,tip[1]+.025,tip[2]+Math.sin(a+1.1)*.095],fc)}}}}
 function tree(x,y,z,h,k,seed){
  const tier=!cfg.groundDetail||S>=480?0:S>=240?1:S===60&&cfg.groundTextures===3&&cfg.groundDetail===2?3:2;
- woodlandTree(arr,x,y,z,h,lumenRange(x,z)<2850?lumenTreeSpecies(x,z,y):k,seed,tier);
+ woodlandTree(arr,x,y,z,h,lumenRange(x,z)<2850?lumenTreeSpecies(x,z,y):k,seed,tier,cfg.quality>0&&cfg.firAsset!==false);
  const trunk=h*([4,25,51,57].includes(k)?.023:[67,90,99].includes(k)?.027:k===82?.046:.035);
  colliders.push({x,z,r:Math.max(.18,trunk*1.29),trunk,treeHeight:h});
 }

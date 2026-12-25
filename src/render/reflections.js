@@ -39,20 +39,21 @@ function reflectionMeshDistance(m,camera,size=m.size||0){
  return Math.hypot(Math.max(0,Math.abs(x)-size*.5),Math.max(0,Math.abs(z)-size*.5));
 }
 const reflectionVS=`attribute vec3 p,color;uniform vec3 viewEye,viewForward,viewRight,viewUp,origin;
-uniform float aspect,focal;varying vec3 tint;varying float altitude,depth,water;
+uniform float aspect,focal;varying vec3 tint;varying float altitude,depth,water,fir;varying vec2 firUV;
 void main(){
  vec3 d=p+origin-viewEye;altitude=p.y;depth=dot(d,viewForward);water=color.r<0.||color.b<0.?1.:0.;
- tint=abs(color);
+ tint=abs(color);fir=step(13.,color.r)*step(color.r,13.999);firUV=floor(color.gb-2.)*.0009765625;
  if(tint.r>=8.&&tint.r<28.)tint.r=mod(tint.r,2.);
  if(color.r>=12.&&color.r<14.&&color.g>=2.&&color.b>=2.)tint.gb=fract(color.gb);
  else if(tint.g>2.)tint.g=.714*tint.r;
  float z=depth;gl_Position=vec4(dot(d,viewRight)*focal/aspect,dot(d,viewUp)*focal,${projection},z);
 }`;
-const reflectionFS=`${depthHeader}precision highp float;varying vec3 tint;varying float altitude,depth,water;
-uniform vec3 fog;uniform float plane,dayLight;
+const reflectionFS=`${depthHeader}precision highp float;varying vec3 tint;varying float altitude,depth,water,fir;varying vec2 firUV;
+uniform vec3 fog;uniform float plane,dayLight;uniform sampler2D realFirAtlas;
 void main(){
  if(depth<.08||water>.05||altitude<plane+.035)discard;
- vec3 col=clamp(tint,0.,1.)*mix(vec3(.37,.50,.73),vec3(1.),dayLight)*(.28+.72*dayLight);
+ vec3 surface=tint;if(fir>.5){vec4 t=texture2D(realFirAtlas,firUV);if(t.a<.15)discard;surface=t.rgb*vec3(.70,.84,.74)*(.80+.40*fract(tint.r));}
+ vec3 col=clamp(surface,0.,1.)*mix(vec3(.37,.50,.73),vec3(1.),dayLight)*(.28+.72*dayLight);
  float haze=1.-exp(-max(0.,depth)*.000065);
  ${depthWrite}
  gl_FragColor=vec4(mix(col,fog,haze),1.);
@@ -73,7 +74,7 @@ function ensurePlanarTarget(w,h){
   planarProgram=gl.createProgram();gl.attachShader(planarProgram,shader(gl.VERTEX_SHADER,reflectionVS));gl.attachShader(planarProgram,shader(gl.FRAGMENT_SHADER,reflectionFS));gl.linkProgram(planarProgram);
   if(!gl.getProgramParameter(planarProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(planarProgram));
   planarP=gl.getAttribLocation(planarProgram,'p');planarC=gl.getAttribLocation(planarProgram,'color');
-  for(const key of ['viewEye','viewForward','viewRight','viewUp','origin','aspect','focal','fog','plane','dayLight'])planarU[key]=gl.getUniformLocation(planarProgram,key);
+  for(const key of ['viewEye','viewForward','viewRight','viewUp','origin','aspect','focal','fog','plane','dayLight','realFirAtlas'])planarU[key]=gl.getUniformLocation(planarProgram,key);
  }
  if(planarTarget){gl.deleteTexture(planarTarget.texture);gl.deleteRenderbuffer(planarTarget.depth);gl.deleteFramebuffer(planarTarget.frame);}
  const texture=gl.createTexture(),frame=gl.createFramebuffer(),depth=gl.createRenderbuffer();
@@ -108,7 +109,7 @@ function renderPlanarScene(camera,forward,right,up,fog,w,h,time,plane,terrain){
  gl.bindFramebuffer(gl.FRAMEBUFFER,target.frame);gl.viewport(0,0,target.width,target.height);
  gl.clearColor(...fog,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  drawSky(view.eye,view.forward,view.right,view.up,fog,aspect,time);
- gl.useProgram(planarProgram);gl.disableVertexAttribArray(pa);gl.disableVertexAttribArray(ca);gl.enableVertexAttribArray(planarP);gl.enableVertexAttribArray(planarC);
+ gl.useProgram(planarProgram);gl.uniform1i(planarU.realFirAtlas,1);gl.disableVertexAttribArray(pa);gl.disableVertexAttribArray(ca);gl.enableVertexAttribArray(planarP);gl.enableVertexAttribArray(planarC);
  for(const [key,value] of [['viewEye',view.eye],['viewForward',view.forward],['viewRight',view.right],['viewUp',view.up],['fog',fog]])gl.uniform3fv(planarU[key],value);
  gl.uniform1f(planarU.aspect,aspect);gl.uniform1f(planarU.focal,focal);gl.uniform1f(planarU.plane,plane);gl.uniform1f(planarU.dayLight,worldLight);
  let tris=0,draws=0;

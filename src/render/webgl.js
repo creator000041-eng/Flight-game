@@ -18,7 +18,7 @@ waterMask=color.b<0.?-1.:(color.r<0.?1.:0.);
  waterEdge=0.;foliageUV=vec2(color.r>=12.&&color.r<14.?-1.:0.);
  if(color.r>=12.&&color.r<14.&&color.g>=2.&&color.b>=2.){
   vec2 encodedUV=color.gb-2.;
-  foliageUV=floor(encodedUV)*.125;
+  foliageUV=floor(encodedUV)*(color.r>=13.?0.0009765625:.125);
   v.gb=fract(encodedUV);
  }
  if(waterMask>.5&&color.g>=2.){
@@ -39,7 +39,7 @@ uniform vec4 shipLamp,cycleLamp;
 uniform vec4 treeShade[8];
 uniform vec4 shipShade,bikeShade;
 uniform vec3 sunDir;
-uniform sampler2D planarTexture;
+uniform sampler2D planarTexture,realFirAtlas;
 uniform vec4 planarInfo;
 uniform vec3 planarOffset,planarForward,planarRight,planarUp;
 uniform vec3 shipBeam,cycleBeam;
@@ -161,6 +161,13 @@ float f=1.-exp(-rangeM*density);float timber=v.r>=8.&&v.r<14.?v.r:0.;
 float artTag=v.r>=14.&&v.r<28.?2.*floor(v.r*.5):0.;
 vec3 surface=v;float fragmentAlpha=effectAlpha;
 if(timber>0.||artTag>0.)surface.r=mod(v.r,2.);
+ // Baked real-fir foliage uses a separate packed UV and a single shared
+ // cutout texture; its alpha remains enabled at all texture quality levels.
+ if(timber>=13.){
+  vec4 fir=texture2D(realFirAtlas,foliageUV);
+  if(fir.a<mix(.18,.115,smoothstep(55.,1400.,opticalD)))discard;
+  surface=fir.rgb*vec3(.70,.84,.74)*(.80+.40*fract(v.r));
+ }
 bool windowPane=v.g>2.;
 if(windowPane)surface.g=.714*surface.r;
 vec3 baseColor=surface;
@@ -310,12 +317,12 @@ if(artTag>0.&&groundTextures>1.5&&opticalD<420.){
 }
 // Alpha-test leaf cards before evaluating expensive material shading.
  // Far-away trees use geometric silhouettes; no blending or sorting.
- if(timber>11.&&foliageUV.x>=0.&&groundTextures>1.5&&opticalD<180.){
+ if(timber>11.&&timber<13.&&foliageUV.x>=0.&&groundTextures>1.5&&opticalD<180.){
   float uvFoot=${derivatives?`max(fwidth(foliageUV.x),fwidth(foliageUV.y))`:`opticalD/max(100.,groundPixels)*.45`};
   float mask=leafCutout(foliageUV,uvFoot);
   if(mix(mask,1.,smoothstep(85.,180.,opticalD))<.45)discard;
  }
-if(timber>0.&&opticalD<165.&&groundTextures>.5){
+if(timber>0.&&timber<13.&&opticalD<165.&&groundTextures>.5){
  vec3 woodPos=mod(materialPos,2048.);
  float closeUp=1.-smoothstep(42.,165.,opticalD);
  float ultra=step(2.5,groundTextures);
@@ -583,4 +590,4 @@ if(runwayLight>.5){
    volumeLight=volumeInscatter(rangeM,f,alignment,sunY,sunlit,weatherHaze,cloudVeil,lowLayer,transmission)*(qualityFX>1.5?.42:.25);
   }
  }
- gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995))+volumeLight,fragmentAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);
+ gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995))+volumeLight,fragmentAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['realFirAtlas','planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);

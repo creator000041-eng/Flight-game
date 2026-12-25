@@ -517,3 +517,5 @@ await import('./particles-test.mjs')
 await import('./lumen-art-test.mjs')
 
 await import('./fleet-test.mjs')
+
+await import('./real-fir-grove-test.mjs')

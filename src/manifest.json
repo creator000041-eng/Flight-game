@@ -1,6 +1,8 @@
 {
   "main": [
     "render/webgl",
+    "render/real-fir-atlas-data",
+    "render/real-fir-texture",
     "render/sky",
     "core/controls",
     "world/biomes",
@@ -21,6 +23,7 @@
     "game/walking",
     "audio/music",
     "core/session",
+    "world/real-fir-asset",
     "world/trees",
     "world/details",
     "render/scenery",
@@ -89,6 +92,7 @@
     "workers/context",
     "world/ground",
     "workers/helpers",
+    "world/real-fir-asset",
     "world/trees",
     "world/details",
     "workers/scenery"
