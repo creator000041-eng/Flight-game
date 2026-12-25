@@ -55,3 +55,11 @@ Omit mission numbers to check all 27 Stage 2 and 3 scenarios, including a walk-i
 Run `python tools/browser-lighting.py` from the root to capture day, dusk, night and flight views. The default output directory is `/tmp/lighting`. Set `SUNWARD_SHOTS`, `SUNWARD_PAGE`, `SUNWARD_PRESET` or `SUNWARD_VIEW` to choose the directory, entry page, preset or individual view.
 
 The main shader uses camera-relative face normals for sun, sky fill and rim lighting when standard derivatives are available. Without them it uses a simpler tint. Distance fog uses radial range and a low-altitude layer. In `render/lights.js`, one depth-tested additive point batch draws halos before clouds. Its depth projection must match the scene. Window panes with green above 2 encode warm indoor light. Keep other materials below that threshold.
+
+## Blender resource imports
+
+Drop self-contained static GLB files in `assets/models/` and double-click
+`Import-Models.cmd` on Windows (or run
+`node tools/build.mjs --import-models --standalone`). Only the optional importer
+requires Python, Pillow and NumPy. See [the model resource workflow](../assets/models/README.md)
+for the limits, preview grove and asset credit.

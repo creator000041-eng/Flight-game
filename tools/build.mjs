@@ -1,7 +1,14 @@
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {Script} from 'node:vm'
+import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
+// Normal builds remain dependency-free and use the checked-in compiled assets.
+if(process.argv.includes('--import-models')){
+  if(process.argv.includes('--check'))throw Error('Use --import-models to regenerate, not with --check')
+  const result=spawnSync(process.env.SUNWARD_PYTHON||(process.platform==='win32'?'python':'python3'),['tools/art/import-models.py'],{stdio:'inherit'})
+  if(result.error||result.status!==0)throw Error('Model import failed. Install Python, Pillow and NumPy and check the importer output.')
+}
 const read = name => readFileSync(name,'utf8')
 const manifest = JSON.parse(read('src/manifest.json'))
 const generated = new Map()

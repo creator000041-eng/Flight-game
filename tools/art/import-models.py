@@ -1,0 +1,236 @@
+"""Compile self-contained static Blender GLBs/glTFs into Sunward's shared mesh/atlas.
+Run through node tools/build.mjs --import-models. No browser model loader is needed.
+"""
+import base64
+import io
+import json
+import re
+import struct
+from pathlib import Path
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+SIZE, PAD, MAX_SIDE, MAX_TRIANGLES = 1024, 5, 512, 20000
+FOLDER = ROOT / "assets/models"
+MODELS = ROOT / "src/world/imported-models-data.js"
+ATLAS = ROOT / "src/render/imported-models-atlas-data.js"
+
+def fail(message):
+    raise ValueError(message)
+
+def data_uri(uri):
+    if not uri.startswith("data:") or ";base64," not in uri:
+        fail("Only embedded data is supported. Export glTF Binary (.glb) from Blender.")
+    return base64.b64decode(uri.split(",", 1)[1], validate=True)
+
+def read_document(path):
+    raw = path.read_bytes()
+    if path.suffix.lower() == ".glb":
+        if len(raw) < 20 or struct.unpack_from("<4sII", raw) != (b"glTF", 2, len(raw)):
+            fail("Invalid glTF 2.0 binary header")
+        off, doc, binary = 12, None, None
+        while off + 8 <= len(raw):
+            size, kind = struct.unpack_from("<I4s", raw, off)
+            off += 8
+            if off + size > len(raw): fail("Truncated GLB chunk")
+            if kind == b"JSON": doc = json.loads(raw[off:off+size])
+            if kind == b"BIN\0": binary = raw[off:off+size]
+            off += size
+        if doc is None: fail("Missing GLB JSON")
+    else:
+        doc, binary = json.loads(raw), None
+    if doc.get("asset", {}).get("version") != "2.0": fail("Expected glTF 2.0")
+    if doc.get("extensionsRequired"): fail("Required glTF extensions are not supported")
+    if doc.get("animations") or doc.get("skins"): fail("Export static meshes without animation or skins")
+    buffers = []
+    for item in doc["buffers"]:
+        src = data_uri(item["uri"]) if "uri" in item else binary
+        if src is None or len(src) < item["byteLength"]: fail("Missing or truncated buffer")
+        buffers.append(src)
+    return doc, buffers
+
+def import_model(path):
+    doc, buffers = read_document(path)
+    def view(index):
+        v = doc["bufferViews"][index]
+        offset, size = v.get("byteOffset", 0), v["byteLength"]
+        src = buffers[v["buffer"]]
+        if offset < 0 or size < 0 or offset + size > len(src): fail("Invalid buffer view")
+        return src[offset:offset+size], v
+    def accessor(index):
+        a = doc["accessors"][index]
+        if "sparse" in a or "bufferView" not in a: fail("Sparse accessors are not supported")
+        raw, v = view(a["bufferView"])
+        dt = np.dtype({5126:"<f4", 5125:"<u4", 5123:"<u2", 5121:"u1"}[a["componentType"]])
+        width = {"SCALAR":1, "VEC2":2, "VEC3":3, "VEC4":4}[a["type"]]
+        count, offset = a["count"], a.get("byteOffset", 0)
+        step = v.get("byteStride", dt.itemsize * width)
+        if count <= 0 or count > MAX_TRIANGLES * 6 or offset < 0 or step < dt.itemsize*width or offset+(count-1)*step+width*dt.itemsize > len(raw):
+            fail("Invalid or oversized vertex data")
+        result = np.ndarray((count,width), dtype=dt, buffer=raw, offset=offset, strides=(step,dt.itemsize)).copy()
+        if a.get("normalized") and dt.kind == "u": result = result.astype(float)/np.iinfo(dt).max
+        if not np.isfinite(result).all(): fail("Non-finite vertex data")
+        return result
+    def transform(node):
+        if "matrix" in node:
+            return np.asarray(node["matrix"], dtype=float).reshape(4,4).T
+        x,y,z,w = node.get("rotation",[0,0,0,1])
+        r = np.array([[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],
+                      [2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],
+                      [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
+        out = np.eye(4)
+        out[:3,:3] = r @ np.diag(node.get("scale",[1,1,1]))
+        out[:3,3] = node.get("translation",[0,0,0])
+        return out
+    images, parts = {}, []
+    def material(index):
+        if index in images: return
+        m = doc["materials"][index] if index is not None else {}
+        pbr = m.get("pbrMetallicRoughness", {})
+        color = np.array(pbr.get("baseColorFactor",[1,1,1,1]), dtype=float)
+        if color.shape != (4,) or not np.isfinite(color).all() or (color<0).any() or (color>1).any(): fail("Invalid base color")
+        if "baseColorTexture" in pbr:
+            t = pbr["baseColorTexture"]
+            if t.get("texCoord",0) != 0 or t.get("extensions"): fail("Use TEXCOORD_0 without texture transforms")
+            im = doc["images"][doc["textures"][t["index"]]["source"]]
+            raw = view(im["bufferView"])[0] if "bufferView" in im else data_uri(im["uri"])
+            with Image.open(io.BytesIO(raw)) as src:
+                if src.width*src.height > 32_000_000: fail("Texture exceeds 32 megapixels")
+                img = src.convert("RGBA")
+            img.thumbnail((MAX_SIDE, MAX_SIDE),Image.Resampling.LANCZOS)
+        else:
+            img = Image.new("RGBA",(4,4),(255,255,255,255))
+        a = np.asarray(img).copy()
+        # Base-color textures are sRGB. Multiplication in linear space.
+        rgb=a[:,:,:3].astype(float)/255
+        lin=np.where(rgb<.04045,rgb/12.92,((rgb+.055)/1.055)**2.4)*color[:3]
+        rgb=np.where(lin<.0031308,lin*12.92,1.055*np.maximum(lin,0)**(1/2.4)-.055)
+        a[:,:,:3]=np.clip(np.rint(rgb*255),0,255).astype(np.uint8)
+        if m.get("alphaMode","OPAQUE") == "OPAQUE": a[:,:,3]=255
+        else:
+            a[:,:,3]=np.rint(a[:,:,3]*color[3]).astype(np.uint8)
+            # Convert continuous Blender BLEND cards to Sunward's depth-tested cutout.
+            # Respect a MASK material's threshold by translating it to the engine cutoff.
+            if m.get("alphaMode") == "MASK":
+                cutoff=float(m.get("alphaCutoff",.5))
+                if not 0 <= cutoff <= 1: fail("Invalid alpha cutoff")
+                a[:,:,3] = np.where(a[:,:,3]/255 >= cutoff,255,0).astype(np.uint8)
+        # Recover RGB behind translucent edges to reduce dark mipmap halos.
+        alpha=a[:,:,3]
+        if np.any(alpha<255):
+            opaque=alpha>8
+            rgb=a[:,:,:3].copy()
+            for _ in range(5):
+                valid=np.pad(opaque,1,mode="constant")
+                colors=np.pad(rgb,((1,1),(1,1),(0,0)),mode="edge")
+                for dy,dx in [(0,1),(2,1),(1,0),(1,2)]:
+                    neighbor=valid[dy:dy+alpha.shape[0],dx:dx+alpha.shape[1]]
+                    take=~opaque & neighbor
+                    rgb[take]=colors[dy:dy+alpha.shape[0],dx:dx+alpha.shape[1]][take]
+                    opaque=opaque | take
+            a[:,:,:3]=rgb
+        images[index]=Image.fromarray(a)
+    total=0
+    def walk(i, parent, stack):
+        nonlocal total
+        if i in stack: fail("Cyclic node graph")
+        node=doc["nodes"][i]; matrix=parent @ transform(node)
+        if not np.isfinite(matrix).all() or abs(np.linalg.det(matrix[:3,:3])) < 1e-12:
+            fail("Invalid node transform")
+        if "mesh" in node:
+            for p in doc["meshes"][node["mesh"]]["primitives"]:
+                if p.get("mode",4)!=4 or p.get("targets"): fail("Export triangle meshes without morph targets")
+                attrs=p["attributes"]
+                if "COLOR_0" in attrs: fail("Bake vertex colors into the base-color texture")
+                pos=accessor(attrs["POSITION"]).astype(float)
+                if pos.shape[1]!=3: fail("POSITION must have three components")
+                uv=accessor(attrs["TEXCOORD_0"]).astype(float) if "TEXCOORD_0" in attrs else np.full((len(pos),2),.5)
+                mat=p.get("material")
+                textured=mat is not None and "baseColorTexture" in doc["materials"][mat].get("pbrMetallicRoughness",{})
+                if textured and "TEXCOORD_0" not in attrs: fail("Textured mesh is missing UVs")
+                if uv.shape!=(len(pos),2) or (uv < -1e-5).any() or (uv > 1.00001).any(): fail("Use UVs inside 0–1 (no tiled UVs)")
+                uv=np.clip(uv,0,1)
+                ids=accessor(p["indices"]).ravel() if "indices" in p else np.arange(len(pos))
+                if ids.dtype.kind not in "ui" or len(ids)%3 or ids.min()<0 or ids.max()>=len(pos): fail("Invalid triangle indices")
+                total += len(ids)//3
+                if total > MAX_TRIANGLES: fail(f"Model exceeds {MAX_TRIANGLES} triangle budget")
+                pos=(np.c_[pos,np.ones(len(pos))] @ matrix.T)[:,:3]
+                if np.linalg.det(matrix[:3,:3])<0: ids=ids.reshape(-1,3)[:,::-1].ravel()
+                material(mat)
+                parts.append((mat,pos[ids],uv[ids]))
+        for child in node.get("children",[]): walk(child,matrix,stack|{i})
+    for i in doc["scenes"][doc.get("scene",0)]["nodes"]: walk(i,np.eye(4),set())
+    if not parts: fail("No triangle meshes found")
+    vertices=np.concatenate([p[1] for p in parts])
+    lo=vertices.min(axis=0); hi=vertices.max(axis=0)
+    height=hi[1]-lo[1]
+    if height<1e-6 or not np.isfinite(height): fail("Model must have nonzero height")
+    pivot=np.array([(lo[0]+hi[0])/2,lo[1],(lo[2]+hi[2])/2])
+    norm=[(mat,(pos-pivot)/height,uv) for mat,pos,uv in parts]
+    if max(abs(np.concatenate([p[1] for p in norm])).max(),1)>20: fail("Model is too wide relative to its height")
+    return norm,images,total
+
+def compile_models():
+    files={}
+    for p in sorted(FOLDER.iterdir()):
+        if p.suffix.lower() not in {".glb",".gltf"}: continue
+        stem=p.stem.lower()
+        if stem in {"__proto__","constructor","prototype"} or not re.fullmatch(r"[a-z0-9_-]{1,64}",stem): fail(f"Invalid model filename: {p.name}")
+        if stem in files and files[stem].suffix.lower()==p.suffix.lower(): fail(f"Duplicate model name: {stem}")
+        if stem not in files or p.suffix.lower()==".glb": files[stem]=p
+    if not files: fail("No GLB/glTF assets in assets/models")
+    models={}; images={}
+    for name,p in sorted(files.items()):
+        try:
+            parts,tiles,count=import_model(p)
+        except (ValueError,KeyError,IndexError,TypeError,struct.error) as e:
+            fail(f"{p.name}: {e}")
+        models[name]=parts
+        for index,img in tiles.items(): images[(name,index)]=img
+        print(f"{p.name}: {count} triangles, {len(tiles)} material(s)")
+        if count>512: print("  Packed, but over the automatic grove preview triangle limit.")
+    # Reduce the shared atlas gracefully as more assets are added; keep
+    # fixed UV precision, texture units and the runtime draw budget.
+    def pack(max_side):
+        atlas=Image.new("RGBA",(SIZE,SIZE),(0,0,0,0)); regions={}
+        resized={}
+        for key,original in images.items():
+            img=original.copy();img.thumbnail((max_side,max_side),Image.Resampling.LANCZOS)
+            resized[key]=img
+        x=y=row=0
+        for key,img in sorted(resized.items(),key=lambda item:(-item[1].height,-item[1].width,str(item[0]))):
+            w,h=img.size
+            if x+w+PAD*2>SIZE: x=0;y+=row;row=0
+            if y+h+PAD*2>SIZE: return None
+            padded=np.pad(np.asarray(img),((PAD,PAD),(PAD,PAD),(0,0)),mode="edge")
+            atlas.paste(Image.fromarray(padded),(x,y))
+            regions[key]=(x+PAD,y+PAD,w,h)
+            x+=w+PAD*2;row=max(row,h+PAD*2)
+        buf=io.BytesIO();atlas.save(buf,format="WEBP",lossless=True,method=6,exact=True)
+        if len(buf.getvalue())>450_000: return None
+        return regions,buf.getvalue()
+    for side in (512,384,256,192,128):
+        packed=pack(side)
+        if packed:
+            regions,atlas_bytes=packed
+            break
+    else: fail("Shared atlas budget exceeded; remove unused models or reduce materials")
+    print(f"Atlas: up to {side}px per material")
+    out={}
+    for name,parts in models.items():
+        vertices=[]
+        for mat,pos,uv in parts:
+            ax,ay,w,h=regions[(name,mat)]
+            for xyz,st in zip(pos,uv):
+                # Atlas uses top-down glTF UVs, same orientation as WebGL image upload.
+                U=round(ax+.5+float(st[0])*(w-1)); V=round(ay+.5+float(st[1])*(h-1))
+                vertices.extend([*(round(float(p)*10000) for p in xyz),U,V])
+        out[name]=vertices
+    # Only write after every asset and the shared budget have passed.
+    content="// Generated by tools/art/import-models.py; five integers: xyz / 10000, atlas UV pixels.\nconst importedModelMeshes="+json.dumps(out,separators=(",",":"))+";\n"
+    data="// Generated by tools/art/import-models.py; 1024-square shared atlas.\nconst importedModelAtlasWebP="+json.dumps(base64.b64encode(atlas_bytes).decode())+";\n"
+    MODELS.write_text(content,encoding="utf-8"); ATLAS.write_text(data,encoding="utf-8")
+    print(f"Packed {len(out)} model(s), {len(atlas_bytes):,} atlas bytes")
+if __name__=="__main__":
+    compile_models()
