@@ -188,7 +188,32 @@ with sync_playwright() as pw:
        gl.drawArrays(gl.TRIANGLES,0,3);const px=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return px[0];
       }
       if(reflectedPixel(-10,.6)<120||reflectedPixel(20,.6)!==0||reflectedPixel(-10,-.6)!==0)throw Error('Reflection plane/water clipping');
-      return {periodicCases:cases,scales:7,normalCases:9,aoCases:3,shadowCases:5,leafGaps:gaps,leafFilled:filled,filtered,reflectionCases:3,derivativesAndLogDepth:!!ext};
+      // Read the actual ocean vertex displacement and normal through a 1px target.
+      const oceanVS=sources[0][0].replace('depth=z;}', 'depth=z;gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.;}');
+      const ocean=program(oceanVS,'precision highp float;varying vec3 eyeDelta,swell;void main(){gl_FragColor=vec4(eyeDelta*.1+.5,length(swell.xy)*4.);}');
+      gl.useProgram(ocean);
+      for(let i=0;i<gl.getParameter(gl.MAX_VERTEX_ATTRIBS);i++)gl.disableVertexAttribArray(i);
+      gl.uniform1f(gl.getUniformLocation(ocean,'tileMode'),1);
+      function sea(t,red=-102.055,x=0){
+       gl.vertexAttrib3f(gl.getAttribLocation(ocean,'p'),x,0,0);
+       gl.vertexAttrib3f(gl.getAttribLocation(ocean,'color'),red,.2,.3);
+       gl.uniform3f(gl.getUniformLocation(ocean,'tileOffset'),-x,0,0);
+       gl.uniform3f(gl.getUniformLocation(ocean,'tileOrigin'),-x,0,0);
+       gl.uniform1f(gl.getUniformLocation(ocean,'worldTime'),t);
+       gl.drawArrays(gl.POINTS,0,1);
+       const px=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+       return Array.from(px);
+      }
+      for(const red of [-.2,-2.19,.26]){
+       if(sea(3,red).some((v,i)=>i===3?v!==0:Math.abs(v-128)>1))throw Error('Moving inland water, coast or land');
+      }
+      const motion=Array.from({length:20},(_,i)=>sea(i*.5));
+      for(let i=0;i<4;i++){
+       const values=motion.map(v=>v[i]);
+       if(Math.max(...values)-Math.min(...values)<8)throw Error('Missing wave motion or normals '+i);
+      }
+      if(sea(4).some((v,i)=>Math.abs(v-sea(4,-102.055,960)[i])>1))throw Error('Ocean tile seam');
+      return {swellFrames:motion.length,periodicCases:cases,scales:7,normalCases:9,aoCases:3,shadowCases:5,leafGaps:gaps,leafFilled:filled,filtered,reflectionCases:3,derivativesAndLogDepth:!!ext};
     }""", json.loads(source))
     print(json.dumps(result))
     browser.close()

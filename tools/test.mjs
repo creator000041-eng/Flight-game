@@ -413,6 +413,15 @@ const riverMesh=hydrology.buildTerrain(-139,46,40,960).water;
 assert.ok(riverMesh.length>0&&riverMesh.some((v,i)=>i%6===5&&v>=2),'River mesh lost packed flow maps');
 const lakeMesh=hydrology.buildTerrain(7,8,40,960).water;
 assert.ok(lakeMesh.length>0&&lakeMesh.every((v,i)=>i%6!==5||v<1),'Lake acquired a false current');
+// Ocean displacement belongs to the renderer. Keep physics at mean sea level
+// and ensure no inland water can trigger the packed ocean tag.
+const seaMesh=hydrology.buildTerrain(-219,93,20,960).vertices
+for(let i=0;i<21*21*6;i+=6){
+  assert.equal(seaMesh[i+1],0)
+  assert.equal(Math.floor(-seaMesh[i+3]),102)
+  assert.ok(Math.abs(-seaMesh[i+3]-102-.055)<1e-5)
+}
+for(const mesh of [riverMesh,lakeMesh])assert.ok(mesh.every((v,i)=>i%6!==3||v>=-1))
 const boundary=-139*960
 function riverSeam(i,segments){
   const {water}=hydrology.buildTerrain(i,46,segments,960)

@@ -6,12 +6,45 @@ const derivatives=!!gl.getExtension("OES_standard_derivatives");const derivative
 // moves the far clip plane through large triangles that straddle the camera.
 // The fragment shader still writes logarithmic depth when supported.
 const projection="z*1.0000005-0.16";
-const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta;void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&color.r<14.&&groundTextures>1.5&&dot(d,d)<40000.){
+const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta;uniform float weatherHaze;
+varying vec3 swell;
+// Integer wave vectors repeat exactly at the 8192 m detail-coordinate wrap.
+// Accumulate the two surface tangents along with the trochoidal displacement.
+void gerstner(vec2 at,vec2 cycles,float amplitude,float offset,
+              inout vec3 delta,inout vec3 tx,inout vec3 tz){
+ vec2 axis=normalize(cycles);
+ float k=length(cycles)*(6.283185307/8192.);
+ float phase=dot(at,cycles)*(6.283185307/8192.)-sqrt(9.81*k)*worldTime+offset;
+ float rise=amplitude*sin(phase),run=amplitude*cos(phase);
+ delta+=vec3(.82*axis.x*run,rise,.82*axis.y*run);
+ vec3 slope=k*vec3(-.82*axis.x*rise,run,-.82*axis.y*rise);
+ tx+=axis.x*slope;
+ tz+=axis.y*slope;
+}
+void oceanSurface(vec2 at,float strength,inout vec3 delta){
+ vec3 tx=vec3(1.,0.,0.),tz=vec3(0.,0.,1.);
+ gerstner(at,vec2(28.,15.),strength*1.24,0.,delta,tx,tz);
+ gerstner(at,vec2(47.,-20.),strength*.79,1.72,delta,tx,tz);
+ gerstner(at,vec2(33.,81.),strength*.45,4.31,delta,tx,tz);
+ swell=vec3(normalize(cross(tz,tx)).xz,delta.y);
+}
+void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&color.r<14.&&groundTextures>1.5&&dot(d,d)<40000.){
  float ripple=sin(worldTime*1.71+detailXZ.x*.53+detailXZ.y*.34+altitude*.9);
  float sway=sin(worldTime*.85+detailXZ.x*.19+detailXZ.y*.21);
  d.xz+=vec2(.048,.022)*(sway+ripple*(color.r>=12.?.63:.23))*(1.-smoothstep(120.,200.,length(d)));
 }
-eyeDelta=d;float z=dot(d,forward);float x=dot(d,right),y=dot(d,up);gl_Position=vec4(x/aspect*focal,y*focal,${projection},z);v=abs(color);
+swell=vec3(0.);
+if(color.r< -1.){
+ float exposure=(floor(-color.r)-2.)*.01;
+ float strength=exposure*(1.-smoothstep(450.,1800.,length(d)))*(.86+.56*weatherHaze);
+ if(strength>.001){
+  vec3 offset=vec3(0.);
+  oceanSurface(mod(detailXZ,8192.),strength,offset);
+  d+=offset;
+  altitude+=offset.y;
+ }
+}
+eyeDelta=d;float z=dot(d,forward);float x=dot(d,right),y=dot(d,up);gl_Position=vec4(x/aspect*focal,y*focal,${projection},z);v=abs(color);if(color.r< -1.)v.r=fract(v.r);
 waterMask=color.b<0.?-1.:(color.r<0.?1.:0.);
  // Foliage UVs and water currents share a varying: their materials
  // never occur on the same triangle. Zero is the calm/coast default.
@@ -34,7 +67,7 @@ waterMask=color.b<0.?-1.:(color.r<0.?1.:0.);
   foliageUV=(vec2(floor(currentBits/17.),mod(currentBits,17.))-8.)*.125;
   v.b=fract(color.b);
  }
- depth=z;}`;const fs=`${depthHeader}${derivativeHeader}precision highp float;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta;uniform vec3 fog;uniform vec3 eye;uniform float runwayLight,cloudShade,landPass;
+ depth=z;}`;const fs=`${depthHeader}${derivativeHeader}precision highp float;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta,swell;uniform vec3 fog;uniform vec3 eye;uniform float runwayLight,cloudShade,landPass;
 uniform vec4 shipLamp,cycleLamp;
 uniform vec4 treeShade[8];
 uniform vec4 shipShade,bikeShade;
@@ -393,15 +426,21 @@ if(waterMask<-.5){
    if(wrap>.001)micro=mix(micro,sin(dot(nextWave,vec2(2371.,1847.))+nextClock*1.91),wrap);
    micro*=1.-smoothstep(.15,.75,pixelFoot);
   }
- }float viewUp=abs(altitude-eye.y)/max(1.,length(eyeDelta));float skyMix=pow(1.-clamp(viewUp,0.,1.),3.);vec3 liquid=mix(surface,mix(vec3(.12,.22,.31),vec3(.47,.66,.78),dayLight),skyMix*.60);liquid+=vec3(.025,.039,.044)*(ripple+.18*micro)*distFade*(1.-smoothstep(.25,2.2,pixelFoot));liquid=mix(liquid,liquid*vec3(.84,.94,.92),.12*(1.-skyMix));if(qualityFX>.5&&distFade>.01){
-  float glint=max(0.,dot(normalize(eyeDelta)*vec3(1.,-1.,1.),sunDir)+ripple*.024);
+ }float viewUp=abs(altitude-eye.y)/max(1.,length(eyeDelta));float skyMix=pow(1.-clamp(viewUp,0.,1.),3.);vec3 liquid=mix(surface,mix(vec3(.12,.22,.31),vec3(.47,.66,.78),dayLight),skyMix*.60);liquid+=vec3(.025,.039,.044)*(ripple+.18*micro)*distFade*(1.-smoothstep(.25,2.2,pixelFoot));liquid=mix(liquid,liquid*vec3(.84,.94,.92),.12*(1.-skyMix));// Broad swell lighting remains visible on the fast preset.
+ float facing=dot(swell.xy,eyeDelta.xz)/max(1.,length(eyeDelta));
+ float swellLight=dot(swell.xy,sunDir.xz)+1.35*facing+.047*swell.z;
+ liquid+=vec3(.37,.55,.61)*swellLight*dayLight;
+ float crest=smoothstep(1.38,2.25,swell.z+.22*ripple);
+ liquid=mix(liquid,vec3(.66,.82,.87)*dayLight,crest*(.12+.34*weatherHaze));
+ if(qualityFX>.5&&distFade>.01){
+  float glint=max(0.,dot(reflect(normalize(eyeDelta),normalize(vec3(swell.x,1.,swell.y))),sunDir)+ripple*.024);
   liquid+=vec3(.23,.20,.14)*smoothstep(.935,1.02,glint)*dayLight*distFade*(1.-weatherHaze);
  }
  if(qualityFX>.5&&groundTextures>1.5&&underSea<.5&&distFade>.005){
    // Reflect the sky gradient and sun across animated wave normals.
    vec3 incoming=normalize(eyeDelta);
    float fineWave=groundTextures>2.5?micro:0.;
-   vec3 normal=normalize(vec3(.042*ripple+.025*fineWave,1.,.032*(ripple-fineWave*distFade)));
+   vec3 normal=normalize(vec3(swell.x+.042*ripple+.025*fineWave,1.,swell.y+.032*(ripple-fineWave*distFade)));
    vec3 reflected=reflect(incoming,normal);
    float skyHeight=sqrt(clamp(reflected.y,0.,1.));
    vec3 skyTint=mix(fog,vec3(.126,.366,.578)*dayLight,skyHeight);
@@ -410,15 +449,15 @@ if(waterMask<-.5){
    skyTint+=vec3(.28,.105,.045)*horizon*dayLight*(1.-smoothstep(.0,.44,abs(sunDir.y)));
    // Actual reflected scene, projected through the cached mirrored view.
    // Only water near the selected local plane uses it.
-   if(planarInfo.y>.001&&abs(altitude-planarInfo.x)<2.5){
+   if(planarInfo.y>.001&&abs(altitude-swell.z-planarInfo.x)<2.5){
     vec3 rp=eyeDelta+planarOffset;
     float rz=dot(rp,planarForward);
     if(rz>.08){
      vec2 uv=vec2(dot(rp,planarRight)/planarInfo.z,dot(rp,planarUp))*planarInfo.w/rz*.5+.5;
-     uv+=vec2(ripple,micro-ripple*.35)*.006*distFade;
+     uv+=(vec2(ripple,micro-ripple*.35)*.006+swell.xy*.14)*distFade;
      float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
      if(edge>0.){
-      float matchPlane=1.-smoothstep(.15,2.5,abs(altitude-planarInfo.x));
+      float matchPlane=1.-smoothstep(.15,2.5,abs(altitude-swell.z-planarInfo.x));
       float strength=planarInfo.y*matchPlane*smoothstep(0.,.065,edge)*(1.-.55*weatherHaze);
       skyTint=mix(skyTint,texture2D(planarTexture,uv).rgb,strength);
      }
