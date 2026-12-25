@@ -60,6 +60,8 @@ The main shader uses camera-relative face normals for sun, sky fill and rim ligh
 
 Drop self-contained static GLB files in `assets/models/` and double-click
 `Import-Models.cmd` on Windows (or run
-`node tools/build.mjs --import-models --standalone`). Only the optional importer
+`node tools/build.mjs --import-models --standalone --dev-tools`). Only the optional importer
 requires Python, Pillow and NumPy. See [the model resource workflow](../assets/models/README.md)
-for the limits, preview grove and asset credit.
+for the limits, labeled Lumen test yard and asset credit. Open the separate
+`dist/Sunward-Dev.html` and click **DEV MENU → Warp to test asset yard (on foot)**.
+The normal player bundle and saves do not contain the developer tools.

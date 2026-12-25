@@ -530,3 +530,5 @@ await import('./fleet-test.mjs')
 await import('./real-fir-grove-test.mjs')
 
 await import('./imported-models-test.mjs')
+
+await import('./dev-yard-test.mjs')

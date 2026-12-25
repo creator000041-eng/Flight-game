@@ -51,4 +51,23 @@ if(process.argv.includes('--check')){
   writeFileSync('dist/game.js',game)
 }
 if(process.argv.includes('--standalone')) writeFileSync('dist/Sunward.html',offline)
+if(process.argv.includes('--dev-tools')){
+  // The local developer build is explicitly separate. No dev code, warp,
+  // menu, or save namespace is added to the normal player bundle or page.
+  const dev=read('tools/dev-asset-yard.js')
+  const hook='drawStations(camera);drawWildlife(t);'
+  const frame=source('core/frame')
+  if(frame.split(hook).length!==2)throw Error('Dev yard render hook needs updating')
+  const devGame=source('platform')+'(function(){\n'+manifest.main.map(name=>name==='core/frame'?frame.replace(hook,'drawStations(camera);drawDevAssetYard(camera,cf,cr,cu,w/h);drawWildlife(t);'):source(name)).join('')+'\n'+dev+'\n})();\n'
+  // Every storage read/write in both the game and separate UI scripts
+  // uses a developer-only prefix, even when served from the same origin.
+  const storage=`const sunwardDevStorage={getItem(k){return window.localStorage.getItem('sunward.dev.'+k)},setItem(k,v){window.localStorage.setItem('sunward.dev.'+k,v)},removeItem(k){window.localStorage.removeItem('sunward.dev.'+k)}};`
+  const devPage=offline.replace(game,()=>devGame).replace(/<script>([\s\S]*?)<\/script>/g,(_,code)=>{
+    const isolated=code.replace(/\blocalStorage\b/g,'sunwardDevStorage')
+    new Script(isolated,{filename:'dist/Sunward-Dev.html'})
+    return '<script>'+isolated+'</script>'
+  }).replace('</head>','<script>'+storage+'</script></head>').replace('<title>Sunward — Flight Explorer</title>','<title>Sunward — Developer Asset Yard</title>')
+  if(!devPage.includes('devYardWarp')||!devPage.includes('sunward.dev.'))throw Error('Incomplete developer build')
+  writeFileSync('dist/Sunward-Dev.html',devPage)
+}
 console.log('Validated game, terrain and scenery workers, assets and campaign scripts.')

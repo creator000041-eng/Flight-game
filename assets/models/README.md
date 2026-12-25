@@ -18,14 +18,18 @@ python -m pip install Pillow numpy
    `Sapling-LOD.glb` (it takes precedence over `Sapling-LOD.gltf`).
 3. Double-click **Import-Models.cmd** on Windows, or from the game repository root run:
    ```powershell
-   node tools/build.mjs --import-models --standalone
+   node tools/build.mjs --import-models --standalone --dev-tools
    ```
-4. Open `dist/Sunward.html` or `index.html`. On Balanced or higher, new
-   low-poly models are automatically sampled at understory locations in the
-   Lumen trial grove (world centre **7410, 8370**, about 600 m west of the
-   opening settlement). Walk near the grove to see them. These are small
-   decorative previews, normalized to unit height and scaled to 1.1–2.6 m.
-   This is not a full-world replacement or a physics/collider editor.
+4. Open **`dist/Sunward-Dev.html`**. On the title screen or pause menu,
+   open **DEV MENU → Warp to test asset yard (on foot)**. The flat display
+   yard is at the west edge of the starting settlement, centred at
+   (7925, 8000). Every imported model appears on its own labeled bed with a
+   triangle count. Use the page buttons for more than ten models. View from
+   different angles on foot; page changes can also be made in the pause menu.
+   Developer saves are separate from normal game saves. The warp and yard
+   are not in `index.html`, `dist/game.js`, or `dist/Sunward.html`.
+   The regular game also keeps the existing small Balanced+ trial grove
+   (7410, 8370). These previews are not permanent world replacements.
 5. Run `node tools/test.mjs` before committing. Commit the source resource,
    compiled data in `src/world/imported-models-data.js` and
    `src/render/imported-models-atlas-data.js`, and `dist/game.js`.
@@ -46,7 +50,8 @@ accepts up to 20,000 triangles per asset for future explicit placement mappings.
 This is not a general glTF engine: animation, skeletal rigs, morphs, repeated
 UVs, unsupported required extensions, and full PBR material effects are not
 supported. Transparent materials become cutouts (not glass). The current
-runtime places imports only in this test grove; permanent replacement of an
+regular runtime places imports only in the trial grove; the local developer
+yard displays every imported model. Permanent replacement of an
 aircraft, building or specific tree species needs an explicit placement
 mapping to its game system. Low quality, existing firs and colliders are
 unchanged. Keep editable .blend projects separately.
