@@ -9,7 +9,11 @@ if(process.argv.includes('--import-models')){
   const result=spawnSync(process.env.SUNWARD_PYTHON||(process.platform==='win32'?'python':'python3'),['tools/art/import-models.py'],{stdio:'inherit'})
   if(result.error||result.status!==0)throw Error('Model import failed. Install Python, Pillow and NumPy and check the importer output.')
 }
-const read = name => readFileSync(name,'utf8')
+// Git may check files out with CRLF on Windows. Normalize before serializing
+// workers: otherwise escaped CRLFs become actual changes in the player bundle.
+const read = name => readFileSync(name,'utf8').replace(/\r\n/g,'\n')
+const devOnly = process.argv.includes('--dev-tools') &&
+  !process.argv.includes('--standalone') && !process.argv.includes('--import-models')
 const manifest = JSON.parse(read('src/manifest.json'))
 const generated = new Map()
 function source(name) {
@@ -48,7 +52,9 @@ if(process.argv.includes('--check')){
   if(read('dist/game.js')!==game) throw Error('Outdated bundle. Run node tools/build.mjs')
 } else {
   mkdirSync('dist',{recursive:true})
-  writeFileSync('dist/game.js',game)
+  // Open-Dev.cmd only needs its ignored, self-contained HTML. Never rewrite the
+  // checked-in release bundle just to open the developer version.
+  if(!devOnly)writeFileSync('dist/game.js',game)
 }
 if(process.argv.includes('--standalone')) writeFileSync('dist/Sunward.html',offline)
 if(process.argv.includes('--dev-tools')){

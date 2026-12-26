@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 process.argv.push('--check')
 await import('./build.mjs')
+await import('./build-platform-test.mjs')
 
 const game = readFileSync('dist/game.js','utf8')
 const page = readFileSync('index.html','utf8')
