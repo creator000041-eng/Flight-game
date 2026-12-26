@@ -30,7 +30,7 @@ function devTreeCatalogLayout(modelMeshes,page,tier=2){
 // The studio review displays actual mature-tree scale, not the miniature
 // family catalog. Compare the owner's originals and new independent LODs.
 function devFirStudioLayout(modelMeshes){
- const names=['fir-hybrid-preview','tree-real-fir-hero','fir-preview','tree-studio-fir-flight'];
+ const names=['fir-hybrid-preview','tree-real-fir-hero','fir-preview'];
  return {page:0,pages:1,slots:names.flatMap((id,i)=>Object.hasOwn(modelMeshes,id)?[{
    id,x:DEV_YARD.x+(i%2?4.5:-4.5),z:7989+Math.floor(i/2)*15,height:14,labelY:2.7,triangles:modelMeshes[id].length/15
  }]:[])};

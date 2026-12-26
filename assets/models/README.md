@@ -115,7 +115,8 @@ by Rico Cilliers (modeling) and Rob Tuytel (photography), [CC0](https://polyhave
 Editable .blend source files remain separate from the compiled resources.
 
 ## Detailed fir — closest-tree LOD
-The former studio branch-card prototypes are archived in assets/art/archive.
+The rejected studio branch-card prototypes have been removed from the working
+repository; previous versions remain recoverable from Git history.
 The full-scale studio test yard now compares the owner's hybrid fir with the
 original professional fir mesh on the right. The new developer button **Warp
 to detailed fir grove (on foot)** goes directly to the experimental Lumen grove.
