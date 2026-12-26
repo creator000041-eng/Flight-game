@@ -23,7 +23,7 @@ function devReviewStats(intervals){
  const sorted=intervals.slice().sort((a,b)=>a-b),sum=intervals.reduce((a,b)=>a+b,0);
  return {fps:1000*intervals.length/sum,p95:sorted[Math.ceil(sorted.length*.95)-1],hitches:intervals.filter(ms=>ms>50).length,seconds:sum/1000};
 }
-let devReviewCurrent=null,devReviewIntervals=[],devReviewPrevious=0,devReviewWarm=0,devReviewUpdate=0,devReviewPoseFrames=0,devReviewAwaitLock=false;
+let devReviewCurrent=null,devReviewIntervals=[],devReviewPrevious=0,devReviewWarm=0,devReviewUpdate=0,devReviewPoseFrames=0,devReviewAwaitLock=false,devReviewFrames=0;
 const reviewControls=document.createElement('div');
 reviewControls.innerHTML='<hr style="border:0;border-top:1px solid #87958b70;margin:10px 0"><small>VISUAL REVIEW · SCENIC TEST VIEWS</small><select id="devReviewScene" aria-label="Review scene"></select><button type="button" id="devReviewWarp">Warp to review scene</button><button type="button" id="devReviewHide">Hide review FPS display</button><small>Use Escape to choose another scene. Wait for scenery, then walk/fly normally. Compare the FPS and actual render size.</small>';
 devYardMenu.append(reviewControls);
@@ -36,7 +36,7 @@ devReviewOverlay.id='devReviewOverlay';
 devReviewOverlay.style.cssText='position:fixed;right:12px;bottom:12px;z-index:9;pointer-events:none;text-align:left;background:#111a1ddd;color:#edf0ee;border:1px solid #87958b80;border-radius:6px;padding:8px 12px;font:12px/1.45 sans-serif;white-space:pre;display:none';
 document.body.append(devReviewOverlay);
 function devReviewStop(){
- devReviewCurrent=null;devReviewIntervals=[];devReviewPrevious=devReviewWarm=devReviewUpdate=devReviewPoseFrames=0;devReviewAwaitLock=false;
+ devReviewCurrent=null;devReviewIntervals=[];devReviewPrevious=devReviewWarm=devReviewUpdate=devReviewPoseFrames=0;devReviewAwaitLock=false;devReviewFrames=0;
  devReviewOverlay.style.display='none';
 }
 function devReviewWarp(id){
@@ -69,20 +69,22 @@ function devReviewPose(){
 function devReviewFrame(t,w,h,scale,frameGround,targetFps){
  if(!devReviewCurrent)return;
  if(!active||document.hidden||photo||crashed){
-  devReviewPrevious=devReviewWarm=0;devReviewIntervals=[];devReviewOverlay.style.display='none';return;
+  devReviewPrevious=devReviewWarm=devReviewFrames=0;devReviewIntervals=[];devReviewOverlay.style.display='none';return;
  }
+ const loading=frameGround&&!groundReady();
  const prev=devReviewPrevious;devReviewPrevious=t;
- if(!devReviewWarm)devReviewWarm=t;
+ if(loading){devReviewWarm=devReviewFrames=0;devReviewIntervals=[];}
+ else{devReviewFrames++;if(!devReviewWarm)devReviewWarm=t;}
  // Samples are actual game frames, after the normal ground frame-cap gate,
  // not browser refresh callbacks. Discard the initial streaming period.
- if(prev&&prev-devReviewWarm>3000){
+ if(!loading&&devReviewFrames>12&&prev&&prev-devReviewWarm>3000){
   const ms=t-prev;if(ms>0){devReviewIntervals.push({t,ms});}
  }
  while(devReviewIntervals.length&&devReviewIntervals[0].t<t-5000)devReviewIntervals.shift();
  if(t-devReviewUpdate<400&&devReviewOverlay.style.display==='block')return;
  devReviewUpdate=t;
  const stats=devReviewStats(devReviewIntervals.map(p=>p.ms));
- const result=stats&&stats.seconds>=2?stats.fps.toFixed(1)+' FPS · p95 '+stats.p95.toFixed(0)+' ms · '+stats.hitches+' slow frames':'Sampling… wait for scenery';
+ const result=loading?'Streaming nearby terrain…':stats&&stats.seconds>=2?stats.fps.toFixed(1)+' FPS · p95 '+stats.p95.toFixed(0)+' ms · '+stats.hitches+' slow frames':'Sampling… wait for scenery';
  devReviewOverlay.textContent=devReviewCurrent.label+'\n'+presetName+' · '+w+'×'+h+' px · '+Math.round(scale*100)+'% render scale'+
   (frameGround?' · cap '+targetFps+' FPS':'')+'\n'+result;
  devReviewOverlay.style.display='block';
