@@ -13,7 +13,7 @@ vm.runInNewContext(layout+`
  const one=devYardLayout({'sapling-lod':[0,0,0,0,0,1000,10000,0,0,0,0,0,1000,1,1]},0);
  assert.equal(one.slots[0].x,DEV_YARD.x);assert.equal(one.slots[0].z,7986);
  assert.equal(one.slots[0].triangles,1);assert.ok(one.slots[0].height>0);
- const studio=devFirStudioLayout(Object.fromEntries(['fir-hybrid-preview','fir-preview','tree-studio-fir-near','tree-studio-fir-flight'].map(id=>[id,models['tree-0']])));
+ const studio=devFirStudioLayout(Object.fromEntries(['fir-hybrid-preview','fir-preview','tree-real-fir-hero','tree-studio-fir-flight'].map(id=>[id,models['tree-0']])));
  assert.equal(studio.slots.length,4);assert.ok(studio.slots.every(s=>s.height===14&&s.labelY===2.7));
  assert.equal(studio.slots[0].z,studio.slots[1].z);assert.ok(studio.slots[0].x<studio.slots[1].x);
  assert.equal(devFirStudioLayout({}).slots.length,0);

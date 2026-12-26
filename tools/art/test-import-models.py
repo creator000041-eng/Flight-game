@@ -22,7 +22,7 @@ def glb_bytes(doc, raw):
     return struct.pack("<4sII",b"glTF",2,12+8+len(text)+8+len(binary))+struct.pack("<I4s",len(text),b"JSON")+text+struct.pack("<I4s",len(binary),b"BIN\0")+binary
 
 with tempfile.TemporaryDirectory() as d:
-    root=Path(d);m.FOLDER=root/"models";m.FOLDER.mkdir();m.MODELS=root/"models.js";m.ATLAS=root/"atlas.js"
+    root=Path(d);m.FOLDER=root/"models";m.FOLDER.mkdir();m.MODELS=root/"models.js";m.ATLAS=root/"atlas.js";m.HERO_MODELS=root/"hero.js"
     doc,buffers=m.read_document(source)
     parts,images,count=m.import_model(source)
     assert 0<count<=512 and len(images)==2
@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as d:
     m.compile_models();assert first==(m.MODELS.read_bytes(),m.ATLAS.read_bytes())
     (m.FOLDER/"Another-Tree.glb").write_bytes(glb)
     m.compile_models()
-    models=json.loads(m.MODELS.read_text().split("const importedModelMeshes=")[1].rstrip().rstrip(";"))
+    models=json.loads(m.MODELS.read_text().split("const importedModelMeshes=")[1].split(";\n",1)[0])
     assert set(models)=={"sapling-lod","another-tree"} and all(len(a)==count*15 for a in models.values())
     assert models["sapling-lod"]==models["another-tree"],"Identical textures share atlas locations"
     # Required texture transform (including a secondary UV set), tiling and
@@ -116,19 +116,26 @@ with tempfile.TemporaryDirectory() as d:
     # End-to-end atlas build with a transformed GLB.
     (m.FOLDER/"Transformed.glb").write_bytes(transformed.read_bytes())
     m.compile_models()
-    models=json.loads(m.MODELS.read_text().split("const importedModelMeshes=")[1].rstrip().rstrip(";"))
+    models=json.loads(m.MODELS.read_text().split("const importedModelMeshes=")[1].split(";\n",1)[0])
     assert len(models["transformed"])==count*15
     assert all(0<v<1024 for k,v in enumerate(models["transformed"]) if k%5 in (3,4))
-    before=m.MODELS.read_bytes(),m.ATLAS.read_bytes()
+    (m.FOLDER/"tree-test-hero.glb").write_bytes(glb)
+    m.compile_models()
+    counts=json.loads(m.MODELS.read_text().split("const importedHeroCounts=")[1].rstrip().rstrip(";"))
+    assert counts=={"tree-test-hero":count}
+    assert "tree-test-hero" not in json.loads(m.MODELS.read_text().split("const importedModelMeshes=")[1].split(";\n",1)[0])
+    hero=json.loads(m.HERO_MODELS.read_text().split("const heroModelData=")[1].split(";\n",1)[0])
+    assert len(np.frombuffer(base64.b64decode(hero["tree-test-hero"]),dtype="<i2"))==count*15
+    before=m.MODELS.read_bytes(),m.ATLAS.read_bytes(),m.HERO_MODELS.read_bytes()
     ext["extensionsRequired"]=["KHR_draco_mesh_compression"]
     (m.FOLDER/"Broken.glb").write_bytes(glb_bytes(ext,buffers[0]))
     try:m.compile_models()
     except ValueError as e: assert "KHR_draco_mesh_compression" in str(e)
     else:raise AssertionError("Unsupported input should fail")
-    assert before==(m.MODELS.read_bytes(),m.ATLAS.read_bytes()),"Failed import replaced compiled output"
+    assert before==(m.MODELS.read_bytes(),m.ATLAS.read_bytes(),m.HERO_MODELS.read_bytes()),"Failed import replaced compiled output"
     (m.FOLDER/"Broken.glb").write_bytes(b"Not a GLB")
     try:m.compile_models()
     except ValueError:pass
     else:raise AssertionError("Invalid input should fail")
-    assert before==(m.MODELS.read_bytes(),m.ATLAS.read_bytes()),"Failed import replaced compiled output"
+    assert before==(m.MODELS.read_bytes(),m.ATLAS.read_bytes(),m.HERO_MODELS.read_bytes()),"Failed import replaced compiled output"
 print("GLB parity, required texture transforms, UV wrapping, generated bark UVs, white vertex colors, multi-model atlas and atomic failure checks passed.")

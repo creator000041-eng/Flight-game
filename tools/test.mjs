@@ -534,3 +534,5 @@ await import('./imported-models-test.mjs')
 await import('./dev-yard-test.mjs')
 
 await import('./tree-asset-slots-test.mjs')
+
+await import('./hero-tree-test.mjs')

@@ -67,6 +67,21 @@ function treeReplacementModel(slot,tier,models=importedModelMeshes){
  for(const id of treeAssetCandidates(slot,tier))if(Object.prototype.hasOwnProperty.call(models,id)&&models[id].length>0&&models[id].length/15<=max)return id;
  return null;
 }
+// High-detail meshes are never embedded in the scenery worker. Workers
+// get only the small count map and retain the ordinary mesh as fallback.
+function treeHeroModel(slot,counts=typeof importedHeroCounts==='undefined'?{}:importedHeroCounts){
+ const id=slot+'-hero',n=counts[id];
+ return Number.isInteger(n)&&n>0&&n<=20000?id:null;
+}
+function treeHeroDescriptor(x,y,z,h,k,seed,tier,realFir){
+ if(tier<2)return null;
+ const rand=i=>hash(seed,i+271),style=woodlandStyle(k),fir=woodlandIsFir(k,rand(2));
+ const inRealFir=realFir&&k===11&&lumenRealFirGrove(x,z);
+ const id=treeHeroModel(treeAssetSlot(k,fir,inRealFir));
+ if(!id)return null;
+ const width=style.width*(.88+.24*rand(310)),height=style.stretch*(.92+.16*rand(311));
+ return {id,x,y,z,height:h*height,phase:6.2831853*rand(1),shade:.5+(.86+.23*rand(3)-1)*.65,width:width/height,triangles:importedHeroCounts[id]};
+}
 // Art trial: a single hillside grove north-west of the Lumen settlement
 // in world coordinates. The edge tapers deterministically into old trees.
 function lumenRealFirGrove(x,z){

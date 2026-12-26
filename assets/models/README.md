@@ -39,8 +39,8 @@ python -m pip install Pillow numpy
    The regular game also keeps the existing small Balanced+ trial grove
    (7410, 8370). Unassigned imports are previews; named tree replacements below change that family only.
 5. Run `node tools/test.mjs` before committing. Commit the source resource,
-   compiled data in `src/world/imported-models-data.js` and
-   `src/render/imported-models-atlas-data.js`, and `dist/game.js`.
+   compiled data in `src/world/imported-models-data.js`,
+   `src/render/imported-models-atlas-data.js`, `src/render/hero-models-data.js`, and `dist/game.js`.
    The standalone HTML is a local build. Optional importer regression: `python tools/art/test-import-models.py`. Normal builds use checked-in
    compiled resources and need no Python or package installation.
 
@@ -114,29 +114,37 @@ Source imagery derived from [Poly Haven Pine Sapling Small](https://polyhaven.co
 by Rico Cilliers (modeling) and Rob Tuytel (photography), [CC0](https://polyhaven.com/license).
 Editable .blend source files remain separate from the compiled resources.
 
-## Fir studio (unassigned prototype)
-In the developer menu choose **Fir studio · full-size comparison** and warp
-to the yard. The owner's two fir previews are on the left; the new studio
-near and flight versions are on the right. Each is displayed at 14 m, rather
-than the miniature catalog scale. The 510-triangle near model has a real
-tapered bark-textured trunk and 68 separate overlapping boughs; the 8-triangle
-flight model uses three aligned baked angles and a top view of that same
-near model. Neither is a world replacement until renamed to an approved slot.
+## Detailed fir — closest-tree LOD
+The former studio branch-card prototypes are archived in assets/art/archive.
+The full-scale studio test yard now compares the owner's hybrid fir with the
+original professional fir mesh on the right. The new developer button **Warp
+to detailed fir grove (on foot)** goes directly to the experimental Lumen grove.
 
-These are derivatives of [Poly Haven Fir Tree 01](https://polyhaven.com/a/fir_tree_01),
-Rico Cilliers (modeling), Rob Tuytel (photography), [CC0](https://polyhaven.com/license).
-The actual needle and bark color textures were used; no high-poly source
-geometry ships. Rebuild the explicitly editable glTF sources with:
+A `tree-<family>-hero.glb` or embedded glTF supplies an independent closest
+ground model, up to 20,000 triangles. For now `tree-real-fir-hero.gltf` is
+assigned only to the fir trial grove. Balanced selects at most 2 within 32 m,
+High 3 within 48 m, Ultra 4 within 62 m (4 m hysteresis for retained trees).
+Low and flight keep the existing geometry. The selected hero mesh replaces
+the fallback vertex range without modifying tree placement or colliders.
+The shared atlas budget remains 1024² / 450 KB, and hero mesh data is packed
+in the main renderer only, not duplicated in the scenery worker.
 
-1. Download the [1K twig diffuse](https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fir_tree_01/fir_tree_01_twig_diff_1k.jpg),
+**Source**: [Poly Haven Fir Tree 01](https://polyhaven.com/a/fir_tree_01),
+variation B LOD2, Rico Cilliers (modeling), Rob Tuytel (photography),
+[CC0](https://polyhaven.com/license). All 17,920 original foliage triangles
+and their UVs are retained. The trunk and main branches are selectively
+simplified as complete parts, for 19,969 triangles in total.
+The 1K source blend (~209 MB) is not shipped; the embedded glTF can be opened
+in Blender. For optional regeneration (Blender and NumPy/Pillow/SciPy):
+
+1. Download the [source blend](https://dl.polyhaven.org/file/ph-assets/Models/blend/1k/fir_tree_01/fir_tree_01_1k.blend).
+2. Download the [twig diffuse](https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fir_tree_01/fir_tree_01_twig_diff_1k.jpg),
    [twig alpha](https://dl.polyhaven.org/file/ph-assets/Models/png/1k/fir_tree_01/fir_tree_01_twig_alpha_1k.png),
    and [bark diffuse](https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fir_tree_01/fir_tree_01_bark_diff_1k.jpg)
-   to one working folder as `twig_diff.jpg`, `twig_alpha.png`, and `bark_diff.jpg`.
-2. `python tools/art/make-studio-fir.py /path/to/textures`
-3. `blender -b -t 6 --python tools/art/bake-studio-fir.py -- assets/models/tree-studio-fir-near.gltf /path/to/bakes`
-4. `python tools/art/pack-studio-fir-flight.py /path/to/bakes`
+   to a working folder as twig_diff.jpg, twig_alpha.png, bark_diff.jpg.
+3. `blender -b source.blend -t 4 --python tools/art/extract-hero-fir.py -- /path/to/work`
+4. `blender -b source.blend -t 4 --python tools/art/reduce-hero-fir.py -- /path/to/work`
+5. `python tools/art/pack-hero-fir.py /path/to/work`
+6. Run Import-Models.cmd (or the equivalent Node command).
 
-Identical texture sheets now share their atlas region; named close tree
-materials are allocated a sharper tile when room allows, within the original
-1024-square and 450 KB atlas limits. Normal player geometry and collision
-are not modified by the studio assets.
+The source is static and offline. No new remote runtime dependency.

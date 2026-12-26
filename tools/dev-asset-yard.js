@@ -20,8 +20,8 @@ function devTreeCatalogLayout(modelMeshes,page,tier=2){
  page=Math.max(0,Math.min(pages-1,page|0));
  const slots=[];
  for(const [i,slot] of treeAssetSlots.slice(page*5,(page+1)*5).entries()){
-  const z=7986+i*8,activeModel=treeReplacementModel(slot.id,tier,modelMeshes);
-  const candidate=activeModel||treeAssetCandidates(slot.id,tier).find(id=>Object.prototype.hasOwnProperty.call(modelMeshes,id))||null;
+  const z=7986+i*8,activeModel=tier===4?treeHeroModel(slot.id,Object.fromEntries(Object.entries(modelMeshes).map(([id,m])=>[id,m.length/15]))):treeReplacementModel(slot.id,tier,modelMeshes);
+  const candidate=activeModel||(tier===4?[slot.id+'-hero']:treeAssetCandidates(slot.id,tier)).find(id=>Object.prototype.hasOwnProperty.call(modelMeshes,id))||null;
   slots.push({id:slot.id,kind:'original',slot,x:DEV_YARD.x-4.5,z,height:3.4,tier});
   slots.push({id:slot.id,kind:'replacement',slot,model:candidate,activeModel,x:DEV_YARD.x+4.5,z,height:candidate?3.4:1.1,tier});
  }
@@ -30,7 +30,7 @@ function devTreeCatalogLayout(modelMeshes,page,tier=2){
 // The studio review displays actual mature-tree scale, not the miniature
 // family catalog. Compare the owner's originals and new independent LODs.
 function devFirStudioLayout(modelMeshes){
- const names=['fir-hybrid-preview','tree-studio-fir-near','fir-preview','tree-studio-fir-flight'];
+ const names=['fir-hybrid-preview','tree-real-fir-hero','fir-preview','tree-studio-fir-flight'];
  return {page:0,pages:1,slots:names.flatMap((id,i)=>Object.hasOwn(modelMeshes,id)?[{
    id,x:DEV_YARD.x+(i%2?4.5:-4.5),z:7989+Math.floor(i/2)*15,height:14,labelY:2.7,triangles:modelMeshes[id].length/15
  }]:[])};
@@ -69,7 +69,7 @@ devYardCSS.textContent=`
 `;
 document.head.append(devYardCSS);
 const devYardMenu=document.createElement('details');devYardMenu.id='devYardMenu';devYardMenu.open=true;
-devYardMenu.innerHTML='<summary>DEV MENU · LOCAL ASSET REVIEW</summary><button type="button" id="devYardWarp">Warp to test asset yard (on foot)</button><select id="devYardMode" aria-label="Asset catalog"><option value="trees">Tree catalog · original / replacement</option><option value="imports">All imported models</option><option value="studio">Fir studio · full-size comparison</option></select><select id="devYardTier" aria-label="Tree detail"><option value="2">Near / ground model</option><option value="1">Flight model</option></select><div id="devYardPager"><button type="button" id="devYardPrev" aria-label="Previous model page">‹</button><span id="devYardPage">1 / 1</span><button type="button" id="devYardNext" aria-label="Next model page">›</button></div><small>Original on the left; replacement file name on the right. Separate developer saves.</small>';
+devYardMenu.innerHTML='<summary>DEV MENU · LOCAL ASSET REVIEW</summary><button type="button" id="devYardWarp">Warp to test asset yard (on foot)</button><button type="button" id="devHeroGroveWarp">Warp to detailed fir grove (on foot)</button><select id="devYardMode" aria-label="Asset catalog"><option value="trees">Tree catalog · original / replacement</option><option value="imports">All imported models</option><option value="studio">Fir studio · full-size comparison</option></select><select id="devYardTier" aria-label="Tree detail"><option value="2">Near / ground model</option><option value="1">Flight model</option><option value="4">Closest / hero mesh</option></select><div id="devYardPager"><button type="button" id="devYardPrev" aria-label="Previous model page">‹</button><span id="devYardPage">1 / 1</span><button type="button" id="devYardNext" aria-label="Next model page">›</button></div><small>Original on the left; replacement file name on the right. Separate developer saves.</small>';
 menu.querySelector('.launchActions').append(devYardMenu);
 const devYardOverlay=document.createElement('div');devYardOverlay.id='devYardOverlay';
 const devYardTitle=document.createElement('div');devYardTitle.className='dev-yard-title';devYardOverlay.append(devYardTitle);document.body.append(devYardOverlay);
@@ -90,7 +90,22 @@ function devYardWarp(){
  msg('TEST ASSET YARD · ON FOOT');
 }
 $('devYardWarp').onclick=devYardWarp;
-function devYardCurrentLayout(page){return devYardMode==='trees'?devTreeCatalogLayout(importedModelMeshes,page,devYardTier):devYardMode==='studio'?devFirStudioLayout(importedModelMeshes):devYardLayout(importedModelMeshes,page);}
+// The tested spot is dry, gently sloped, and 5.7 m clear of the closest
+// existing collider. Leave the aircraft at the safe settlement berth.
+function devHeroGroveWarp(){
+ const travelled=distance;reset(true);distance=travelled;
+ if(expedition.campaign)expedition.campaign.active=false;
+ guideOn=false;guideDepart=false;guidePanel('','',null);
+ const x=7375,z=8354,px=DEV_YARD.x,pz=DEV_YARD.parkZ;
+ pos=[x,ground(x,z)+1.72,z];yaw=1.734;pitch=.28;roll=0;speed=target=0;viewFocal=.9;groundZoom=groundReveal=0;
+ mode='walk';park={p:[px,ground(px,pz)+3,pz],yaw:0};
+ landing={x:px,y:park.p[1],z:pz,exit:{x:DEV_YARD.x,z:DEV_YARD.spawnZ}};
+ expDistancePos=null;wasMach=false;start();saveLocation();msg('DETAILED FIR GROVE · ON FOOT');
+}
+$('devHeroGroveWarp').onclick=devHeroGroveWarp;
+
+const devAllMeshes={...importedModelMeshes,...heroModelMeshes};
+function devYardCurrentLayout(page){return devYardMode==='trees'?devTreeCatalogLayout(devAllMeshes,page,devYardTier):devYardMode==='studio'?devFirStudioLayout(devAllMeshes):devYardLayout(devAllMeshes,page);}
 function devYardChangePage(step){
  const state=devYardCurrentLayout(devYardPage+step);
  devYardPage=state.page;
@@ -128,16 +143,16 @@ function makeDevYard(){
    for(let j=0;j<a.length;j+=6)arr.push(s.x-gx+a[j]*specimen.scale,y+(a[j+1]-specimen.lo)*specimen.scale,s.z-gz+a[j+2]*specimen.scale,a[j+3],a[j+4],a[j+5]);
    title=s.slot.title+' · original';description=s.slot.id+' / '+specimen.triangles+' tris';
   }else if(replacement){
-   const expected=s.tier>=2?s.id+'.glb':s.id+'-flight.glb';
+   const expected=s.tier===4?s.id+'-hero.glb':s.tier>=2?s.id+'.glb':s.id+'-flight.glb';
    if(s.model){
-    const model=importedModelMeshes[s.model];s.height=devModelHeight(model);
-    emitImportedModel(arr,s.model,s.x-gx,y,s.z-gz,s.height,0,.5,.045);
+    const model=devAllMeshes[s.model];s.height=devModelHeight(model);
+    emitPackedTree(arr,model,s.x-gx,y,s.z-gz,s.height,0,.5,.045);
     title=s.model+'.glb';description=model.length/15+' tris · '+(s.activeModel?'active replacement':'over budget · original stays');
    }else{
     title=expected;description='Empty slot · add GLB';
    }
   }else{
-   emitImportedModel(arr,s.id,s.x-gx,y,s.z-gz,s.height,0,.5,s.id==='sapling-lod'?.057:0);
+   emitPackedTree(arr,devAllMeshes[s.id],s.x-gx,y,s.z-gz,s.height,0,.5,s.id==='sapling-lod'?.057:0);
    description=s.triangles.toLocaleString()+' triangles';
   }
   const label=document.createElement('div');label.className='dev-yard-label';
@@ -154,7 +169,7 @@ function drawDevAssetYard(camera,forward,right,up,aspect){
  const show=active&&mode==='walk'&&near<65;
  devYardOverlay.style.display=show?'block':'none';
  if(!show)return;
- devYardTitle.textContent=importedModelAtlasReady?(devYardMode==='trees'?'LUMEN · TREE CATALOG · '+(devYardTier>=2?'NEAR':'FLIGHT'):devYardMode==='studio'?'LUMEN · FIR STUDIO · 14 M':'LUMEN · IMPORTED MODELS')+'  /  '+(devYardPage+1)+' OF '+devYardLayoutState.pages:'LUMEN · LOADING MODEL TEXTURES';
+ devYardTitle.textContent=importedModelAtlasReady?(devYardMode==='trees'?'LUMEN · TREE CATALOG · '+(devYardTier===4?'HERO':devYardTier>=2?'NEAR':'FLIGHT'):devYardMode==='studio'?'LUMEN · FIR STUDIO · 14 M':'LUMEN · IMPORTED MODELS')+'  /  '+(devYardPage+1)+' OF '+devYardLayoutState.pages:'LUMEN · LOADING MODEL TEXTURES';
  // Show the nearest readable labels first. Farther labels in the same
  // screen rectangle are suppressed instead of obscuring the front models.
  const candidates=[],occupied=[];

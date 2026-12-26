@@ -26,6 +26,7 @@
     "audio/music",
     "core/session",
     "world/imported-models-data",
+    "render/hero-models-data",
     "world/imported-models",
     "world/real-fir-asset",
     "world/trees",

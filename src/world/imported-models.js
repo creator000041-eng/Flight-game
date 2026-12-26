@@ -9,7 +9,11 @@ function importedPreviewInstance(arr,x,y,z,height,phase,shade,pick){
 // Static imported meshes share the existing six-float scenery vertex stream.
 // Generated coordinates have unit height, centred X/Z, and ground-level Y.
 function emitImportedModel(arr,id,x,y,z,height,phase,shade=.5,groundOffset=0,widthFactor=1){
- const a=Object.prototype.hasOwnProperty.call(importedModelMeshes,id)?importedModelMeshes[id]:null;if(!a||!Number.isFinite(height)||height<=0)return false;
+ const a=Object.prototype.hasOwnProperty.call(importedModelMeshes,id)?importedModelMeshes[id]:null;
+ return emitPackedTree(arr,a,x,y,z,height,phase,shade,groundOffset,widthFactor);
+}
+function emitPackedTree(arr,a,x,y,z,height,phase,shade=.5,groundOffset=0,widthFactor=1){
+ if(!a||!Number.isFinite(height)||height<=0)return false;
  const cs=Math.cos(phase),sn=Math.sin(phase),color=28+Math.max(.02,Math.min(.98,shade));
  for(let i=0;i<a.length;i+=5){
   const X=a[i]*.0001*height*widthFactor,Y=(a[i+1]*.0001-groundOffset)*height,Z=a[i+2]*.0001*height*widthFactor;

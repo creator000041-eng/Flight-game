@@ -19,7 +19,7 @@ for(const [style,ids] of [
  [7,[4,8,33,48,57,73,81,93,100]]
 ])for(const k of ids)coverByBiome[k]=style;
 function groundCoverStyle(k){return coverStyles[coverByBiome[k]||0]}
-function groundTile(t,m){let arr=[],colliders=[],x0=m.x0,z0=m.z0,S=t.size;const rnd=(a,b,c)=>hash(a+Math.imul(c,137),b-Math.imul(c,193)),shade=(c,f)=>c.map(v=>clamp(v*f,0,1));function localBiome(x,z){return region(x,z)}
+function groundTile(t,m){let arr=[],colliders=[],heroTrees=[],x0=m.x0,z0=m.z0,S=t.size;const rnd=(a,b,c)=>hash(a+Math.imul(c,137),b-Math.imul(c,193)),shade=(c,f)=>c.map(v=>clamp(v*f,0,1));function localBiome(x,z){return region(x,z)}
 function emit(a,b,c,col){tri(arr,a,b,c,col)}
 function ring(x,y,z,r,h,r2,col,n=7,lean=0){for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n,A=[x+Math.cos(a)*r,y,z+Math.sin(a)*r],B=[x+Math.cos(b)*r,y,z+Math.sin(b)*r],C=[x+lean+Math.cos(b)*r2,y+h,z+Math.sin(b)*r2],D=[x+lean+Math.cos(a)*r2,y+h,z+Math.sin(a)*r2],c=shade(col,.76+.24*(.5+.5*Math.cos(a+.7)));emit(A,B,C,c);emit(A,C,D,c)}}
 function lump(x,y,z,rx,ry,rz,col,seed,n=8,form=0){
@@ -29,7 +29,13 @@ function lump(x,y,z,rx,ry,rz,col,seed,n=8,form=0){
 function grass(x,y,z,h,col,seed,reed=false,flower=false,style=coverStyles[0]){for(let i=0;i<(cfg.groundDetail===2?(reed?3:3):1);i++){let a=hash(seed+i,32)*6.283,r=.04+hash(seed+i,45)*.14,dx=Math.cos(a),dz=Math.sin(a),w=(reed?.025:.045)*(.5+hash(seed+i,89))*style.width,H=h*(.55+.65*hash(seed+i,201))*style.height;let X=x+dx*r,Z=z+dz*r,Y=meshHeight(m,X,Z),base=[X,Y-.09,Z],mid=[X+dx*H*.22*style.bend,Y+H*.58,Z+dz*H*.22*style.bend],tip=[X+dx*H*.62*style.bend,Y+H,Z+dz*H*.62*style.bend];let L=[base[0]-dz*w,base[1],base[2]+dx*w],R=[base[0]+dz*w,base[1],base[2]-dx*w],M=[mid[0]-dz*w*.55,mid[1],mid[2]+dx*w*.55],N=[mid[0]+dz*w*.55,mid[1],mid[2]-dx*w*.55];emit(L,R,M,shade(col,.78));emit(R,N,M,col);emit(M,N,tip,shade(col,1.12));if(flower&&i===0){let fc=style.flowers[hash(seed,45)>.5?1:0];for(let j=0;j<5;j++){let a=j*1.257;emit(tip,[tip[0]+Math.cos(a)*.095,tip[1]+.025,tip[2]+Math.sin(a)*.095],[tip[0]+Math.cos(a+1.1)*.095,tip[1]+.025,tip[2]+Math.sin(a+1.1)*.095],fc)}}}}
 function tree(x,y,z,h,k,seed){
  const tier=!cfg.groundDetail||S>=480?0:S>=240?1:S===60&&cfg.groundTextures===3&&cfg.groundDetail===2?3:2;
- woodlandTree(arr,x,y,z,h,lumenRange(x,z)<2850?lumenTreeSpecies(x,z,y):k,seed,tier,cfg.quality>0&&cfg.firAsset!==false,cfg.quality>0&&cfg.importedAsset===true);
+ const species=lumenRange(x,z)<2850?lumenTreeSpecies(x,z,y):k,real=cfg.quality>0&&cfg.firAsset!==false,imported=cfg.quality>0&&cfg.importedAsset===true;
+ const first=arr.length/6;
+ woodlandTree(arr,x,y,z,h,species,seed,tier,real,imported);
+ if(imported&&S<=120&&cfg.groundDetail>0){
+  const hero=treeHeroDescriptor(x,y,z,h,species,seed,tier,real);
+  if(hero)heroTrees.push({...hero,first,count:arr.length/6-first});
+ }
  const trunk=h*([4,25,51,57].includes(k)?.023:[67,90,99].includes(k)?.027:k===82?.046:.035);
  colliders.push({x,z,r:Math.max(.18,trunk*1.29),trunk,treeHeight:h});
 }
@@ -45,4 +51,4 @@ if(f&&f.water<.30&&f.d<.96&&r<.7&&dryFootprint(x,z,2,k)){if(f.kind===2){if(r<.24
 let a=meshHeight(m,x+2,z)-meshHeight(m,x-2,z),b=meshHeight(m,x,z+2)-meshHeight(m,x,z-2),slope=Math.hypot(a,b)/4;
 if(slope>.65&&slope<2.0&&r<.13&&cfg.groundPlants&&waterAt(x,z,k)<.06){let R=.5+r*7;lump(x,y-.10,z,R,R*.7,R*.65,[.43,.40,.35],Math.floor(r*1e6),5);colliders.push({x,z,r:R*1.05,rock:R,rz:R*.65,rise:R*.7-.10});}
 }}
-for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}return {vertices:new Float32Array(arr),x0,z0,colliders};}
+for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}return {vertices:new Float32Array(arr),x0,z0,colliders,heroTrees};}
