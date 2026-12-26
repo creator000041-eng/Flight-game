@@ -50,7 +50,7 @@ with sync_playwright() as pw:
       if(ext)program(...sources[1]);
       const rp=program(...sources[2]);
       if(ext)program(...sources[3]);
-      const fs=sources[0][1],fn=fs.slice(fs.indexOf('float tnHash'),fs.indexOf('float mist('));
+      const fs=sources[0][1],fn=fs.slice(fs.indexOf('float gh3'),fs.indexOf('float mist('));
       const p=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
        'precision highp float;uniform vec2 q;uniform float cell,span,foot;'+fn+
        'void main(){gl_FragColor=vec4(tn(q,cell,span),terrainBand(cell,foot),0.,1.);}');
@@ -65,7 +65,7 @@ with sync_playwright() as pw:
        gl.drawArrays(gl.TRIANGLES,0,3);const px=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return px;
       }
       let cases=0;
-      for(const [cell,span] of [[512,65536],[64,8192],[16,8192],[4,8192],[1,8192],[.25,8192],[.0625,8192]]){
+      for(const [cell,span] of [[512,65536],[128,8192],[64,8192],[16,8192],[4,8192],[1,8192],[.25,8192],[.0625,8192]]){
        const values=new Set();
        for(let i=0;i<5;i++){
         let x=cell*(i*2+.25),y=cell*(i*3+.5);
@@ -83,9 +83,44 @@ with sync_playwright() as pw:
        if(Math.abs(l[0]-r[0])>2)throw Error('Wrapped edge mismatch '+cell);
        const sharp=sample(0,0,cell,span,cell*.05)[1];
        const faded=sample(0,0,cell,span,cell*.23)[1];
-       const gone=sample(0,0,cell,span,cell*.5)[1];
+       const gone=sample(0,0,cell,span,cell*.51)[1];
        if(sharp!==255||faded<=0||faded>=255||gone!==0)throw Error('Footprint fade '+cell);
       }
+      // Test the actual triplanar material, including a no-derivatives
+      // fallback, all three projection axes, and diagonal slopes.
+      const tp=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
+       'precision highp float;uniform vec3 point,normal;uniform float cell,span;'+fn+
+       'void main(){vec3 w=terrainProjectionWeights(normal);gl_FragColor=vec4(terrainProjected(point,cell,span,w),w); }');
+      gl.useProgram(tp);
+      const ta=gl.getAttribLocation(tp,'pos');
+      if(ta!==a){gl.disableVertexAttribArray(a);gl.enableVertexAttribArray(ta);gl.vertexAttribPointer(ta,2,gl.FLOAT,false,0,0);}
+      const tl=Object.fromEntries(['point','normal','cell','span'].map(k=>[k,gl.getUniformLocation(tp,k)]));
+      function projected(point,normal,cell,span){
+       gl.uniform3fv(tl.point,point);gl.uniform3fv(tl.normal,normal);
+       gl.uniform1f(tl.cell,cell);gl.uniform1f(tl.span,span);
+       gl.drawArrays(gl.TRIANGLES,0,3);const px=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return px;
+      }
+      let projectedCases=0;
+      for(const [cell,span] of [[512,65536],[128,8192],[64,8192],[16,8192],[4,8192],[1,8192],[.25,8192],[.0625,8192]]){
+       for(const normal of [[0,1,0],[1,0,0],[0,0,1],[-1,0,0],[.577,.577,.577],[0,0,0]]){
+        const axes=normal[1]===1?[0,2]:Math.abs(normal[0])===1?[1,2]:normal[2]===1?[0,1]:[0,1,2];
+        for(const axis of axes){
+         const values=new Set();
+         for(let i=0;i<8;i++){
+          const p=[cell*.37,cell*.63,cell*.21];p[axis]+=cell*i;
+          const px=projected(p,normal,cell,span);values.add(px[0]);
+          for(let a=0;a<3;a++){
+           const q=p.slice();q[a]+=span;
+           if(Math.abs(projected(q,normal,cell,span)[0]-px[0])>3)throw Error('Triplanar periodic seam '+cell+' '+normal);
+           projectedCases++;
+          }
+         }
+         if(values.size<3)throw Error('Stretched projection '+cell+' '+normal+' '+axis);
+        }
+       }
+      }
+      const axisWeights=projected([1,2,3],[1,0,0],4,8192);
+      if(axisWeights[1]!==255||axisWeights[2]!==0||axisWeights[3]!==0)throw Error('Cliff axis weights');
       // Check the real gradient helper on horizontal, vertical and
       // reversed-winding surfaces, including a degenerate triangle.
       const bp=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
@@ -93,7 +128,7 @@ with sync_playwright() as pw:
        'void main(){gl_FragColor=vec4(terrainBumpNormal(dx,dy,norm,dh)*.5+.5,terrainBumpFade(meters,foot));}');
       gl.useProgram(bp);
       const ba=gl.getAttribLocation(bp,'pos');
-      if(ba!==a){gl.disableVertexAttribArray(a);gl.enableVertexAttribArray(ba);gl.vertexAttribPointer(ba,2,gl.FLOAT,false,0,0);}
+      if(ba!==ta){gl.disableVertexAttribArray(ta);gl.enableVertexAttribArray(ba);gl.vertexAttribPointer(ba,2,gl.FLOAT,false,0,0);}
       const bl=Object.fromEntries(['dx','dy','norm','dh','meters','foot'].map(k=>[k,gl.getUniformLocation(bp,k)]));
       function bump(dx,dy,norm,dh,meters=0,foot=0){
        gl.uniform3fv(bl.dx,dx);gl.uniform3fv(bl.dy,dy);gl.uniform3fv(bl.norm,norm);
@@ -213,7 +248,7 @@ with sync_playwright() as pw:
        if(Math.max(...values)-Math.min(...values)<8)throw Error('Missing wave motion or normals '+i);
       }
       if(sea(4).some((v,i)=>Math.abs(v-sea(4,-102.055,960)[i])>1))throw Error('Ocean tile seam');
-      return {swellFrames:motion.length,periodicCases:cases,scales:7,normalCases:9,aoCases:3,shadowCases:5,leafGaps:gaps,leafFilled:filled,filtered,reflectionCases:3,derivativesAndLogDepth:!!ext};
+      return {swellFrames:motion.length,periodicCases:cases,projectedCases,scales:8,normalCases:9,aoCases:3,shadowCases:5,leafGaps:gaps,leafFilled:filled,filtered,reflectionCases:3,derivativesAndLogDepth:!!ext};
     }""", json.loads(source))
     print(json.dumps(result))
     browser.close()
