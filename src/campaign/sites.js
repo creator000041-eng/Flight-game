@@ -2,6 +2,10 @@
 // structures use absolute depth, converted here to the same station frame.
 const siteStone=[.64,.57,.42],siteDark=[.14,.21,.23],siteGold=[.95,.61,.19],
  siteGreen=[.08,.41,.39],siteWood=[.43,.26,.15],siteSnow=[.89,.91,.85];
+// Site features are initialized in the save/geometry VM as well as the
+// renderer, so keep these surface colors plain here; trim uses existing tags.
+function siteTint(c,f){return c.map(v=>Math.min(.999,v*f));}
+function siteSurface(tag,c){return [tag+c[0],c[1],c[2]];}
 function siteState(s){
  if(s===stations.vault)return routeState.index>33||routeState.index===33&&routeState.step>=3?1:0;
  if(s===stations.bay)return Number(pastStep(25,0))+2*Number(pastStep(32,2));
@@ -109,10 +113,11 @@ function buildTrailLandmarks(s){
   const [x,y,z]=s.trail[j];
   // A broad opening across the east-west switchbacks.
   for(const k of [-1,1]){
-   siteBox(s,x,y-4,z+12*k,1.2,10,1.25,pass?siteStone:siteWood);
+   siteBox(s,x,y-4,z+12*k,1.2,10,1.25,pass?siteSurface(26,siteStone):siteSurface(18,siteWood));
+   for(let band=0;band<2;band++)siteBox(s,x,y-.4+band*4.25,z+12*k,1.205,.19,1.255,pass?siteDark:siteGold,{trim:true});
    siteBox(s,x,y+5,z+k*10,1.4,1.3,2.7,siteDark,{overhead:true});
   }
-  siteBox(s,x,y+6,z,1.35,1.45,13.5,pass?siteStone:siteWood,{overhead:true});
+  siteBox(s,x,y+6,z,1.35,1.45,13.5,pass?siteSurface(26,siteStone):siteSurface(18,siteWood),{overhead:true});
  }
  if(!pass){
   for(const k of [-1,1]){
@@ -166,14 +171,26 @@ function fieldLandmarks(){
   siteBox(ice,x,-.2,44,.16,3,.16,siteDark);
   siteBox(ice,x+.8,2,44,.76,.72,.07,siteGold,{trim:true});
  }
- for(const s of [stations.peak,stations.cape,stations.summit]){
+ for(const [s,roof,wall,accent] of [
+   [stations.peak,[.65,.68,.68],[.25,.34,.38],[.41,.63,.64]],
+   [stations.cape,[.38,.56,.55],[.22,.41,.43],[.75,.64,.40]],
+   [stations.summit,[.78,.79,.72],[.39,.39,.36],[.65,.39,.23]]
+  ]){
+  // Distinct painted observatory shells, built over exactly the old boxes.
+  // Thin exterior trim is decorative and never participates in collisions.
   for(let j=0;j<7;j++){
    const r=Math.sqrt(49-j*j);
-   siteBox(s,39,4+j,-36,r,1,r,j%2?siteSnow:siteStone);
+   siteBox(s,39,4+j,-36,r,1,r,siteSurface(16,siteTint(roof,j%2?.92:1.04)));
   }
-  siteBox(s,39,-1,-36,7,5,7,siteDark);
-  siteBox(s,39,4,-29,1.1,5,.18,siteGreen);
+  siteBox(s,39,-1,-36,7,5,7,siteSurface(14,wall));
+  siteBox(s,39,4,-29,1.1,5,.18,accent);
   siteBox(s,39,7,-27,1,1.7,3,siteDark);
+  for(const side of [-1,1]){
+   siteBox(s,39,3.52,-36+side*7.01,6.97,.24,.025,accent,{trim:true});
+   for(const j of [-1,1])siteBox(s,39+j*4,.7,-36+side*7.018,1.32,1.72,.026,siteDark,{trim:true});
+   siteBox(s,39+side*7.012,.92,-36,.026,1.47,4.3,siteSurface(24,[.25,.39,.43]),{trim:true});
+   for(let j=-2;j<=2;j++)siteBox(s,39+side*7.04,.92,-36+j*1.65,.022,1.47,.045,accent,{trim:true});
+  }
  }
  for(const s of [stations.bay,stations.wreck]){
   // The torn sail breaks the surface directly above the wreck's mast.

@@ -18,31 +18,56 @@ function stationBlocked(x,z,bottom=-Infinity,pad=.42){
  }
  return false;
 }
+// The same service buildings have local construction styles. Colors and
+// roof profiles change, not their foundations, entrances or clearances.
+function stationArtStyle(s){
+ if(s===stations.mesa||s===stations.bluff)return {wall:[.63,.46,.29],roof:[.46,.25,.16],trim:[.84,.73,.55],door:[.23,.33,.29],rise:.72,canopy:[.45,.32,.18]};
+ if(s.sea||s===stations.delta)return {wall:[.60,.69,.64],roof:[.15,.35,.38],trim:[.72,.82,.75],door:[.16,.35,.40],rise:1.45,canopy:[.11,.38,.40]};
+ if(s.y>1900||s.weather)return {wall:[.37,.42,.44],roof:[.33,.40,.46],trim:[.79,.81,.82],door:[.53,.30,.17],rise:2,canopy:[.31,.40,.45]};
+ if(s.ruins)return {wall:[.57,.51,.40],roof:[.31,.29,.23],trim:[.78,.68,.48],door:[.23,.41,.37],rise:1.05,canopy:[.28,.38,.31]};
+ return {wall:[.47,.33,.22],roof:[.39,.31,.23],trim:[.72,.64,.46],door:[.15,.37,.34],rise:1.75,canopy:[.22,.35,.27]};
+}
 function makeStation(s,detail,lights=false,submerged=false){
  const arr=[],{block,quad,column}=geometryBuilder(arr);
  const slate=[.12,.18,.21],iron=[.26,.34,.37],ash=[.68,.72,.70],chalk=[.9,.87,.75],
    rust=[.81,.29,.09],amber=[1,.65,.19],wood=[.44,.28,.17],sea=[.08,.41,.43],glass=[.12,.26,.32];
- const y=s.y;
+ const y=s.y,style=stationArtStyle(s);
  const box=(x,b,z,w,h,d,c)=>block(x,y+b,z,w,h,d,c);
  const pole=(x,b,z,r,h,c,r2=r)=>column(x,y+b,z,r,h,r2,c,8);
  function house(x,b,z,w,d,roof){
+  const rise=style.rise,wall=artMaterial(18,style.wall),rim=artMaterial(16,style.trim);
   box(x,b-.9,z,w,1.35,d,iron);
-  box(x,b+.45,z,w,3.7,d,artMaterial(18,wood));
+  box(x,b+.45,z,w,3.7,d,wall);
   for(const side of [-1,1]){
    const a=[x-w-.6,y+b+4,z+side*(d+.6)],c=[x+w+.6,y+b+4,z+side*(d+.6)];
-   quad(a,c,[c[0],y+b+6,z],[a[0],y+b+6,z],artMaterial(16,roof));
+   quad(a,c,[c[0],y+b+4+rise,z],[a[0],y+b+4+rise,z],artMaterial(16,roof));
    const ex=x+side*w;
-   tri(arr,[ex,y+b+4,z-d],[ex,y+b+4,z+d],[ex,y+b+6,z],artMaterial(18,wood));
+   tri(arr,[ex,y+b+4,z-d],[ex,y+b+4,z+d],[ex,y+b+4+rise,z],wall);
    if(detail){
+    // The visible front and end elevations get trim, divided glazing,
+    // and a slim fascia. All decorations hug existing wall/roof faces.
     box(x+side*w*.58,b+1.55,z-d-.09,w*.23,1.5,.09,slate);
-    for(const k of [-1,1])box(x+side*w*.58+k*w*.105,b+1.68,z-d-.2,w*.092,1.22,.04,artMaterial(24,[.78,.56,.28]));
-    box(x+side*(w-.18),b,z-d-.05,.14,4.12,.13,slate);
+    for(const k of [-1,1])box(x+side*w*.58+k*w*.105,b+1.68,z-d-.2,w*.092,1.22,.04,artMaterial(24,[.43,.59,.59]));
+    box(x+side*(w-.18),b+.45,z-d-.05,.14,3.6,.05,style.trim);
+    box(x+side*(w+.03),b+1.7,z,d*.025,1.35,d*.23,style.trim);
+    box(x+side*(w+.063),b+1.81,z,.018,1.10,d*.19,artMaterial(24,glass));
+    box(x+side*(w+.081),b+1.81,z,.015,1.10,.045,style.trim);
+    box(x,b+3.9,z+side*(d+.58),w+.58,.13,.035,rim);
+    for(let j=-2;j<=2;j++){
+     const px=x+j*w*.36,rz=z+side*(d+.57);
+     // Seam ribbons sit just above the sloping surface, not in the air.
+     quad([px-.035,y+b+4.02,rz],[px+.035,y+b+4.02,rz],[px+.035,y+b+4+rise+.025,z],[px-.035,y+b+4+rise+.025,z],artShade(artMaterial(16,roof),.73));
+    }
    }
   }
-  box(x,b+.38,z-d-.1,1,2.7,.12,artMaterial(18,sea));
+  box(x,b+.38,z-d-.1,1,2.7,.12,artMaterial(18,style.door));
   box(x,b-.24,z-d-.65,1.45,.7,.55,wood);
   box(x+w*.6,b+4,z+1,.45,2.4,.4,iron);
-  if(detail)for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,[.32,.21,.14]);
+  if(detail){
+   box(x,b+3.12,z-d-.17,1.17,.16,.11,style.trim);
+   for(const k of [-1,1])box(x+k*1.10,b+.4,z-d-.18,.055,2.72,.04,style.trim);
+   for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,artShade(style.wall,.75));
+  }
  }
  function crate(x,b,z,w){
   box(x,b,z,w,w*1.6,w*.8,rust);
@@ -121,7 +146,7 @@ function makeStation(s,detail,lights=false,submerged=false){
    box(i*20,.11,0,.25,.04,18,amber);
   }
  }
- house(-12,0,44,7,5,s===stations.aspen?sea:rust);
+ house(-12,0,44,7,5,style.roof);
  box(-54,-.2,34,2,2.7,1.5,iron);
  box(-54,.08,32.4,1.9,.58,.16,amber);
  for(let i=-3;i<=3;i++)box(-54+i*.43,.92,32.45,.09,1.2,.08,slate);
@@ -131,12 +156,13 @@ function makeStation(s,detail,lights=false,submerged=false){
  for(let k=0;k<3;k++)box(-30,11+k*1.7,36,2.4-k*.55,.13,.12,ash);
  box(-30,16,36,.23,.46,.23,amber);
  // Freight platform, rain canopy, pallet stacks and bicycle rack.
- box(28,-.5,41,7,1.28,4,wood);box(28,5,41,7.6,.28,4.6,sea);
+ box(28,-.5,41,7,1.28,4,wood);box(28,5,41,7.6,.28,4.6,artMaterial(16,style.canopy));
  for(const side of [-1,1]){
   for(const z of [37.3,44.7])box(28+side*6.55,.7,z,.16,4.4,.16,iron);
   crate(28+side*4.3,.8,40,1.31);
  }
  box(28,.7,36.98,7,.23,.09,amber);
+ if(detail)for(const side of [-1,1])box(28,5.05,41+side*4.61,7.55,.16,.045,style.trim);
  for(let i=-2;i<=2;i++)box(10+i*.91,0,41,.06,1.1,.55,iron);
  box(10,1,41,2,.12,.62,sea);
  if(detail){
@@ -146,7 +172,7 @@ function makeStation(s,detail,lights=false,submerged=false){
  if(s.trail){
   const trailDirt=artMaterial(20,geologyColor(region(s.x,s.z),[.47,.35,.22],.32));
   const [x,b,z]=s.trail.at(-1);
-  house(x,b,z+10,5,4,rust);
+  house(x,b,z+10,5,4,style.roof);
   for(const [i,[a,h,c]] of s.trail.entries()){
    const [sx,sy,sz]=s.signs[i];
    box(sx,sy-.55,sz,.21,2.7,.21,wood);
@@ -168,7 +194,7 @@ function makeStation(s,detail,lights=false,submerged=false){
    for(let j=0;j<n;j++){
     const start=j/n,end=(j+(planks?.96:1))/n;
     quad(v(start,-2.7,.07),v(end,-2.7,.07),v(end,2.7,.07),v(start,2.7,.07),
-      planks?artMaterial(18,j%2?wood:[.53,.37,.23]):trailDirt);
+      planks?artMaterial(18,j%2?style.wall:artShade(style.wall,1.14)):trailDirt);
    }
   }
  }

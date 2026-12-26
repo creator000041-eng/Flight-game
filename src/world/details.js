@@ -8,13 +8,34 @@ function detailTreeCandidate(k,chance){
 function detailTile(ix,iz,distant=false){let arr=[];const x0=ix*DETAIL,z0=iz*DETAIL,groundCache=new Map(),wetCache=new Map();function wetVertex(x,z){let key=x+","+z;if(!wetCache.has(key))wetCache.set(key,waterAt(x,z)>.5||ground(x,z)<=0?1:0);return wetCache.get(key)}function ground(x,z){let k=x+","+z;if(groundCache.has(k))return groundCache.get(k);let h=Math.max(0,height(x,z));groundCache.set(k,h);return h;}
 function cone(x,y,z,r,h,col,n=6){let top=[x,y+h,z];for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n;tri(arr,[x+r*Math.cos(a),y,z+r*Math.sin(a)],[x+r*Math.cos(b),y,z+r*Math.sin(b)],top,col.map(v=>v*(.78+.22*(i%3)/2)))}}
 function rock(x,y,z,r,h,col,k=0){
- const shape=geologyStyle(k).form,variant=hash(Math.floor(x),Math.floor(z)),phase=variant*6.2831853;
- const pts=Array.from({length:6},(_,i)=>{
-  const a=phase+i*Math.PI/3,rr=shape===2?.77+.21*hash(i,Math.floor(z)):shape===1?1-.12*(i%2):shape===4?.79+.21*hash(i,Math.floor(x)):1;
+ const shape=geologyStyle(k).form,seed=Math.floor(hash(Math.floor(x),Math.floor(z))*1e6),q=sceneryRockProfile(seed,shape);
+ if(cfg.quality===0||q.variant===0){
+  // Keep the cheapest six-triangle proxy on Low and some rounder rocks.
+  const pts=Array.from({length:6},(_,i)=>{
+   const a=q.phase+i*Math.PI/3,rr=.83+.17*hash(seed+i,856);
+   return [x+r*rr*Math.cos(a),y,z+r*rr*Math.sin(a)];
+  });
+  const peak=[x+r*q.dx,y+h,z+r*q.dz];
+  for(let i=0;i<6;i++)tri(arr,pts[i],pts[(i+1)%6],peak,col.map(v=>v*(.73+.27*hash(seed+i,857))));
+  return;
+ }
+ // Two offset ridge points split the old cone silhouette into a broad
+ // broken slab / crag, with the same six triangles and no footprint growth.
+ const pts=Array.from({length:4},(_,i)=>{
+  const a=q.phase+i*Math.PI/2+.29,rr=.90+.10*hash(seed+i,858);
   return [x+r*rr*Math.cos(a),y,z+r*rr*Math.sin(a)];
  });
- const peak=[x+r*(shape===1?.11:shape===2?-.16:.21),y+h,z+r*(shape===4?.16:-.13)];
- for(let i=0;i<6;i++)tri(arr,pts[i],pts[(i+1)%6],peak,col.map(v=>v*(.74+.26*(i%3)/2)))
+ const rx=Math.cos(q.phase)*r*q.cap*.66,rz=Math.sin(q.phase)*r*q.cap*.66;
+ const A=[x-rx+r*q.dx*.3,y+h*q.ledge,z-rz+r*q.dz*.3],B=[x+rx+r*q.dx*.4,y+h,z+rz+r*q.dz*.4];
+ const c=i=>col.map(v=>v*(.72+.26*hash(seed+i,859)));
+ tri(arr,pts[0],pts[1],B,c(0));tri(arr,pts[1],pts[2],A,c(1));tri(arr,pts[1],A,B,c(2));
+ tri(arr,pts[2],pts[3],A,c(3));tri(arr,pts[3],pts[0],B,c(4));tri(arr,pts[3],B,A,c(5));
+}
+function scrub(x,y,z,r,h,k){
+ const col=groundCoverStyle(k).shrub,seed=Math.floor(hash(Math.floor(x),Math.floor(z))*1e6),phase=hash(seed,871)*6.2831853;
+ const shape=Math.floor(hash(seed,872)*3),top=[x+r*.14*Math.cos(phase),y+h*[.72,.93,1][shape],z+r*.14*Math.sin(phase)];
+ const pts=Array.from({length:5},(_,i)=>{const a=phase+i*2*Math.PI/5,rr=r*(.70+.30*hash(seed+i,873));return [x+rr*Math.cos(a),y+h*.16*hash(seed+i,874),z+rr*Math.sin(a)]});
+ for(let i=0;i<5;i++)tri(arr,pts[i],pts[(i+1)%5],top,col.map(v=>v*(.73+.34*hash(seed+i,875))));
 }
 function box(x,y,z,sx,sy,sz,col){let p=[[x-sx,y,z-sz],[x+sx,y,z-sz],[x+sx,y,z+sz],[x-sx,y,z+sz],[x-sx,y+sy,z-sz],[x+sx,y+sy,z-sz],[x+sx,y+sy,z+sz],[x-sx,y+sy,z+sz]],faces=[[0,1,2,3],[4,7,6,5],[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0]];for(let f of faces){tri(arr,p[f[0]],p[f[1]],p[f[2]],col);tri(arr,p[f[0]],p[f[2]],p[f[3]],col)}}
 function hoodoo(x,y,z,r,h,col,k){for(let n=0;n<3;n++)rock(x,y+h*n*.22,z,r*(1-.18*n),h*.28,col.map(v=>v*(1+.05*n)),k);rock(x,y+h*.72,z,r*.85,h*.18,col.map(v=>v*1.08),k);}
@@ -34,6 +55,6 @@ else if([2,10,15,28,31,41,45,54,55,61].includes(k)&&chance<.42){hoodoo(x,y,z,1.2
 else if([23,4,11].includes(k)&&chance<.20){rock(x,y,z,2.5+h*.20,h*.35,geologyColor(k,[.20,.22,.24],.55),k);}
 else if([6,22,26].includes(k)&&chance<.28){cone(x,y,z,1.4+h*.05,2.8+h*.10,[.38,.48,.18],5)}
 else if(chance<.22){let col=geologyColor(k,palettes[k],.52).map(v=>v*.78);rock(x,y,z,2+h*.22,h*.35,col,k)}
-else if([5,13,17,1,22,24,32,34,46,47,59,63].includes(k)&&chance<.55){cone(x,y,z,2.1,3.8,[.27,.43,.16],5)}
+else if([5,13,17,1,22,24,32,34,46,47,59,63].includes(k)&&chance<.55){scrub(x,y,z,2.1,3.8,k)}
 }
 for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}return {vertices:new Float32Array(arr),x0,z0,colliders:[]}}
