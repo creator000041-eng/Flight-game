@@ -5,20 +5,30 @@ const game=fs.readFileSync('dist/game.js','utf8'),s=fs.readFileSync('tools/dev-a
 assert.ok(!game.includes('devYardWarp')&&!game.includes('sunwardDevStorage'),'No dev warp or storage changes in the player bundle');
 assert.ok(!s.includes('devHeroGroveWarp'),'The test grove warp is removed');
 const layout=s.slice(0,s.indexOf('let devYardPage='));
-vm.runInNewContext(layout+`
- const models=Object.fromEntries(Array.from({length:23},(_,i)=>['tree-'+i,[0,0,0,0,0,10000,10000,0,1,1,-10000,0,0,1,0]]));
- const p=devYardLayout(models,0),q=devYardLayout(models,1),r=devYardLayout(models,2);
- assert.equal(p.slots.length,10);assert.equal(q.slots.length,10);assert.equal(r.slots.length,3);
- assert.equal(new Set([...p.slots,...q.slots,...r.slots].map(x=>x.id)).size,23);
- assert.equal(devYardLayout(models,100).page,2);assert.equal(devYardLayout({},10).page,0);
- const one=devYardLayout({'sapling-lod':[0,0,0,0,0,1000,10000,0,0,0,0,0,1000,1,1]},0);
- assert.equal(one.slots[0].x,DEV_YARD.x);assert.equal(one.slots[0].z,7986);
- assert.equal(one.slots[0].triangles,1);assert.ok(one.slots[0].height>0);
- const studio=devFirStudioLayout(Object.fromEntries(['fir-hybrid-preview','fir-preview','tree-real-fir-hero'].map(id=>[id,models['tree-0']])));
- assert.equal(studio.slots.length,3);assert.ok(studio.slots.every(s=>s.height===14&&s.labelY===2.7));
- assert.equal(studio.slots[0].z,studio.slots[1].z);assert.ok(studio.slots[0].x<studio.slots[1].x);
- assert.equal(devFirStudioLayout({}).slots.length,0);
-`,{assert});
+const treeSource=fs.readFileSync('src/world/trees.js','utf8');
+const hash=(x,z)=>{let n=Math.imul(x|0,374761393)+Math.imul(z|0,668265263)+83|0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296};
+vm.runInNewContext(treeSource+'\n'+layout+`
+ const expected=new Set(treeAssetSlots.flatMap(slot=>woodlandGrowthForms.map(form=>slot.id+':'+form.name)));
+ assert.equal(expected.size,56);
+ const g=devYardLayout({},0,2);assert.equal(g.pages,6);assert.equal(g.slots.length,10);
+ for(const tier of [-1,1,2,4]){
+  const actual=new Set();
+  for(let j=0;j<g.pages;j++){
+   const page=devYardLayout({},j,tier);
+   assert.equal(page.slots.length,j===5?6:10);
+   for(const s of page.slots){
+    actual.add(s.id+':'+s.form);
+    const fir=woodlandIsFir(s.slot.biome,hash(s.seed,273));
+    assert.equal(treeAssetSlot(s.slot.biome,fir),s.id);
+    assert.equal(woodlandGrowth(s.slot.biome,s.seed,fir).name,s.form);
+    const t=devOriginalTree(s);
+    assert.ok(t.height>0&&t.arr.every(Number.isFinite)&&t.triangles>0);
+   }
+  }
+  assert.deepEqual(actual,expected);
+ }
+ assert.equal(devYardLayout({},100).page,5);assert.equal(devYardLayout({},-2).page,0);
+`,{assert,hash,tri:(arr,a,b,c,col)=>{for(const p of [a,b,c])arr.push(...p,...col)},importedModelMeshes:{},importedHeroCounts:{}});
 const worker=game.split('\n').find(v=>v.startsWith('const WORKER_CODE='));
 vm.runInNewContext(JSON.parse(worker.slice('const WORKER_CODE='.length,-1))+'\n'+layout+`
  const t=townSite(townCandidate(0,0));assert.ok(t);

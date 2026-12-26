@@ -2,22 +2,24 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const game=fs.readFileSync('dist/game.js','utf8');
+const fixture=[-5000,0,0,10,20,5000,0,0,100,20,5000,10000,0,100,200,-5000,0,0,10,20,5000,10000,0,100,200,-5000,10000,0,10,200];
+
 function worker(name){
  const prefix='const '+name+'_CODE=',line=game.split('\n').find(v=>v.startsWith(prefix));
  let result;const context={postMessage(d){result=d}};
- const code=JSON.parse(line.slice(prefix.length,-1)).replace('function emitImportedModel(',"for(const id of Object.keys(importedModelMeshes))if(id.startsWith('tree-'))delete importedModelMeshes[id];\nfunction emitImportedModel(");
+ const code=JSON.parse(line.slice(prefix.length,-1)).replace('function emitImportedModel(', "for(const id of Object.keys(importedModelMeshes))delete importedModelMeshes[id];\nimportedModelMeshes['yard-test-fixture']="+JSON.stringify(fixture)+";\nfunction emitImportedModel(");
  vm.runInNewContext(code,context);
  return data=>{result=null;context.onmessage({data});assert.ok(result&&!result.error,result?.error);return result};
 }
 vm.runInNewContext(fs.readFileSync('src/world/imported-models-data.js','utf8')+'\n'+fs.readFileSync('src/world/imported-models.js','utf8')+`
- const verts=[];let model=importedModelMeshes['sapling-lod'];
+ const verts=[];importedModelMeshes['yard-test-fixture']=${JSON.stringify(fixture)};let model=importedModelMeshes['yard-test-fixture'];
  assert.ok(model&&model.length>0&&model.length%15===0);
  for(let i=0;i<model.length;i+=5){
   assert.ok(model[i+1]>=0&&model[i+1]<=10000);
   assert.ok(model[i+3]>0&&model[i+3]<1024&&model[i+4]>0&&model[i+4]<1024);
  }
  assert.equal(emitImportedModel(verts,'unknown',0,0,0,2,0),false);assert.equal(verts.length,0);
- assert.equal(emitImportedModel(verts,'sapling-lod',10,20,30,2,Math.PI/2),true);
+ assert.equal(emitImportedModel(verts,'yard-test-fixture',10,20,30,2,Math.PI/2),true);
  assert.equal(verts.length,model.length/5*6);
  assert.ok(verts.every(Number.isFinite));
  for(let i=0;i<verts.length;i+=6){

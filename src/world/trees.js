@@ -23,7 +23,6 @@ function woodlandStyle(k){return woodlandStyles[woodlandStyleByBiome[k]||0]}
  // a slot; mixed forest retains separate conifer and broadleaf choices.
 const treeAssetSlots=[
  {id:'tree-fir',title:'Alpine fir',biome:11},
- {id:'tree-real-fir',title:'Realistic fir (yard only)',biome:11,real:true},
  {id:'tree-broadleaf',title:'Broadleaf',biome:18},
  {id:'tree-aspen',title:'Aspen / birch',biome:67},
  {id:'tree-golden-aspen',title:'Golden aspen',biome:99},
@@ -39,8 +38,7 @@ const treeAssetSlots=[
  {id:'tree-palm',title:'Palm',biome:25}
 ];
 function woodlandIsFir(k,choice){return [11,30,71,82,84,98].includes(k)||([1,48,66,86,102].includes(k)&&choice<.61)}
-function treeAssetSlot(k,fir,real=false){
- if(real)return 'tree-real-fir';
+function treeAssetSlot(k,fir){
  const style=woodlandStyleByBiome[k]||0;
  switch(style){
   case 1:return 'tree-fir';
@@ -82,7 +80,6 @@ const woodlandGrowthForms=[
 // even when the individual seed picks the same growth form.
 const woodlandCrownFamilies={
  'tree-fir':{lift:0,depth:1,spread:1,taper:.05,bend:.81},
- 'tree-real-fir':{lift:0,depth:1,spread:1,taper:.05,bend:.81},
  'tree-broadleaf':{lift:0,depth:1,spread:1,taper:0,bend:1},
  'tree-aspen':{lift:.03,depth:1.12,spread:.86,taper:0,bend:.8},
  'tree-golden-aspen':{lift:.017,depth:1.03,spread:.98,taper:0,bend:.8},
@@ -101,8 +98,8 @@ const woodlandGrowthByFamily=Object.fromEntries(Object.entries(woodlandCrownFami
  woodlandGrowthForms.map(form=>({...form,lift:form.lift+family.lift,depth:form.depth*family.depth,
   spread:form.spread*family.spread,taper:Math.min(.82,Math.max(.40,form.taper+family.taper)),
   lean:form.lean*family.bend}))]));
-function woodlandGrowth(k,seed,fir,real=false){
- return woodlandGrowthByFamily[treeAssetSlot(k,fir,real)][Math.min(3,Math.floor(hash(seed,651)*4))];
+function woodlandGrowth(k,seed,fir){
+ return woodlandGrowthByFamily[treeAssetSlot(k,fir)][Math.min(3,Math.floor(hash(seed,651)*4))];
 }
 function woodlandDimensions(style,rand,growth){
  return {width:style.width*(.88+.24*rand(310))*growth.width,
@@ -122,19 +119,6 @@ function treeHeroDescriptor(x,y,z,h,k,seed,tier){
  const growth=woodlandGrowth(k,seed,fir),{width,height}=woodlandDimensions(style,rand,growth);
  const sun=(.86+.23*rand(3))*(.5+.5*growth.light);
  return {id,x,y,z,height:h*height,phase:6.2831853*rand(1),shade:.5+(sun-1)*.65,width:width/height,triangles:importedHeroCounts[id]};
-}
-// Authored reference model: displayed explicitly in the developer yard.
-function emitRealFir(arr,x,y,z,h,widthScale,heightScale,phase,sun,tier){
- const a=tier>=2?realFirMesh.near:realFirMesh.flight,cs=Math.cos(phase),sn=Math.sin(phase);
- const sx=h*widthScale,sy=h*heightScale,shade=Math.max(.05,Math.min(.95,(sun-.75)/.40));
- for(let j=0;j<a.length;j+=7){
-  const X=a[j]*.0001*sx,Y=a[j+1]*.0001*sy,Z=a[j+2]*.0001*sx;
-  const foliage=a[j+3]===1;
-  arr.push(x+X*cs-Z*sn,y+Y,z+X*sn+Z*cs,
-   foliage?13+shade:8+Math.min(.99,a[j+4]/255*sun),
-   foliage?2+a[j+4]+.125:Math.min(.99,a[j+5]/255*sun),
-   foliage?2+a[j+5]+.125:Math.min(.99,a[j+6]/255*sun));
- }
 }
 function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
  const rand=i=>hash(seed,i+271),pi2=6.2831853,phase=pi2*rand(1),style=woodlandStyle(k);

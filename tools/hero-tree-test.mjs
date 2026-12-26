@@ -6,7 +6,7 @@ const src=text('src/render/ground.js');
 const select=src.slice(src.indexOf('function selectHeroTrees('),src.indexOf('function groundHeroPlan('));
 const draw=src.slice(src.indexOf('function drawHeroTile('),src.indexOf('function drawGroundScenery('));
 vm.runInNewContext(select+'\n'+draw+`
- const a=Array.from({length:30},(_,i)=>({id:'tree-real-fir-hero',key:'t'+i,x:i*3,z:0,triangles:19969}));
+ const a=Array.from({length:30},(_,i)=>({id:'tree-fir-hero',key:'t'+i,x:i*3,z:0,triangles:19969}));
  const sets=[{quality:0,groundDetail:0,groundTextures:1},{quality:1,groundDetail:1,groundTextures:2},{quality:2,groundDetail:2,groundTextures:2},{quality:2,groundDetail:2,groundTextures:3}];
  for(let i=0;i<sets.length;i++){const result=selectHeroTrees(a,0,0,sets[i]);assert.equal(result.length,[0,2,3,4][i]);assert.ok(result.reduce((s,x)=>s+x.triangles,0)<=[0,40000,60000,80000][i]);}
  const retained=selectHeroTrees(a,5,0,sets[1],new Set(['t0']));assert.ok(retained.some(t=>t.key==='t0'));
@@ -37,7 +37,7 @@ for(const [x,z] of [[122,138],[123,139],[124,140],[125,139],[121,138],[123,138],
  const m=ter(tile);m.heights=Float32Array.from({length:(tile.segments+1)**2},(_,i)=>m.vertices[i*6+1]);Object.assign(m,{segments:tile.segments,size:tile.size});
  const req={kind:'ground',key:tile.k,tile,m,cfg,epoch:2,landing:null};
  const old=a(req),h=b(req);
- assert.equal(old.heroTrees.length,0,'Yard-only real fir hero must never spawn');
+ assert.equal(old.heroTrees.length,0,'No unassigned hero mesh may spawn');
  assert.equal(JSON.stringify(h.colliders),JSON.stringify(old.colliders));
  assert.deepEqual(Buffer.from(h.vertices.buffer),Buffer.from(old.vertices.buffer));colliders+=old.colliders.length;tiles++;
  for(const t of h.heroTrees){assert.equal(t.id,'tree-fir-hero');assert.ok(t.count>0&&t.count%3===0&&t.first+t.count<=h.vertices.length/6);assert.ok(t.triangles<=20000);count++;}

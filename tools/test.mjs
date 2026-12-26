@@ -527,7 +527,6 @@ await import('./lumen-art-test.mjs')
 
 await import('./fleet-test.mjs')
 
-await import('./real-fir-yard-test.mjs')
 
 await import('./imported-models-test.mjs')
 

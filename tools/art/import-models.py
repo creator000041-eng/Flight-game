@@ -281,7 +281,6 @@ def compile_models():
         if stem in {"__proto__","constructor","prototype"} or not re.fullmatch(r"[a-z0-9_-]{1,64}",stem): fail(f"Invalid model filename: {p.name}")
         if stem in files and files[stem].suffix.lower()==p.suffix.lower(): fail(f"Duplicate model name: {stem}")
         if stem not in files or p.suffix.lower()==".glb": files[stem]=p
-    if not files: fail("No GLB/glTF assets in assets/models")
     models={}; images={}
     for name,p in sorted(files.items()):
         try:

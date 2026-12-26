@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const read=p=>fs.readFileSync(p,'utf8');
 const game=read('dist/game.js');
-const parts=['src/world/imported-models-data.js','src/world/imported-models.js','src/world/real-fir-asset.js','src/world/trees.js'].map(read).join('\n');
+const parts=['src/world/imported-models-data.js','src/world/imported-models.js','src/world/trees.js'].map(read).join('\n');
 const yard=read('tools/dev-asset-yard.js').split('let devYardPage=')[0];
 const sets=read('src/world/details.js').match(/const detailTreeBiomes=new Set\(\[[^\]]+\]\)/)[0]+';'+read('src/render/ground-streaming.js').match(/const evergreen=new Set\(\[[^\]]+\]\),broadleaf=new Set\(\[[^\]]+\]\)/)[0]+';';
 const ctx={assert,Math,hash:(a,b)=>{const x=Math.sin(a*12.9898+b*78.233)*43758.5453;return x-Math.floor(x)},tri:(a,p,q,r,c)=>{for(const t of [p,q,r])a.push(...t,...c)}};
@@ -11,24 +11,23 @@ vm.runInNewContext(parts+'\n'+sets+'\n'+yard+`
  const families=new Set();
  for(const k of new Set([...detailTreeBiomes,...evergreen,...broadleaf,11,25,67]))
   for(const choice of [0,.999])families.add(treeAssetSlot(k,woodlandIsFir(k,choice)));
- families.add(treeAssetSlot(11,true,true));
  assert.deepEqual([...families].sort(),treeAssetSlots.map(s=>s.id).sort(),'All actual tree families have named slots');
- assert.equal(families.size,15);
+ assert.equal(families.size,14);
  for(const id of Object.keys(importedModelMeshes))if(id.startsWith('tree-'))delete importedModelMeshes[id];
- const source=importedModelMeshes['sapling-lod']||Object.values(importedModelMeshes)[0];assert.ok(source);const example=source.slice(0,150);
+ const example=[-5000,0,0,10,20,5000,0,0,100,20,5000,10000,0,100,200,-5000,0,0,10,20,5000,10000,0,100,200,-5000,10000,0,10,200];
  const models={'tree-fir':example,'tree-fir-near':Array.from({length:60*15},()=>0),'tree-fir-flight':example};
  assert.equal(treeReplacementModel('tree-fir',2,models),'tree-fir-near');
  assert.equal(treeReplacementModel('tree-fir',1,models),'tree-fir-flight');
  assert.equal(treeReplacementModel('tree-fir',-1,models),null);
  assert.equal(treeReplacementModel('tree-aspen',2,models),null);
- assert.equal(treeReplacementModel('tree-real-fir',2,models),null);
+ assert.equal(treeReplacementModel('tree-unknown',2,models),null);
  assert.equal(treeReplacementModel('tree-fir',1,{'tree-fir':Array(60*15).fill(0)}),null);
  assert.equal(treeReplacementModel('tree-fir',2,{'tree-fir':Array(513*15).fill(0)}),null);
  const ids=[];
  for(let p=0;p<3;p++){
   const page=devTreeCatalogLayout(models,p,2);
-  assert.equal(page.pages,3);assert.equal(page.slots.length,10);
-  for(let i=0;i<10;i+=2){
+  assert.equal(page.pages,3);assert.equal(page.slots.length,p===2?8:10);
+  for(let i=0;i<page.slots.length;i+=2){
    const left=page.slots[i],right=page.slots[i+1];
    assert.equal(left.kind,'original');assert.equal(right.kind,'replacement');
    assert.equal(left.id,right.id);assert.equal(left.z,right.z);assert.ok(left.x<right.x);
@@ -40,10 +39,10 @@ vm.runInNewContext(parts+'\n'+sets+'\n'+yard+`
    }
   }
  }
- assert.equal(new Set(ids).size,15);
+ assert.equal(new Set(ids).size,14);
  const near=devTreeCatalogLayout(models,0,2).slots[1],flight=devTreeCatalogLayout(models,0,1).slots[1];
  assert.equal(near.model,'tree-fir-near');assert.equal(flight.model,'tree-fir-flight');
- const old=[],newTree=[],low=[],missing=[],real=[];
+ const old=[],newTree=[],low=[],missing=[];
  importedModelMeshes['tree-fir']=example;
  woodlandTree(old,100,200,100,18,11,12345,2,false);
  woodlandTree(newTree,100,200,100,18,11,12345,2,true);
@@ -52,13 +51,11 @@ vm.runInNewContext(parts+'\n'+sets+'\n'+yard+`
  const lowOld=[];woodlandTree(lowOld,100,200,100,18,11,12345,-1,false);assert.deepEqual(low,lowOld);
  woodlandTree(missing,100,200,100,18,67,12345,2,true);
  const missingOld=[];woodlandTree(missingOld,100,200,100,18,67,12345,2,false);assert.deepEqual(missing,missingOld);
- emitRealFir(real,0,0,0,18,1,1,.5,1,2);
- assert.ok(real.some((v,i)=>i%6===3&&v>=13&&v<14));assert.ok(!real.some((v,i)=>i%6===3&&v>=28&&v<29));
  `,ctx);
 function worker(name,replace=false){
  const prefix='const '+name+'_CODE=',line=game.split('\n').find(v=>v.startsWith(prefix));
  let code=JSON.parse(line.slice(prefix.length,-1));
- code=code.replace('function emitImportedModel(',"for(const id of Object.keys(importedModelMeshes))if(id.startsWith('tree-'))delete importedModelMeshes[id];\n"+(replace?"importedModelMeshes['tree-fir']=(importedModelMeshes['sapling-lod']||Object.values(importedModelMeshes)[0]).slice(0,150);\n":'')+'function emitImportedModel(');
+ code=code.replace('function emitImportedModel(', "for(const id of Object.keys(importedModelMeshes))delete importedModelMeshes[id];\n"+(replace?"importedModelMeshes['tree-fir']=[-5000,0,0,10,20,5000,0,0,100,20,5000,10000,0,100,200,-5000,0,0,10,20,5000,10000,0,100,200,-5000,10000,0,10,200];\n":'')+'function emitImportedModel(');
  let result;const context={postMessage(d){result=d}};
  vm.runInNewContext(code,context);return data=>{result=null;context.onmessage({data});assert.ok(result&&!result.error,result?.error);return result};
 }
@@ -80,4 +77,4 @@ for(const c of cases){
   assert.deepEqual(Buffer.from(original({...c,cfg:x}).vertices.buffer),Buffer.from(replaced({...c,cfg:x}).vertices.buffer));
 }
 assert.ok(ground>0&&flight>0);
-console.log('Tree asset slots:',{families:15,groundTilesChanged:ground,flightTilesChanged:flight,identicalColliders:colliders});
+console.log('Tree asset slots:',{families:14,groundTilesChanged:ground,flightTilesChanged:flight,identicalColliders:colliders});

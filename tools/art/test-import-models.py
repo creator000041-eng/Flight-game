@@ -12,7 +12,6 @@ from PIL import Image
 
 spec=importlib.util.spec_from_file_location("import_models",Path(__file__).with_name("import-models.py"))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-source=next(p for p in (m.FOLDER/"Sapling-LOD.glb",m.FOLDER/"Sapling-LOD.gltf") if p.exists())
 
 def glb_bytes(doc, raw):
     d=copy.deepcopy(doc)
@@ -23,6 +22,29 @@ def glb_bytes(doc, raw):
 
 with tempfile.TemporaryDirectory() as d:
     root=Path(d);m.FOLDER=root/"models";m.FOLDER.mkdir();m.MODELS=root/"models.js";m.ATLAS=root/"atlas.js";m.HERO_MODELS=root/"hero.js"
+    # Empty model folders are valid; a tiny generated fixture keeps import
+    # coverage independent of any production/test-yard model file.
+    m.compile_models()
+    assert "const importedModelMeshes={};" in m.MODELS.read_text()
+    assert "const importedHeroCounts={};" in m.MODELS.read_text()
+    pos=np.array([[-.5,0,0],[.5,0,0],[.5,1,0],[-.5,1,0]],dtype="<f4")
+    uv=np.array([[0,1],[1,1],[1,0],[0,0]],dtype="<f4")
+    ix=np.array([0,1,2,0,2,3],dtype="<u2")
+    arr=[pos,uv,ix];raw=b"".join(a.tobytes() for a in arr)
+    imgs=[]
+    for col in [(90,145,62),(140,172,74)]:
+        px=np.full((4,4,4),255,dtype="u1");px[:,:,:3]=col;px[0,0,3]=0
+        png=io.BytesIO();Image.fromarray(px).save(png,format="PNG")
+        imgs.append({"uri":"data:image/png;base64,"+base64.b64encode(png.getvalue()).decode()})
+    doc={"asset":{"version":"2.0"},"buffers":[{"byteLength":len(raw)}],
+         "bufferViews":[{"buffer":0,"byteOffset":sum(a.nbytes for a in arr[:i]),"byteLength":a.nbytes} for i,a in enumerate(arr)],
+         "accessors":[{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":4,"type":"VEC2"},{"bufferView":2,"componentType":5123,"count":6,"type":"SCALAR"}],
+         "images":imgs,"textures":[{"source":0},{"source":1}],
+         "materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":i}},"alphaMode":"MASK","alphaCutoff":.5} for i in (0,1)],
+         "meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1},"indices":2,"material":i}]} for i in (0,1)],
+         "nodes":[{"mesh":0},{"mesh":1,"translation":[0,0,.15],"rotation":[0,.70710678,0,.70710678]}],
+         "scenes":[{"nodes":[0,1]}],"scene":0}
+    source=root/"Fixture.glb";source.write_bytes(glb_bytes(doc,raw))
     doc,buffers=m.read_document(source)
     parts,images,count=m.import_model(source)
     assert 0<count<=512 and len(images)==2
@@ -32,16 +54,16 @@ with tempfile.TemporaryDirectory() as d:
     # source is updated by the owner from the old example to a newer GLB.
     embedded=copy.deepcopy(doc)
     embedded["buffers"][0]["uri"]="data:application/octet-stream;base64,"+base64.b64encode(buffers[0]).decode()
-    (m.FOLDER/"Sapling-LOD.gltf").write_text(json.dumps(embedded))
+    (m.FOLDER/"Fixture-Tree.gltf").write_text(json.dumps(embedded))
     m.compile_models();first=(m.MODELS.read_bytes(),m.ATLAS.read_bytes())
     glb=glb_bytes(doc,buffers[0])
-    (m.FOLDER/"Sapling-LOD.glb").write_bytes(glb)
+    (m.FOLDER/"Fixture-Tree.glb").write_bytes(glb)
     m.compile_models();assert first==(m.MODELS.read_bytes(),m.ATLAS.read_bytes())
     (m.FOLDER/"Another-Tree.glb").write_bytes(glb)
     m.compile_models()
     models=json.loads(m.MODELS.read_text().split("const importedModelMeshes=")[1].split(";\n",1)[0])
-    assert set(models)=={"sapling-lod","another-tree"} and all(len(a)==count*15 for a in models.values())
-    assert models["sapling-lod"]==models["another-tree"],"Identical textures share atlas locations"
+    assert set(models)=={"fixture-tree","another-tree"} and all(len(a)==count*15 for a in models.values())
+    assert models["fixture-tree"]==models["another-tree"],"Identical textures share atlas locations"
     # Required texture transform (including a secondary UV set), tiling and
     # sampler wrapping must not change geometry or the other material.
     ext=copy.deepcopy(doc);ext["extensionsRequired"]=["KHR_texture_transform"]

@@ -1,8 +1,6 @@
 {
   "main": [
     "render/webgl",
-    "render/real-fir-atlas-data",
-    "render/real-fir-texture",
     "render/imported-models-atlas-data",
     "render/imported-models-texture",
     "render/sky",
@@ -28,7 +26,6 @@
     "world/imported-models-data",
     "render/hero-models-data",
     "world/imported-models",
-    "world/real-fir-asset",
     "world/trees",
     "world/details",
     "render/scenery",
@@ -99,7 +96,6 @@
     "workers/helpers",
     "world/imported-models-data",
     "world/imported-models",
-    "world/real-fir-asset",
     "world/trees",
     "world/details",
     "workers/scenery"
