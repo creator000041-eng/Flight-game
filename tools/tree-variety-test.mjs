@@ -23,8 +23,13 @@ vm.runInNewContext(read('src/world/real-fir-asset.js')+'\n'+read('src/world/tree
    let count=0;
    for(const [name,seed] of chosen){
     const x=slot.real?7410:100,z=slot.real?8370:100,y=135,h=18;
-    const a=[],b=[];woodlandTree(a,x,y,z,h,slot.biome,seed,tier,!!slot.real);
-    woodlandTree(b,x,y,z,h,slot.biome,seed,tier,!!slot.real);
+    const a=[],b=[];
+    const make=arr=>{
+     if(slot.real&&tier>=0){
+      const rand=i=>hash(seed,i+271),g=woodlandGrowth(slot.biome,seed,true,true),d=woodlandDimensions(woodlandStyle(slot.biome),rand,g);
+      emitRealFir(arr,x,y,z,h,d.width,d.height,6.2831853*rand(1),(.86+.23*rand(3))*(.5+.5*g.light),tier);
+     }else woodlandTree(arr,x,y,z,h,slot.biome,seed,tier,false);
+    };make(a);make(b);
     assert.deepEqual(a,b);assert.ok(a.length>0&&a.every(Number.isFinite),slot.id);
     assert.equal(a.length%18,0);
     assert.ok(a.length/18<=maxima[tier+1],slot.id+' budget '+tier);

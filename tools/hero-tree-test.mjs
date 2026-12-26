@@ -20,10 +20,10 @@ vm.runInNewContext(select+'\n'+draw+`
 // Hero geometry stays in the main renderer only; workers get counts,
 // candidates, and all original fallback geometry/collisions.
 const game=text('dist/game.js');
-function worker(name,without=false){
+function worker(name,assign=false){
  const prefix='const '+name+'_CODE=',line=game.split('\n').find(v=>v.startsWith(prefix));
  let code=JSON.parse(line.slice(prefix.length,-1));
- if(without)code=code.replace(/const importedHeroCounts=[^;]*;/,'const importedHeroCounts={};');
+ if(assign)code=code.replace(/const importedHeroCounts=[^;]*;/,'const importedHeroCounts={"tree-fir-hero":19969};');
  assert.ok(!code.includes('const heroModelData='));
  let r;const c={postMessage(v){r=v}};vm.runInNewContext(code,c);
  return d=>{c.onmessage({data:d});assert.ok(r&&!r.error,r?.error);return r;};
@@ -31,16 +31,17 @@ function worker(name,without=false){
 const ter=worker('WORKER'),a=worker('SCENERY'),b=worker('SCENERY',true);
 const cfg={quality:1,density:2,groundDetail:1,groundTextures:2,groundPlants:2,firAsset:true,importedAsset:true};
 let count=0,colliders=0,tiles=0;
-const exists=text('src/world/imported-models-data.js').includes('"tree-real-fir-hero":');
+
 for(const [x,z] of [[122,138],[123,139],[124,140],[125,139],[121,138],[123,138],[122,139],[124,139],[128,130],[118,132]]){
  const tile={x,z,k:x+','+z,size:60,segments:24,epoch:1};
  const m=ter(tile);m.heights=Float32Array.from({length:(tile.segments+1)**2},(_,i)=>m.vertices[i*6+1]);Object.assign(m,{segments:tile.segments,size:tile.size});
  const req={kind:'ground',key:tile.k,tile,m,cfg,epoch:2,landing:null};
- const h=a(req),old=b(req);
+ const old=a(req),h=b(req);
+ assert.equal(old.heroTrees.length,0,'Yard-only real fir hero must never spawn');
  assert.equal(JSON.stringify(h.colliders),JSON.stringify(old.colliders));
  assert.deepEqual(Buffer.from(h.vertices.buffer),Buffer.from(old.vertices.buffer));colliders+=old.colliders.length;tiles++;
- for(const t of h.heroTrees){assert.equal(t.id,'tree-real-fir-hero');assert.ok(t.count>0&&t.count%3===0&&t.first+t.count<=h.vertices.length/6);assert.ok(t.triangles<=20000);count++;}
- const low=a({...req,cfg:{...cfg,quality:0}});assert.equal(low.heroTrees.length,0);
+ for(const t of h.heroTrees){assert.equal(t.id,'tree-fir-hero');assert.ok(t.count>0&&t.count%3===0&&t.first+t.count<=h.vertices.length/6);assert.ok(t.triangles<=20000);count++;}
+ const low=b({...req,cfg:{...cfg,quality:0}});assert.equal(low.heroTrees.length,0);
 }
-if(exists)assert.ok(count>0);
+assert.ok(count>0,"Explicitly named closest-tree replacements still work");
 console.log('Closest tree LOD:',{candidateTrees:count,tiles,identicalColliders:colliders,lowDisabled:true,mainOnlyMesh:true,extraTriangleCaps:[0,40000,60000,80000]});

@@ -20,11 +20,7 @@ realFirImage.onload=()=>{
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   realFirAtlasReady=gl.getError()===gl.NO_ERROR;
  }finally{gl.activeTexture(activeTexture);}
- // The image normally finishes before scenery streaming begins. If it
- // arrives late, discard only the scenery caches built with the fallback.
- if(realFirAtlasReady&&(scenePending.size||sceneDone.length||detailCache.size||groundScenery.size)){
-  for(const m of detailCache.values())gl.deleteBuffer(m.b);
-  detailCache.clear();clearGroundScenery();
- }
+ // This reference atlas is only displayed in the developer asset yard.
+
 };
 realFirImage.src='data:image/webp;base64,'+realFirAtlasWebP;

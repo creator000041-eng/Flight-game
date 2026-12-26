@@ -5,7 +5,7 @@ const game=fs.readFileSync('dist/game.js','utf8');
 function worker(name){
  const prefix='const '+name+'_CODE=',line=game.split('\n').find(v=>v.startsWith(prefix));
  let result;const context={postMessage(d){result=d}};
- const code=JSON.parse(line.slice(prefix.length,-1)).replace('const importedPreviewModels=',"for(const id of Object.keys(importedModelMeshes))if(id.startsWith('tree-'))delete importedModelMeshes[id];\nconst importedPreviewModels=");
+ const code=JSON.parse(line.slice(prefix.length,-1)).replace('function emitImportedModel(',"for(const id of Object.keys(importedModelMeshes))if(id.startsWith('tree-'))delete importedModelMeshes[id];\nfunction emitImportedModel(");
  vm.runInNewContext(code,context);
  return data=>{result=null;context.onmessage({data});assert.ok(result&&!result.error,result?.error);return result};
 }
@@ -29,7 +29,7 @@ vm.runInNewContext(fs.readFileSync('src/world/imported-models-data.js','utf8')+'
 `,{assert});
 const terrain=worker('WORKER'),scenery=worker('SCENERY');
 const cfg={density:2,quality:1,groundDetail:1,groundTextures:2,groundPlants:2,firAsset:true};
-let changed=0,n=0,count=0,checked=0,outside=0;
+let n=0,checked=0;
 for(const [x,z] of [[122,138],[123,139],[124,140],[125,139],[121,138],[123,138],[122,139],[128,130],[118,132]]) {
  const tile={x,z,k:x+','+z,size:60,segments:24,epoch:1};
  const m=terrain(tile);m.heights=Float32Array.from({length:(tile.segments+1)**2},(_,i)=>m.vertices[i*6+1]);
@@ -38,14 +38,12 @@ for(const [x,z] of [[122,138],[123,139],[124,140],[125,139],[121,138],[123,138],
  const off=call({...cfg,importedAsset:false}),on=call({...cfg,importedAsset:true});
  assert.equal(JSON.stringify(on.colliders),JSON.stringify(off.colliders));
  checked+=on.colliders.length;
- let tags=0;
- for(let i=3;i<on.vertices.length;i+=18)if(on.vertices[i]>=28&&on.vertices[i]<29)tags++;
- if(tags){changed++;count+=tags;assert.deepEqual(on.vertices,call({...cfg,importedAsset:true}).vertices)}
- else{assert.deepEqual(on.vertices,off.vertices);outside++}
+ assert.deepEqual(on.vertices,off.vertices,'Unassigned test assets are not scattered in the world');
+ for(let i=3;i<on.vertices.length;i+=18)assert.ok(on.vertices[i]<28||on.vertices[i]>=29,'No unassigned model material tags');
  assert.deepEqual(call({...cfg,quality:0,importedAsset:true}).vertices,call({...cfg,quality:0,importedAsset:false}).vertices);
  n++;
 }
-assert.ok(changed>0&&outside>0);
+assert.ok(n>0&&checked>0);
 const atlas=Buffer.from(fs.readFileSync('src/render/imported-models-atlas-data.js','utf8').match(/importedModelAtlasWebP="([^"]+)"/)[1],'base64');
 assert.equal(atlas.toString('ascii',0,4),'RIFF');assert.equal(atlas.toString('ascii',8,12),'WEBP');assert.ok(atlas.length<450001);
-console.log('Imported model grove:',{testedTiles:n,changed,unchanged:outside,importedTriangles:count,identicalColliders:checked,atlasBytes:atlas.length});
+console.log('Imported models yard-only:',{testedTiles:n,identicalColliders:checked,unassignedWorldTriangles:0,atlasBytes:atlas.length});

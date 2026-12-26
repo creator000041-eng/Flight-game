@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const game=fs.readFileSync('dist/game.js','utf8'),s=fs.readFileSync('tools/dev-asset-yard.js','utf8');
 assert.ok(!game.includes('devYardWarp')&&!game.includes('sunwardDevStorage'),'No dev warp or storage changes in the player bundle');
+assert.ok(!s.includes('devHeroGroveWarp'),'The test grove warp is removed');
 const layout=s.slice(0,s.indexOf('let devYardPage='));
 vm.runInNewContext(layout+`
  const models=Object.fromEntries(Array.from({length:23},(_,i)=>['tree-'+i,[0,0,0,0,0,10000,10000,0,1,1,-10000,0,0,1,0]]));

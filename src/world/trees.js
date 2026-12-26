@@ -23,7 +23,7 @@ function woodlandStyle(k){return woodlandStyles[woodlandStyleByBiome[k]||0]}
  // a slot; mixed forest retains separate conifer and broadleaf choices.
 const treeAssetSlots=[
  {id:'tree-fir',title:'Alpine fir',biome:11},
- {id:'tree-real-fir',title:'Realistic fir (trial grove)',biome:11,real:true},
+ {id:'tree-real-fir',title:'Realistic fir (yard only)',biome:11,real:true},
  {id:'tree-broadleaf',title:'Broadleaf',biome:18},
  {id:'tree-aspen',title:'Aspen / birch',biome:67},
  {id:'tree-golden-aspen',title:'Golden aspen',biome:99},
@@ -114,22 +114,16 @@ function treeHeroModel(slot,counts=typeof importedHeroCounts==='undefined'?{}:im
  const id=slot+'-hero',n=counts[id];
  return Number.isInteger(n)&&n>0&&n<=20000?id:null;
 }
-function treeHeroDescriptor(x,y,z,h,k,seed,tier,realFir){
+function treeHeroDescriptor(x,y,z,h,k,seed,tier){
  if(tier<2)return null;
  const rand=i=>hash(seed,i+271),style=woodlandStyle(k),fir=woodlandIsFir(k,rand(2));
- const inRealFir=realFir&&k===11&&lumenRealFirGrove(x,z);
- const id=treeHeroModel(treeAssetSlot(k,fir,inRealFir));
+ const id=treeHeroModel(treeAssetSlot(k,fir));
  if(!id)return null;
- const growth=woodlandGrowth(k,seed,fir,inRealFir),{width,height}=woodlandDimensions(style,rand,growth);
+ const growth=woodlandGrowth(k,seed,fir),{width,height}=woodlandDimensions(style,rand,growth);
  const sun=(.86+.23*rand(3))*(.5+.5*growth.light);
  return {id,x,y,z,height:h*height,phase:6.2831853*rand(1),shade:.5+(sun-1)*.65,width:width/height,triangles:importedHeroCounts[id]};
 }
-// Art trial: a single hillside grove north-west of the Lumen settlement
-// in world coordinates. The edge tapers deterministically into old trees.
-function lumenRealFirGrove(x,z){
- const a=(x-7410)/350,b=(z-8370)/320,r=a*a+b*b;
- return r<.68||r<1&&hash(Math.floor(x/9)+714,Math.floor(z/9)-531)<(1-r)/.32;
-}
+// Authored reference model: displayed explicitly in the developer yard.
 function emitRealFir(arr,x,y,z,h,widthScale,heightScale,phase,sun,tier){
  const a=tier>=2?realFirMesh.near:realFirMesh.flight,cs=Math.cos(phase),sn=Math.sin(phase);
  const sx=h*widthScale,sy=h*heightScale,shade=Math.max(.05,Math.min(.95,(sun-.75)/.40));
@@ -142,15 +136,14 @@ function emitRealFir(arr,x,y,z,h,widthScale,heightScale,phase,sun,tier){
    foliage?2+a[j+5]+.125:Math.min(.99,a[j+6]/255*sun));
  }
 }
-function woodlandTree(arr,x,y,z,h,k,seed,tier,realFir=false,imported=false){
+function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
  const rand=i=>hash(seed,i+271),pi2=6.2831853,phase=pi2*rand(1),style=woodlandStyle(k);
  const palm=[4,25,51,57].includes(k),pale=[67,90,99].includes(k);
  const fir=woodlandIsFir(k,rand(2));
  const flat=k===17||k===72,swamp=k===69||k===97;
  // Use the same growth variation for authored assets and their procedural
  // fallback; retain the root anchor, trunk thickness and material IDs.
- const inRealFir=realFir&&k===11&&tier>=0&&lumenRealFirGrove(x,z);
- const growth=woodlandGrowth(k,seed,fir,inRealFir),dims=woodlandDimensions(style,rand,growth);
+ const growth=woodlandGrowth(k,seed,fir),dims=woodlandDimensions(style,rand,growth);
  const widthScale=dims.width,heightScale=dims.height;
  const rawBark=style.bark||(pale?[.69,.64,.51]:k===82?[.40,.205,.132]:palm?[.44,.335,.235]:[.325,.234,.169]);
  const bark=rawBark.map(v=>Math.min(.98,v*growth.bark));
@@ -162,11 +155,8 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,realFir=false,imported=false){
  // species changes only its visual mesh; deterministic positions, height
  // variation, ground support and the underlying colliders stay unchanged.
  if(imported&&tier>=0){
-  const replacement=treeReplacementModel(treeAssetSlot(k,fir,inRealFir),tier);
+  const replacement=treeReplacementModel(treeAssetSlot(k,fir),tier);
   if(replacement&&emitImportedModel(arr,replacement,x,y,z,h*heightScale,phase,.5+(assetSun-1)*.65,.045,widthScale/heightScale))return;
- }
- if(inRealFir){
-  emitRealFir(arr,x,y,z,h,widthScale,heightScale,phase,assetSun,tier);return;
  }
  // Red offsets are material IDs for bark, foliage and perforated leaf sprays.
  const paint=(c,f,tag)=>[tag+Math.min(.99,c[0]*f),Math.min(.99,c[1]*f),Math.min(.99,c[2]*f)];

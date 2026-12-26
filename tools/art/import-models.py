@@ -292,7 +292,7 @@ def compile_models():
         for index,img in tiles.items(): images[(name,index)]=img
         print(f"{p.name}: {count} triangles, {len(tiles)} material(s)")
         if name.startswith("tree-") and name.endswith("-hero"): print("  Packed for bounded closest-tree detail only.")
-        elif count>512: print("  Packed, but over the automatic grove preview triangle limit.")
+        elif count>512: print("  Packed, but over the standard tree replacement limit (yard only).")
     # Reduce the shared atlas gracefully as more assets are added; keep
     # fixed UV precision, texture units and the runtime draw budget.
     # Identical texture sheets (e.g. near/flight variants) share one region.

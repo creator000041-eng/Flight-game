@@ -1,11 +1,3 @@
-// New resources are automatically sampled in the development grove, but
-// cap each preview model so an artist cannot accidentally scatter a film mesh.
-const importedPreviewModels=Object.keys(importedModelMeshes).filter(id=>!id.startsWith('tree-')&&importedModelMeshes[id].length<=512*15);
-function importedPreviewInstance(arr,x,y,z,height,phase,shade,pick){
- if(!importedPreviewModels.length)return false;
- const id=importedPreviewModels[Math.min(importedPreviewModels.length-1,Math.floor(pick*importedPreviewModels.length))];
- return emitImportedModel(arr,id,x,y,z,height,phase,shade,id==='sapling-lod'?.057:0);
-}
 // Static imported meshes share the existing six-float scenery vertex stream.
 // Generated coordinates have unit height, centred X/Z, and ground-level Y.
 function emitImportedModel(arr,id,x,y,z,height,phase,shade=.5,groundOffset=0,widthFactor=1){

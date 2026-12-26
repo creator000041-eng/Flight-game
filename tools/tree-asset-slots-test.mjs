@@ -45,20 +45,20 @@ vm.runInNewContext(parts+'\n'+sets+'\n'+yard+`
  assert.equal(near.model,'tree-fir-near');assert.equal(flight.model,'tree-fir-flight');
  const old=[],newTree=[],low=[],missing=[],real=[];
  importedModelMeshes['tree-fir']=example;
- woodlandTree(old,100,200,100,18,11,12345,2,false,false);
- woodlandTree(newTree,100,200,100,18,11,12345,2,false,true);
+ woodlandTree(old,100,200,100,18,11,12345,2,false);
+ woodlandTree(newTree,100,200,100,18,11,12345,2,true);
  assert.ok(newTree.some((v,i)=>i%6===3&&v>=28&&v<29));assert.equal(newTree.length/18,example.length/15);
- woodlandTree(low,100,200,100,18,11,12345,-1,false,true);
- const lowOld=[];woodlandTree(lowOld,100,200,100,18,11,12345,-1,false,false);assert.deepEqual(low,lowOld);
- woodlandTree(missing,100,200,100,18,67,12345,2,false,true);
- const missingOld=[];woodlandTree(missingOld,100,200,100,18,67,12345,2,false,false);assert.deepEqual(missing,missingOld);
- woodlandTree(real,7410,200,8370,18,11,12345,2,true,true);
+ woodlandTree(low,100,200,100,18,11,12345,-1,true);
+ const lowOld=[];woodlandTree(lowOld,100,200,100,18,11,12345,-1,false);assert.deepEqual(low,lowOld);
+ woodlandTree(missing,100,200,100,18,67,12345,2,true);
+ const missingOld=[];woodlandTree(missingOld,100,200,100,18,67,12345,2,false);assert.deepEqual(missing,missingOld);
+ emitRealFir(real,0,0,0,18,1,1,.5,1,2);
  assert.ok(real.some((v,i)=>i%6===3&&v>=13&&v<14));assert.ok(!real.some((v,i)=>i%6===3&&v>=28&&v<29));
  `,ctx);
 function worker(name,replace=false){
  const prefix='const '+name+'_CODE=',line=game.split('\n').find(v=>v.startsWith(prefix));
  let code=JSON.parse(line.slice(prefix.length,-1));
- code=code.replace('const importedPreviewModels=',"for(const id of Object.keys(importedModelMeshes))if(id.startsWith('tree-'))delete importedModelMeshes[id];\n"+(replace?"importedModelMeshes['tree-fir']=(importedModelMeshes['sapling-lod']||Object.values(importedModelMeshes)[0]).slice(0,150);\n":'')+'const importedPreviewModels=');
+ code=code.replace('function emitImportedModel(',"for(const id of Object.keys(importedModelMeshes))if(id.startsWith('tree-'))delete importedModelMeshes[id];\n"+(replace?"importedModelMeshes['tree-fir']=(importedModelMeshes['sapling-lod']||Object.values(importedModelMeshes)[0]).slice(0,150);\n":'')+'function emitImportedModel(');
  let result;const context={postMessage(d){result=d}};
  vm.runInNewContext(code,context);return data=>{result=null;context.onmessage({data});assert.ok(result&&!result.error,result?.error);return result};
 }

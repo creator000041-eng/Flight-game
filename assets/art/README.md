@@ -1,4 +1,4 @@
-# Lumen real-fir grove pilot
+# Real fir reference — developer yard
 
 Source: [Poly Haven Fir Tree 01](https://polyhaven.com/a/fir_tree_01), variation B.
 Original model: Rico Cilliers; photography: Rob Tuytel. [CC0](https://polyhaven.com/license).
@@ -8,11 +8,10 @@ trunk, five height bands of crossed textured cards with overhead foliage layers.
 The texture atlas is shared, 1024×1024, lossless WebP with alpha padding and
 mipmaps. Blade opacity is depth-tested rather than sorted or blended.
 
-The experimental tree appears only on firs in an ellipse centred at
-world coordinates (7410, 8370), radii 350 m and 320 m, in Lumen Valley.
-Low/Lightweight and distant silhouettes remain unchanged. Tree locations,
-ground geometry, biome selection, land/collision and player saves are unchanged.
-The lower trunk is widened a little to match the existing collision envelope.
+The former experimental grove was removed. The original and flight reference
+meshes are kept in the developer test yard for comparison; the ordinary
+landscape returns to its normal procedural trees. Tree positions, collision
+records and saves are unchanged.
 
 The editable and exportable models were supplied as
 Sunward-Real-Fir-Assets.zip (SHA256

@@ -36,8 +36,8 @@ python -m pip install Pillow numpy
    warp or resume. Walk around each labeled model.
    Developer saves are separate from normal game saves. The warp and yard
    are not in `index.html`, `dist/game.js`, or `dist/Sunward.html`.
-   The regular game also keeps the existing small Balanced+ trial grove
-   (7410, 8370). Unassigned imports are previews; named tree replacements below change that family only.
+   Unassigned imports are displayed only in the developer test yard. Named
+   tree replacements below change that family only when explicitly assigned.
 5. Run `node tools/test.mjs` before committing. Commit the source resource,
    compiled data in `src/world/imported-models-data.js`,
    `src/render/imported-models-atlas-data.js`, `src/render/hero-models-data.js`, and `dist/game.js`.
@@ -55,7 +55,7 @@ the slot, not the biome. Unassigned filenames stay as preview resources. To comp
 | Filename | Existing tree family |
 |---|---|
 | `tree-fir.glb` | Alpine / tall conifer |
-| `tree-real-fir.glb` | Realistic fir in the Lumen trial grove |
+| `tree-real-fir.glb` | Realistic fir reference (yard only) |
 | `tree-broadleaf.glb` | Generic broadleaf |
 | `tree-aspen.glb` | Aspen / birch |
 | `tree-golden-aspen.glb` | Golden aspen |
@@ -98,12 +98,12 @@ base-color texture. For precise texture placement, UV-unwrap the mesh in Blender
 The importer normalizes height and centers the planting pivot. It reduces
 textures to 512 px or smaller, packs a 1024² lossless WebP atlas capped at
 450 KB, and preserves the six-float scenery format. No external image fetches.
-Automatic unassigned grove previews and tree near replacements are limited to 512 triangles per model. Flight replacements are capped at 48 triangles. The imported-model yard can show models up to the importer’s 20,000-triangle per-asset cap. The shared atlas is size-limited; as you add models it automatically reduces textures, and rejects a build if the fixed budget cannot be met.
+Tree near replacements are limited to 512 triangles per model. Flight replacements are capped at 48 triangles. The imported-model yard can show models up to the importer’s 20,000-triangle per-asset cap. The shared atlas is size-limited; as you add models it automatically reduces textures, and rejects a build if the fixed budget cannot be met.
 
 This is not a general glTF engine: animation, skeletal rigs, morphs, unsupported required extensions,
 and full PBR material effects are not
 supported. Transparent materials become cutouts (not glass). The current
-regular runtime uses named tree replacement slots and the unassigned trial grove. The local developer yard displays every existing family and imported resource. Permanent replacement of an aircraft, building or other object still needs its own placement mapping. Low quality and colliders are unchanged. Keep editable .blend projects separately.
+regular runtime uses only explicitly assigned tree replacement slots; unassigned test models never appear in the world. The local developer yard displays every existing family and imported resource. Permanent replacement of an aircraft, building or other object still needs its own placement mapping. Low quality and colliders are unchanged. Keep editable .blend projects separately.
 
 ## Included example
 
@@ -117,13 +117,13 @@ Editable .blend source files remain separate from the compiled resources.
 ## Detailed fir — closest-tree LOD
 The rejected studio branch-card prototypes have been removed from the working
 repository; previous versions remain recoverable from Git history.
-The full-scale studio test yard now compares the owner's hybrid fir with the
-original professional fir mesh on the right. The new developer button **Warp
-to detailed fir grove (on foot)** goes directly to the experimental Lumen grove.
+The full-scale studio test yard compares the owner's hybrid fir with the
+original professional fir mesh on the right. Select **Fir studio · full-size
+comparison** in the developer menu and use the standard asset-yard warp.
 
 A `tree-<family>-hero.glb` or embedded glTF supplies an independent closest
-ground model, up to 20,000 triangles. For now `tree-real-fir-hero.gltf` is
-assigned only to the fir trial grove. Balanced selects at most 2 within 32 m,
+ground model, up to 20,000 triangles. The `tree-real-fir-hero.gltf` reference is yard-only. For explicitly named
+hero replacements, Balanced selects at most 2 within 32 m,
 High 3 within 48 m, Ultra 4 within 62 m (4 m hysteresis for retained trees).
 Low and flight keep the existing geometry. The selected hero mesh replaces
 the fallback vertex range without modifying tree placement or colliders.
