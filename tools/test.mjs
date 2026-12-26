@@ -536,3 +536,8 @@ await import('./dev-yard-test.mjs')
 await import('./tree-asset-slots-test.mjs')
 
 await import('./hero-tree-test.mjs')
+
+await import('./tree-variety-test.mjs')
+await import('./ground-variety-test.mjs')
+await import('./settlement-variety-test.mjs')
+await import('./landmark-variety-test.mjs')
