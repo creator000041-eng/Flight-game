@@ -1948,6 +1948,44 @@ function footGround(x,z){let t=townAt(x,z);
   if(out<=rampLength&&dx<=doorHalf)return lerp(houseFloor(t,p),p.floor,out/rampLength);
  }
  return walkGround(x,z);}
+// Small, deterministic street furniture on the existing level house terraces.
+const townPropsCache=new WeakMap();
+function townOutdoorProps(t){
+ let props=townPropsCache.get(t);if(props)return props;
+ props=[];const cache=cacheSpot(t),overlap=(a,b,pad=0)=>Math.abs(a.x-b.x)<a.sx+b.sx+pad&&Math.abs(a.z-b.z)<a.sz+b.sz+pad;
+ const specs=[
+  {kind:'bench',sx:1.38,sz:.45,h:1.05},
+  {kind:'fence',sx:1.92,sz:.13,h:1.12},
+  {kind:'lamp',sx:.28,sz:.28,h:3.45},
+  {kind:'planter',sx:.92,sz:.44,h:.68}
+ ];
+ for(const p of t.buildings){
+  const seed=hash(t.i*177+p.index*19+51,t.j*83-p.index*71);
+  const sign=seed<.5?-1:1;
+  const add=(type,k)=>{
+   const spec=specs[type],q={...spec,x:p.x+k*p.sx*.68,z:p.z-p.side*(p.sz+1.95),side:p.side,lot:p.index};
+   // Keep the public road, ramps, caches, mast and workshop approaches clear.
+   if(Math.abs(q.z)<7+q.sz||Math.abs(q.x-p.x)<doorHalf+q.sx+.7||
+      overlap(q,{x:21,z:0,sx:3,sz:3},1)||overlap(q,{x:0,z:0,sx:12,sz:8},1)||
+      overlap(q,{x:cache.x,z:cache.z,sx:.65,sz:.48},2.4)||
+      props.some(a=>overlap(q,a,.6)))return;
+   for(const other of t.buildings)if(other!==p){
+    if(overlap(q,other,.8)||overlap(q,{x:other.x,z:other.z-other.side*(other.sz+3),sx:doorHalf,sz:4},.7))return;
+   }
+   props.push(q);
+  };
+  add((p.index+Math.floor(hash(t.i+7,t.j-13)*4))%4,sign);
+  if(p.index%3===0)add(2,-sign);
+ }
+ townPropsCache.set(t,props);return props;
+}
+function townPropObstacle(t,X,Z,y,pad,bottom){
+ for(const q of townOutdoorProps(t)){
+  if(Math.abs(X-q.x)>q.sx+pad||Math.abs(Z-q.z)>q.sz+pad)continue;
+  const base=y===null?walkGround(t.x+q.x,t.z+q.z):ground(t.x+q.x,t.z+q.z);
+  if(bottom<base+q.h&&(y===null||y<base+q.h+pad))return true;
+ }return false;
+}
 function townObstacle(x,z,y=null,pad=.45,bottom=-Infinity){let t=townAt(x,z);if(!t)return false;let X=x-t.x,Z=z-t.z;for(let p of t.buildings){if(Math.abs(X-p.x)<=p.sx+pad&&Math.abs(Z-p.z)<=p.sz+pad+.15){if(bottom>p.floor+p.h+4.6)continue;if(y!==null){if(y<p.floor+p.h+6+pad)return true;}else{let dx=X-p.x,dz=Z-p.z,front=-dz*p.side-p.sz;
  if(p.storeys===2){
    const u=Math.abs(dx-stairX(p)),v=dz*p.side;
@@ -1965,6 +2003,7 @@ function townObstacle(x,z,y=null,pad=.45,bottom=-Infinity){let t=townAt(x,z);if(
  if(Math.abs(dx)>=p.sx-.38-pad||dz*p.side>=p.sz-.38-pad)return true;
  let gap=Math.max(0,doorHalf-Math.abs(dx)),depth=Math.max(0,front-.15,-front-.53);
  if(gap*gap+depth*depth<=pad*pad||(depth<pad&&bottom+1.72>=p.floor+3.7))return true;if(bottom<p.floor+3.85&&Math.abs(dx+p.sx-1.1)<.55+pad&&Math.abs(dz)<1.8+pad)return true;if(bottom<p.floor+1.2&&Math.abs(dx-p.sx+1.2)<.65+pad&&Math.abs(dz)<1.25+pad)return true;}}}// mast and depot crate
+if(townPropObstacle(t,X,Z,y,pad,bottom))return true;
 if(workshop(t)&&Math.abs(X)<5+pad&&Math.abs(Z)<4+pad){
  let hit=false;
  shedParts((x,b,z,w,h,d)=>{if(Math.abs(X-x)<w+pad&&Math.abs(Z-z)<d+pad&&(y===null?b<2&&bottom<t.y+b+h:y<t.y+b+h+pad))hit=true;});
@@ -2312,6 +2351,40 @@ if(grounded){
  block(wx,y+2.5,face, .055,1.8,.07,timber);
  block(wx,y+3.35,face,1.25,.085,.07,timber);
  if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],artMaterial(24,glass));}}}
+// Furniture shares the same placement and solid envelope as walking/bike
+// collision. Far meshes preserve silhouettes with a bounded number of faces.
+for(const q of townOutdoorProps(s)){
+ const {x,z,side,sx,sz}=q,y=at(x,z),a=townArchitecture(s,s.buildings[q.lot]);
+ const wood=artMaterial(18,a.timber),cap=a.trim,metal=[.22,.27,.27],stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
+ const put=(dx,b,dz,w,h,d,col)=>block(x+dx,y+b,z+dz,w,h,d,col);
+ if(q.kind==='bench'){
+  put(0,.46,0,sx,.13,sz,wood);
+  put(0,.61,side*.36,sx,.38,.09,wood);
+  for(let k of [-1,1])put(k*1.02,-.15,0,.13,.61,.32,metal);
+  if(grounded){
+   for(let k of [-1,1]){put(k*1.02,.57,side*.34,.07,.48,.07,metal);put(k*1.02,.80,0,.07,.09,.37,cap);}
+   for(let k of [-1,0,1])put(0,.592,k*.24,sx-.035,.012,.018,cap);
+  }
+ }else if(q.kind==='fence'){
+  for(const k of [-1,1])put(k*1.77,-.17,0,.14,1.29,.13,stone);
+  put(0,.41,0,sx-.13,.16,.085,wood);put(0,.88,0,sx-.13,.17,.085,wood);
+  if(grounded){put(0,-.13,0,.095,1.23,.095,wood);for(const k of [-1,1])put(k*1.77,1.04,0,.15,.08,.14,cap);}
+ }else if(q.kind==='lamp'){
+  put(0,-.16,0,.22,.43,.22,stone);put(0,.25,0,.092,2.65,.092,metal);
+  put(0,2.9,0,.26,.12,.26,metal);put(0,3.02,0,.23,.31,.23,artMaterial(24,[.95,.77,.45]));
+  put(0,3.33,0,.28,.12,.28,metal);
+  if(grounded)for(const k of [-1,1])for(const j of [-1,1])put(k*.213,3.02,j*.213,.026,.31,.026,metal);
+ }else{
+  put(0,-.13,0,sx-.06,.63,sz-.05,stone);put(0,.49,0,sx,.11,sz,cap);
+  // Compact foliage tufts at the rim, with the solid planter underneath.
+  const leaf=geologyColor(biome,[.25,.43,.19],.28);
+  for(let k of [-1,0,1]){
+   const cx=x+k*.51;
+   tri(arr,[cx-.25,y+.595,z],[cx+.25,y+.595,z],[cx,y+.95,z+.03],leaf);
+   tri(arr,[cx,y+.595,z-.25],[cx,y+.595,z+.25],[cx+.02,y+.93,z],shade(leaf,.82));
+  }
+ }
+}
 // Landmark mast and sealed salvage cache in an open central square.
 if(workshop(s)){
  if(!progress.floodlights)lampKit(block,-2.8,s.y+1.17,2);

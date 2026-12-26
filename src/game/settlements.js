@@ -45,6 +45,44 @@ function footGround(x,z){let t=townAt(x,z);
   if(out<=rampLength&&dx<=doorHalf)return lerp(houseFloor(t,p),p.floor,out/rampLength);
  }
  return walkGround(x,z);}
+// Small, deterministic street furniture on the existing level house terraces.
+const townPropsCache=new WeakMap();
+function townOutdoorProps(t){
+ let props=townPropsCache.get(t);if(props)return props;
+ props=[];const cache=cacheSpot(t),overlap=(a,b,pad=0)=>Math.abs(a.x-b.x)<a.sx+b.sx+pad&&Math.abs(a.z-b.z)<a.sz+b.sz+pad;
+ const specs=[
+  {kind:'bench',sx:1.38,sz:.45,h:1.05},
+  {kind:'fence',sx:1.92,sz:.13,h:1.12},
+  {kind:'lamp',sx:.28,sz:.28,h:3.45},
+  {kind:'planter',sx:.92,sz:.44,h:.68}
+ ];
+ for(const p of t.buildings){
+  const seed=hash(t.i*177+p.index*19+51,t.j*83-p.index*71);
+  const sign=seed<.5?-1:1;
+  const add=(type,k)=>{
+   const spec=specs[type],q={...spec,x:p.x+k*p.sx*.68,z:p.z-p.side*(p.sz+1.95),side:p.side,lot:p.index};
+   // Keep the public road, ramps, caches, mast and workshop approaches clear.
+   if(Math.abs(q.z)<7+q.sz||Math.abs(q.x-p.x)<doorHalf+q.sx+.7||
+      overlap(q,{x:21,z:0,sx:3,sz:3},1)||overlap(q,{x:0,z:0,sx:12,sz:8},1)||
+      overlap(q,{x:cache.x,z:cache.z,sx:.65,sz:.48},2.4)||
+      props.some(a=>overlap(q,a,.6)))return;
+   for(const other of t.buildings)if(other!==p){
+    if(overlap(q,other,.8)||overlap(q,{x:other.x,z:other.z-other.side*(other.sz+3),sx:doorHalf,sz:4},.7))return;
+   }
+   props.push(q);
+  };
+  add((p.index+Math.floor(hash(t.i+7,t.j-13)*4))%4,sign);
+  if(p.index%3===0)add(2,-sign);
+ }
+ townPropsCache.set(t,props);return props;
+}
+function townPropObstacle(t,X,Z,y,pad,bottom){
+ for(const q of townOutdoorProps(t)){
+  if(Math.abs(X-q.x)>q.sx+pad||Math.abs(Z-q.z)>q.sz+pad)continue;
+  const base=y===null?walkGround(t.x+q.x,t.z+q.z):ground(t.x+q.x,t.z+q.z);
+  if(bottom<base+q.h&&(y===null||y<base+q.h+pad))return true;
+ }return false;
+}
 function townObstacle(x,z,y=null,pad=.45,bottom=-Infinity){let t=townAt(x,z);if(!t)return false;let X=x-t.x,Z=z-t.z;for(let p of t.buildings){if(Math.abs(X-p.x)<=p.sx+pad&&Math.abs(Z-p.z)<=p.sz+pad+.15){if(bottom>p.floor+p.h+4.6)continue;if(y!==null){if(y<p.floor+p.h+6+pad)return true;}else{let dx=X-p.x,dz=Z-p.z,front=-dz*p.side-p.sz;
  if(p.storeys===2){
    const u=Math.abs(dx-stairX(p)),v=dz*p.side;
@@ -62,6 +100,7 @@ function townObstacle(x,z,y=null,pad=.45,bottom=-Infinity){let t=townAt(x,z);if(
  if(Math.abs(dx)>=p.sx-.38-pad||dz*p.side>=p.sz-.38-pad)return true;
  let gap=Math.max(0,doorHalf-Math.abs(dx)),depth=Math.max(0,front-.15,-front-.53);
  if(gap*gap+depth*depth<=pad*pad||(depth<pad&&bottom+1.72>=p.floor+3.7))return true;if(bottom<p.floor+3.85&&Math.abs(dx+p.sx-1.1)<.55+pad&&Math.abs(dz)<1.8+pad)return true;if(bottom<p.floor+1.2&&Math.abs(dx-p.sx+1.2)<.65+pad&&Math.abs(dz)<1.25+pad)return true;}}}// mast and depot crate
+if(townPropObstacle(t,X,Z,y,pad,bottom))return true;
 if(workshop(t)&&Math.abs(X)<5+pad&&Math.abs(Z)<4+pad){
  let hit=false;
  shedParts((x,b,z,w,h,d)=>{if(Math.abs(X-x)<w+pad&&Math.abs(Z-z)<d+pad&&(y===null?b<2&&bottom<t.y+b+h:y<t.y+b+h+pad))hit=true;});

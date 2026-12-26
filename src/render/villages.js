@@ -307,6 +307,40 @@ if(grounded){
  block(wx,y+2.5,face, .055,1.8,.07,timber);
  block(wx,y+3.35,face,1.25,.085,.07,timber);
  if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],artMaterial(24,glass));}}}
+// Furniture shares the same placement and solid envelope as walking/bike
+// collision. Far meshes preserve silhouettes with a bounded number of faces.
+for(const q of townOutdoorProps(s)){
+ const {x,z,side,sx,sz}=q,y=at(x,z),a=townArchitecture(s,s.buildings[q.lot]);
+ const wood=artMaterial(18,a.timber),cap=a.trim,metal=[.22,.27,.27],stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
+ const put=(dx,b,dz,w,h,d,col)=>block(x+dx,y+b,z+dz,w,h,d,col);
+ if(q.kind==='bench'){
+  put(0,.46,0,sx,.13,sz,wood);
+  put(0,.61,side*.36,sx,.38,.09,wood);
+  for(let k of [-1,1])put(k*1.02,-.15,0,.13,.61,.32,metal);
+  if(grounded){
+   for(let k of [-1,1]){put(k*1.02,.57,side*.34,.07,.48,.07,metal);put(k*1.02,.80,0,.07,.09,.37,cap);}
+   for(let k of [-1,0,1])put(0,.592,k*.24,sx-.035,.012,.018,cap);
+  }
+ }else if(q.kind==='fence'){
+  for(const k of [-1,1])put(k*1.77,-.17,0,.14,1.29,.13,stone);
+  put(0,.41,0,sx-.13,.16,.085,wood);put(0,.88,0,sx-.13,.17,.085,wood);
+  if(grounded){put(0,-.13,0,.095,1.23,.095,wood);for(const k of [-1,1])put(k*1.77,1.04,0,.15,.08,.14,cap);}
+ }else if(q.kind==='lamp'){
+  put(0,-.16,0,.22,.43,.22,stone);put(0,.25,0,.092,2.65,.092,metal);
+  put(0,2.9,0,.26,.12,.26,metal);put(0,3.02,0,.23,.31,.23,artMaterial(24,[.95,.77,.45]));
+  put(0,3.33,0,.28,.12,.28,metal);
+  if(grounded)for(const k of [-1,1])for(const j of [-1,1])put(k*.213,3.02,j*.213,.026,.31,.026,metal);
+ }else{
+  put(0,-.13,0,sx-.06,.63,sz-.05,stone);put(0,.49,0,sx,.11,sz,cap);
+  // Compact foliage tufts at the rim, with the solid planter underneath.
+  const leaf=geologyColor(biome,[.25,.43,.19],.28);
+  for(let k of [-1,0,1]){
+   const cx=x+k*.51;
+   tri(arr,[cx-.25,y+.595,z],[cx+.25,y+.595,z],[cx,y+.95,z+.03],leaf);
+   tri(arr,[cx,y+.595,z-.25],[cx,y+.595,z+.25],[cx+.02,y+.93,z],shade(leaf,.82));
+  }
+ }
+}
 // Landmark mast and sealed salvage cache in an open central square.
 if(workshop(s)){
  if(!progress.floodlights)lampKit(block,-2.8,s.y+1.17,2);
