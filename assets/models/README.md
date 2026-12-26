@@ -113,3 +113,30 @@ importer reduces its embedded textures to the shared atlas budget.
 Source imagery derived from [Poly Haven Pine Sapling Small](https://polyhaven.com/a/pine_sapling_small)
 by Rico Cilliers (modeling) and Rob Tuytel (photography), [CC0](https://polyhaven.com/license).
 Editable .blend source files remain separate from the compiled resources.
+
+## Fir studio (unassigned prototype)
+In the developer menu choose **Fir studio · full-size comparison** and warp
+to the yard. The owner's two fir previews are on the left; the new studio
+near and flight versions are on the right. Each is displayed at 14 m, rather
+than the miniature catalog scale. The 510-triangle near model has a real
+tapered bark-textured trunk and 68 separate overlapping boughs; the 8-triangle
+flight model uses three aligned baked angles and a top view of that same
+near model. Neither is a world replacement until renamed to an approved slot.
+
+These are derivatives of [Poly Haven Fir Tree 01](https://polyhaven.com/a/fir_tree_01),
+Rico Cilliers (modeling), Rob Tuytel (photography), [CC0](https://polyhaven.com/license).
+The actual needle and bark color textures were used; no high-poly source
+geometry ships. Rebuild the explicitly editable glTF sources with:
+
+1. Download the [1K twig diffuse](https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fir_tree_01/fir_tree_01_twig_diff_1k.jpg),
+   [twig alpha](https://dl.polyhaven.org/file/ph-assets/Models/png/1k/fir_tree_01/fir_tree_01_twig_alpha_1k.png),
+   and [bark diffuse](https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fir_tree_01/fir_tree_01_bark_diff_1k.jpg)
+   to one working folder as `twig_diff.jpg`, `twig_alpha.png`, and `bark_diff.jpg`.
+2. `python tools/art/make-studio-fir.py /path/to/textures`
+3. `blender -b -t 6 --python tools/art/bake-studio-fir.py -- assets/models/tree-studio-fir-near.gltf /path/to/bakes`
+4. `python tools/art/pack-studio-fir-flight.py /path/to/bakes`
+
+Identical texture sheets now share their atlas region; named close tree
+materials are allocated a sharper tile when room allows, within the original
+1024-square and 450 KB atlas limits. Normal player geometry and collision
+are not modified by the studio assets.

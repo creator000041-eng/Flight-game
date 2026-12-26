@@ -293,31 +293,44 @@ def compile_models():
         if count>512: print("  Packed, but over the automatic grove preview triangle limit.")
     # Reduce the shared atlas gracefully as more assets are added; keep
     # fixed UV precision, texture units and the runtime draw budget.
-    def pack(max_side):
+    # Identical texture sheets (e.g. near/flight variants) share one region.
+    # Reserve sharpness for actual tree replacements and studio prototypes,
+    # while keeping the existing overall texture-memory and byte budgets.
+    groups={}
+    for key,img in images.items():
+        token=(img.size,img.tobytes())
+        if token not in groups: groups[token]=[img,[]]
+        groups[token][1].append(key)
+    def pack(max_side,tree_side):
         atlas=Image.new("RGBA",(SIZE,SIZE),(0,0,0,0)); regions={}
-        resized={}
-        for key,original in images.items():
-            img=original.copy();img.thumbnail((max_side,max_side),Image.Resampling.LANCZOS)
-            resized[key]=img
+        resized=[]
+        for img,keys in groups.values():
+            target=tree_side if any(key[0].startswith("tree-") and not key[0].endswith("-flight") for key in keys) else max_side
+            copy=img.copy();copy.thumbnail((target,target),Image.Resampling.LANCZOS)
+            resized.append((keys,copy))
         x=y=row=0
-        for key,img in sorted(resized.items(),key=lambda item:(-item[1].height,-item[1].width,str(item[0]))):
+        for keys,img in sorted(resized,key=lambda item:(-item[1].height,-item[1].width,str(item[0][0]))):
             w,h=img.size
             if x+w+PAD*2>SIZE: x=0;y+=row;row=0
             if y+h+PAD*2>SIZE: return None
             padded=np.pad(np.asarray(img),((PAD,PAD),(PAD,PAD),(0,0)),mode="edge")
             atlas.paste(Image.fromarray(padded),(x,y))
-            regions[key]=(x+PAD,y+PAD,w,h)
+            for key in keys: regions[key]=(x+PAD,y+PAD,w,h)
             x+=w+PAD*2;row=max(row,h+PAD*2)
         buf=io.BytesIO();atlas.save(buf,format="WEBP",lossless=True,method=6,exact=True)
         if len(buf.getvalue())>450_000: return None
         return regions,buf.getvalue()
+    packed=None
     for side in (512,384,256,192,128):
-        packed=pack(side)
+        for tree_side in (512,384,256,192,128):
+            if tree_side<side: continue
+            packed=pack(side,tree_side)
+            if packed: break
         if packed:
             regions,atlas_bytes=packed
             break
     else: fail("Shared atlas budget exceeded; remove unused models or reduce materials")
-    print(f"Atlas: up to {side}px per material")
+    print(f"Atlas: up to {side}px per preview, {tree_side}px per named tree material")
     out={}
     for name,parts in models.items():
         vertices=[]

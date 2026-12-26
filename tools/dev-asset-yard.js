@@ -27,6 +27,14 @@ function devTreeCatalogLayout(modelMeshes,page,tier=2){
  }
  return {page,pages,slots};
 }
+// The studio review displays actual mature-tree scale, not the miniature
+// family catalog. Compare the owner's originals and new independent LODs.
+function devFirStudioLayout(modelMeshes){
+ const names=['fir-hybrid-preview','tree-studio-fir-near','fir-preview','tree-studio-fir-flight'];
+ return {page:0,pages:1,slots:names.flatMap((id,i)=>Object.hasOwn(modelMeshes,id)?[{
+   id,x:DEV_YARD.x+(i%2?4.5:-4.5),z:7989+Math.floor(i/2)*15,height:14,labelY:2.7,triangles:modelMeshes[id].length/15
+ }]:[])};
+}
 function devOriginalTree(s){
  const arr=[],slot=s.slot;
  if(slot.real)emitRealFir(arr,0,0,0,1,1,1,.5,1,s.tier);
@@ -61,7 +69,7 @@ devYardCSS.textContent=`
 `;
 document.head.append(devYardCSS);
 const devYardMenu=document.createElement('details');devYardMenu.id='devYardMenu';devYardMenu.open=true;
-devYardMenu.innerHTML='<summary>DEV MENU · LOCAL ASSET REVIEW</summary><button type="button" id="devYardWarp">Warp to test asset yard (on foot)</button><select id="devYardMode" aria-label="Asset catalog"><option value="trees">Tree catalog · original / replacement</option><option value="imports">All imported models</option></select><select id="devYardTier" aria-label="Tree detail"><option value="2">Near / ground model</option><option value="1">Flight model</option></select><div id="devYardPager"><button type="button" id="devYardPrev" aria-label="Previous model page">‹</button><span id="devYardPage">1 / 1</span><button type="button" id="devYardNext" aria-label="Next model page">›</button></div><small>Original on the left; replacement file name on the right. Separate developer saves.</small>';
+devYardMenu.innerHTML='<summary>DEV MENU · LOCAL ASSET REVIEW</summary><button type="button" id="devYardWarp">Warp to test asset yard (on foot)</button><select id="devYardMode" aria-label="Asset catalog"><option value="trees">Tree catalog · original / replacement</option><option value="imports">All imported models</option><option value="studio">Fir studio · full-size comparison</option></select><select id="devYardTier" aria-label="Tree detail"><option value="2">Near / ground model</option><option value="1">Flight model</option></select><div id="devYardPager"><button type="button" id="devYardPrev" aria-label="Previous model page">‹</button><span id="devYardPage">1 / 1</span><button type="button" id="devYardNext" aria-label="Next model page">›</button></div><small>Original on the left; replacement file name on the right. Separate developer saves.</small>';
 menu.querySelector('.launchActions').append(devYardMenu);
 const devYardOverlay=document.createElement('div');devYardOverlay.id='devYardOverlay';
 const devYardTitle=document.createElement('div');devYardTitle.className='dev-yard-title';devYardOverlay.append(devYardTitle);document.body.append(devYardOverlay);
@@ -82,7 +90,7 @@ function devYardWarp(){
  msg('TEST ASSET YARD · ON FOOT');
 }
 $('devYardWarp').onclick=devYardWarp;
-function devYardCurrentLayout(page){return devYardMode==='trees'?devTreeCatalogLayout(importedModelMeshes,page,devYardTier):devYardLayout(importedModelMeshes,page);}
+function devYardCurrentLayout(page){return devYardMode==='trees'?devTreeCatalogLayout(importedModelMeshes,page,devYardTier):devYardMode==='studio'?devFirStudioLayout(importedModelMeshes):devYardLayout(importedModelMeshes,page);}
 function devYardChangePage(step){
  const state=devYardCurrentLayout(devYardPage+step);
  devYardPage=state.page;
@@ -146,12 +154,12 @@ function drawDevAssetYard(camera,forward,right,up,aspect){
  const show=active&&mode==='walk'&&near<65;
  devYardOverlay.style.display=show?'block':'none';
  if(!show)return;
- devYardTitle.textContent=importedModelAtlasReady?(devYardMode==='trees'?'LUMEN · TREE CATALOG · '+(devYardTier>=2?'NEAR':'FLIGHT'):'LUMEN · IMPORTED MODELS')+'  /  '+(devYardPage+1)+' OF '+devYardLayoutState.pages:'LUMEN · LOADING MODEL TEXTURES';
+ devYardTitle.textContent=importedModelAtlasReady?(devYardMode==='trees'?'LUMEN · TREE CATALOG · '+(devYardTier>=2?'NEAR':'FLIGHT'):devYardMode==='studio'?'LUMEN · FIR STUDIO · 14 M':'LUMEN · IMPORTED MODELS')+'  /  '+(devYardPage+1)+' OF '+devYardLayoutState.pages:'LUMEN · LOADING MODEL TEXTURES';
  // Show the nearest readable labels first. Farther labels in the same
  // screen rectangle are suppressed instead of obscuring the front models.
  const candidates=[],occupied=[];
  for(let i=0;i<devYardLabels.length;i++){
-  const s=devYardLayoutState.slots[i],label=devYardLabels[i],d=[s.x-camera[0],ground(s.x,s.z)+s.height+.45-camera[1],s.z-camera[2]],depth=dot(d,forward);
+  const s=devYardLayoutState.slots[i],label=devYardLabels[i],d=[s.x-camera[0],ground(s.x,s.z)+(s.labelY||s.height)+.45-camera[1],s.z-camera[2]],depth=dot(d,forward);
   const px=.5+.5*dot(d,right)*viewFocal/(Math.max(.1,depth)*aspect),py=.5-.5*dot(d,up)*viewFocal/Math.max(.1,depth);
   label.style.display='none';
   if(depth<.5||depth>32||px<.05||px>.95||py<.12||py>.94)continue;

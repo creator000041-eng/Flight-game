@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory() as d:
     m.compile_models()
     models=json.loads(m.MODELS.read_text().split("const importedModelMeshes=")[1].rstrip().rstrip(";"))
     assert set(models)=={"sapling-lod","another-tree"} and all(len(a)==count*15 for a in models.values())
+    assert models["sapling-lod"]==models["another-tree"],"Identical textures share atlas locations"
     # Required texture transform (including a secondary UV set), tiling and
     # sampler wrapping must not change geometry or the other material.
     ext=copy.deepcopy(doc);ext["extensionsRequired"]=["KHR_texture_transform"]
