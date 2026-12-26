@@ -23,25 +23,13 @@ vm.runInNewContext(parts+'\n'+sets+'\n'+yard+`
  assert.equal(treeReplacementModel('tree-unknown',2,models),null);
  assert.equal(treeReplacementModel('tree-fir',1,{'tree-fir':Array(60*15).fill(0)}),null);
  assert.equal(treeReplacementModel('tree-fir',2,{'tree-fir':Array(513*15).fill(0)}),null);
- const ids=[];
- for(let p=0;p<3;p++){
-  const page=devTreeCatalogLayout(models,p,2);
-  assert.equal(page.pages,3);assert.equal(page.slots.length,p===2?8:10);
-  for(let i=0;i<page.slots.length;i+=2){
-   const left=page.slots[i],right=page.slots[i+1];
-   assert.equal(left.kind,'original');assert.equal(right.kind,'replacement');
-   assert.equal(left.id,right.id);assert.equal(left.z,right.z);assert.ok(left.x<right.x);
-   ids.push(left.id);
-   for(const tier of [1,2]){
-    const specimen=devOriginalTree({...left,tier});
-    assert.ok(specimen.arr.length>0&&specimen.arr.every(Number.isFinite));
-    assert.ok(specimen.height>0);
-   }
-  }
+ const ids=new Set();
+ for(let p=0;p<6;p++){
+  const page=devYardLayout({},p,2);
+  assert.equal(page.pages,6);
+  for(const entry of page.slots)ids.add(entry.id+':'+entry.form);
  }
- assert.equal(new Set(ids).size,14);
- const near=devTreeCatalogLayout(models,0,2).slots[1],flight=devTreeCatalogLayout(models,0,1).slots[1];
- assert.equal(near.model,'tree-fir-near');assert.equal(flight.model,'tree-fir-flight');
+ assert.equal(ids.size,56);
  const old=[],newTree=[],low=[],missing=[];
  importedModelMeshes['tree-fir']=example;
  woodlandTree(old,100,200,100,18,11,12345,2,false);

@@ -4,6 +4,7 @@ import vm from 'node:vm';
 const game=fs.readFileSync('dist/game.js','utf8'),s=fs.readFileSync('tools/dev-asset-yard.js','utf8');
 assert.ok(!game.includes('devYardWarp')&&!game.includes('sunwardDevStorage'),'No dev warp or storage changes in the player bundle');
 assert.ok(!s.includes('devHeroGroveWarp'),'The test grove warp is removed');
+assert.ok(!s.includes('devTreeCatalogLayout')&&!s.includes('devYardMode')&&!s.includes('Empty slot'),'Only actual gameplay gallery remains');
 const layout=s.slice(0,s.indexOf('let devYardPage='));
 const treeSource=fs.readFileSync('src/world/trees.js','utf8');
 const hash=(x,z)=>{let n=Math.imul(x|0,374761393)+Math.imul(z|0,668265263)+83|0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296};
