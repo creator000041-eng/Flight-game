@@ -94,6 +94,36 @@ def bake_uv_range(img, uv, sampler):
     y=wrap_indices(np.arange(span[1]*h)+lo[1]*h,h,wrap[1])
     return Image.fromarray(a[y[:,None],x[None,:]]), lo, span
 
+def cylindrical_uv(pos, ids, sampler):
+    """Fallback for Blender's texCoord=-1 on tall vertical bark meshes."""
+    lo,hi=pos.min(axis=0),pos.max(axis=0)
+    width=max(hi[0]-lo[0],hi[2]-lo[2])
+    height=hi[1]-lo[1]
+    if width<1e-6 or height<2*width:
+        fail("Textured mesh has no UV map. In Blender use UV > Smart UV Project.")
+    # Track the trunk center through successive height bands so a slightly
+    # curved trunk doesn't stretch the bark around a fixed vertical axis.
+    bins=np.minimum(15,np.floor((pos[:,1]-lo[1])/height*16).astype(int))
+    levels=[];centers=[]
+    for band in np.unique(bins):
+        ring=pos[bins==band]
+        if len(ring)<3: continue
+        levels.append(ring[:,1].mean())
+        centers.append((ring[:,[0,2]].min(axis=0)+ring[:,[0,2]].max(axis=0))/2)
+    if len(centers)>=2:
+        centers=np.asarray(centers)
+        cx,cz=[np.interp(pos[:,1],levels,centers[:,k]) for k in range(2)]
+    else:
+        cx,cz=(lo[[0,2]]+hi[[0,2]])/2
+    u=(np.arctan2(pos[:,2]-cz,pos[:,0]-cx)/(2*np.pi)+.5)[ids].reshape(-1,3)
+    # Unwrap around the cylindrical seam per triangle rather than stretching
+    # a narrow face across the entire texture. Keep the same geometry.
+    seam=np.ptp(u,axis=1)>.5
+    u[seam]=np.where(u[seam]<.5,u[seam]+1,u[seam])
+    repeats=np.clip(height/(np.pi*width),1,32) if sampler.get("wrapT",10497)!=33071 else 1
+    v=(hi[1]-pos[:,1])/height*repeats
+    return np.c_[u.ravel(),v[ids]]
+
 def import_model(path):
     doc, buffers = read_document(path)
     def view(index):
@@ -187,18 +217,26 @@ def import_model(path):
             for p in doc["meshes"][node["mesh"]]["primitives"]:
                 if p.get("mode",4)!=4 or p.get("targets"): fail("Export triangle meshes without morph targets")
                 attrs=p["attributes"]
-                if "COLOR_0" in attrs: fail("Bake vertex colors into the base-color texture")
                 pos=accessor(attrs["POSITION"]).astype(float)
                 if pos.shape[1]!=3: fail("POSITION must have three components")
+                if "COLOR_0" in attrs:
+                    colors=accessor(attrs["COLOR_0"])
+                    # Exporters sometimes emit a completely white multiplier
+                    # (e.g. from a wind/vertex group); it changes no shading.
+                    if colors.shape not in ((len(pos),3),(len(pos),4)) or not np.allclose(colors,1,rtol=0,atol=1e-6):
+                        fail("Bake non-white vertex colors into the base-color texture")
                 mat=p.get("material")
                 info=doc["materials"][mat].get("pbrMetallicRoughness",{}).get("baseColorTexture") if mat is not None else None
                 coord=info.get("extensions",{}).get("KHR_texture_transform",{}).get("texCoord",info.get("texCoord",0)) if info is not None else 0
                 name=f"TEXCOORD_{coord}"
-                if info is not None and name not in attrs: fail(f"Textured mesh is missing {name}")
-                uv=accessor(attrs[name]).astype(float) if name in attrs else np.full((len(pos),2),.5)
-                if uv.shape!=(len(pos),2): fail("Texture coordinates must be two components")
-                if info is not None: uv=texture_transform(uv,info)
-                else: uv=np.clip(uv,0,1)
+                auto_uv=info is not None and coord==-1 and name not in attrs
+                if info is not None and name not in attrs and not auto_uv:
+                    fail(f"Textured mesh is missing {name}. In Blender use UV > Smart UV Project.")
+                if not auto_uv:
+                    uv=accessor(attrs[name]).astype(float) if name in attrs else np.full((len(pos),2),.5)
+                    if uv.shape!=(len(pos),2): fail("Texture coordinates must be two components")
+                    if info is not None: uv=texture_transform(uv,info)
+                    else: uv=np.clip(uv,0,1)
                 ids=accessor(p["indices"]).ravel() if "indices" in p else np.arange(len(pos))
                 if ids.dtype.kind not in "ui" or len(ids)%3 or ids.min()<0 or ids.max()>=len(pos): fail("Invalid triangle indices")
                 total += len(ids)//3
@@ -206,7 +244,12 @@ def import_model(path):
                 pos=(np.c_[pos,np.ones(len(pos))] @ matrix.T)[:,:3]
                 if np.linalg.det(matrix[:3,:3])<0: ids=ids.reshape(-1,3)[:,::-1].ravel()
                 material(mat)
-                parts.append((mat,pos[ids],uv[ids]))
+                if auto_uv:
+                    uv=texture_transform(cylindrical_uv(pos,ids,samplers[mat]),info)
+                    print(f"  {node.get('name','Mesh')}: generated bark UVs (Blender export had no UV map)")
+                else:
+                    uv=uv[ids]
+                parts.append((mat,pos[ids],uv))
         for child in node.get("children",[]): walk(child,matrix,stack|{i})
     for i in doc["scenes"][doc.get("scene",0)]["nodes"]: walk(i,np.eye(4),set())
     if not parts: fail("No triangle meshes found")

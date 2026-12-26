@@ -91,6 +91,10 @@ KHR_texture_transform; double-sided, depth-tested cutouts for transparent foliag
 Repeating, mirrored and clamped UVs are baked into a bounded atlas tile during
 import; heavy tiling reduces detail within the fixed texture budget. Other
 required extensions (such as Draco compression) are still rejected.
+For Blender exports with no UV map (`texCoord=-1`), the importer generates
+a cylindrical bark map on tall vertical meshes and prints a warning. It accepts
+all-white vertex color multipliers, but non-white colors must be baked into the
+base-color texture. For precise texture placement, UV-unwrap the mesh in Blender.
 The importer normalizes height and centers the planting pivot. It reduces
 textures to 512 px or smaller, packs a 1024² lossless WebP atlas capped at
 450 KB, and preserves the six-float scenery format. No external image fetches.

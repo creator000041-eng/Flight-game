@@ -2,6 +2,7 @@
 import base64
 import copy
 import importlib.util
+import io
 import json
 import struct
 import tempfile
@@ -70,6 +71,47 @@ with tempfile.TemporaryDirectory() as d:
         assert np.array_equal(np.asarray(baked),tile[:,expected])
         assert np.array_equal(lo,[-1,0]) and np.array_equal(span,[3,1])
     assert np.allclose(m.texture_transform(np.array([[1.,.5]]),{"extensions":{"KHR_texture_transform":{"scale":[2,3],"rotation":np.pi/2,"offset":[.25,.5]}}}),[[-1.25,2.5]])
+    # Blender can emit an all-white COLOR_0 and texCoord=-1 when the
+    # bark uses generated coordinates rather than an actual UV map.
+    ring=np.array([[1,0,0],[0,0,1],[-1,0,0],[0,0,-1]],dtype="<f4")
+    tube=np.concatenate([ring,ring+[0,12,0]]).astype("<f4")
+    ids=np.array([j for i in range(4) for j in (i,(i+1)%4,i+4,(i+1)%4,(i+1)%4+4,i+4)],dtype="<u2")
+    white=np.full((8,4),255,dtype="u1")
+    arrays=[tube,ids,white];raw=b"".join(a.tobytes() for a in arrays)
+    png=io.BytesIO();Image.fromarray(tile).save(png,format="PNG")
+    tube_doc={
+        "asset":{"version":"2.0"},"buffers":[{"byteLength":len(raw)}],
+        "bufferViews":[{"buffer":0,"byteOffset":sum(a.nbytes for a in arrays[:i]),"byteLength":a.nbytes} for i,a in enumerate(arrays)],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":8,"type":"VEC3"},
+                     {"bufferView":1,"componentType":5123,"count":len(ids),"type":"SCALAR"},
+                     {"bufferView":2,"componentType":5121,"count":8,"type":"VEC4","normalized":True}],
+        "images":[{"uri":"data:image/png;base64,"+base64.b64encode(png.getvalue()).decode()}],
+        "textures":[{"source":0}],
+        "materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0,"texCoord":-1,"extensions":{"KHR_texture_transform":{"scale":[1.4,1.4],"offset":[0,-.4]}}}}}],
+        "extensionsUsed":["KHR_texture_transform"],"extensionsRequired":["KHR_texture_transform"],
+        "meshes":[{"primitives":[{"attributes":{"POSITION":0,"COLOR_0":2},"indices":1,"material":0}]}],
+        "nodes":[{"mesh":0,"name":"Test-Trunk"}],"scenes":[{"nodes":[0]}]
+    }
+    tube_file=root/"Bark.glb";tube_file.write_bytes(glb_bytes(tube_doc,raw))
+    bark_parts,bark_images,bark_count=m.import_model(tube_file)
+    assert bark_count==8 and len(bark_images)==1
+    assert np.isfinite(bark_parts[0][2]).all() and np.ptp(bark_parts[0][2],axis=0).min()>.2
+    assert (bark_parts[0][2]>=0).all() and (bark_parts[0][2]<=1).all()
+    # Don't silently discard actual color data or an ordinary missing UV map.
+    nonwhite=bytearray(raw);nonwhite[-1]=128
+    tube_file.write_bytes(glb_bytes(tube_doc,nonwhite))
+    try:m.import_model(tube_file)
+    except ValueError as e: assert "non-white vertex colors" in str(e)
+    else:raise AssertionError("Non-white vertex colors must not be ignored")
+    tube_doc["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["texCoord"]=0
+    tube_file.write_bytes(glb_bytes(tube_doc,raw))
+    try:m.import_model(tube_file)
+    except ValueError as e: assert "missing TEXCOORD_0" in str(e)
+    else:raise AssertionError("Ordinary missing UV map must be reported")
+    # A nearly horizontal mesh doesn't safely admit an automatic trunk map.
+    try:m.cylindrical_uv(ring,np.array([0,1,2]),{})
+    except ValueError as e: assert "Smart UV Project" in str(e)
+    else:raise AssertionError("Invalid cylindrical projection must fail")
     # End-to-end atlas build with a transformed GLB.
     (m.FOLDER/"Transformed.glb").write_bytes(transformed.read_bytes())
     m.compile_models()
@@ -88,4 +130,4 @@ with tempfile.TemporaryDirectory() as d:
     except ValueError:pass
     else:raise AssertionError("Invalid input should fail")
     assert before==(m.MODELS.read_bytes(),m.ATLAS.read_bytes()),"Failed import replaced compiled output"
-print("GLB parity, required texture transforms, UV wrapping, multi-model atlas and atomic failure checks passed.")
+print("GLB parity, required texture transforms, UV wrapping, generated bark UVs, white vertex colors, multi-model atlas and atomic failure checks passed.")
