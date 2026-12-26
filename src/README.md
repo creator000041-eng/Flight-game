@@ -68,7 +68,11 @@ If you only want to open the developer game using already compiled models,
 double-click `Open-Dev.cmd` (Windows). It requires Node, not Python.
 The normal player bundle and saves do not contain the developer tools.
 
-The developer yard defaults to the 15-family tree catalog: original previews
-on the left and filename-labeled replacement beds on the right. The listed
+The developer yard shows all 56 gameplay tree variations across 14 families,
+with selectable near, flight, distant and closest LODs. The listed
 `tree-*.glb` names bind only the matching world family; optional `-near` and
 `-flight` suffixes choose independent detail models. See the model README.
+
+## Visual review
+
+In the local developer build, select a scenic viewpoint under **DEV MENU → VISUAL REVIEW**, then click **Warp to review scene**. Six ground/flight starts cover Lumen, South Gorge, Sandstone, Salt House and Starwatch. Use Escape to pick another view. Let the scenery settle before comparing the rolling FPS, 95th-percentile frame interval, actual canvas resolution, effective render scale and ground frame cap. All measurements use actual active game frames. Do not compare software WebGL FPS to a hardware GPU. Developer saves remain separate.

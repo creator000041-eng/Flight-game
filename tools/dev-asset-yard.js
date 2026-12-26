@@ -58,6 +58,7 @@ function devYardWarp(){
  // Reuse the game's transient reset, then establish a valid normal walking
  // state and parked ship on the already-flat town terrace. Dev storage is
  // namespaced by the standalone builder, so regular saves are untouched.
+ if(typeof devReviewStop==='function')devReviewStop();
  const travelled=distance;
  reset(true);distance=travelled;
  if(expedition.campaign)expedition.campaign.active=false;
