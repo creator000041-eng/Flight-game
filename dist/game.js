@@ -3861,6 +3861,135 @@ function exitPhoto(){photo=null;keys={};document.body.classList.remove('photoMod
 function photoStep(dt){let p=photo;if(!p)return;let f=[Math.sin(p.yaw)*Math.cos(p.pitch),Math.sin(p.pitch),Math.cos(p.yaw)*Math.cos(p.pitch)],r=[Math.cos(p.yaw),0,-Math.sin(p.yaw)],a=(held('forward')?1:0)-(held('back')?1:0),b=(held('right')?1:0)-(held('left')?1:0),v=held('sprint')?95:22;p.yaw+=((held('lookRight')?1:0)-(held('lookLeft')?1:0))*dt*1.4;p.pitch=clamp(p.pitch+((held('lookUp')?1:0)-(held('lookDown')?1:0))*dt*1.2,-1.4,1.4);let q=p.p.map((x,i)=>x+(f[i]*a+r[i]*b)*v*dt);if(held('jump'))q[1]+=v*dt;if(Math.hypot(q[0]-pos[0],q[1]-pos[1],q[2]-pos[2])<700){q[1]=Math.max(swim?-40:ground(q[0],q[2])+1.2,q[1]);p.p=q;}}
 function saveScreenshot(){recordSpecimen();try{let out=document.createElement('canvas');out.width=c.width;out.height=c.height;let ctx=out.getContext('2d');ctx.drawImage(c,0,0);ctx.drawImage($('worldFX'),0,0,out.width,out.height);out.toBlob(blob=>{if(!blob)return;let a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download='flight-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);},'image/png');}catch(e){msg('SCREENSHOT UNAVAILABLE');}}
 const fxCanvas=$('worldFX'),fx=fxCanvas.getContext('2d');let fxW=0,fxH=0,fxWasDrawn=false;
+// A bounded world-space weather volume, independent of the camera heading.
+// Positions stay in double precision; only the GPU upload is camera-relative.
+const weatherParticleLimit=512,weatherParticleStride=8;
+const weatherParticles=new Float64Array(weatherParticleLimit*weatherParticleStride);
+const weatherVertices=new Float32Array((weatherParticleLimit*2+32)*8);
+let weatherParticleKind='',weatherParticleSeed=28719,weatherBolt=null,weatherBoltKey=-1;
+function weatherParticleBudget(quality,strength,scale){
+ const base=[144,304,512][Math.max(0,Math.min(2,quality|0))];
+ return Math.round(base*Math.pow(Math.max(0,Math.min(1,strength)),.72)*(.6+.4*Math.max(0,Math.min(1,scale))));
+}
+function weatherRandom(){
+ weatherParticleSeed=(Math.imul(weatherParticleSeed,1664525)+1013904223)>>>0;
+ return weatherParticleSeed/4294967296;
+}
+function clearWeatherParticles(){
+ weatherParticles.fill(0);weatherParticleKind='';weatherBolt=null;weatherBoltKey=-1;
+}
+// Roof footprints come from the same lots, station houses and feature
+// volumes as the rendered structures. A roof removes precipitation below it,
+// not the weather outside the room, so open doors retain their exterior view.
+function weatherShelters(camera,radius){
+ const roofs=[],add=(x,z,w,d,top,bottom=-Infinity)=>{
+  if(Math.abs(x-camera[0])<=w+radius&&Math.abs(z-camera[2])<=d+radius&&camera[1]-radius<=top)
+   roofs.push({x,z,w,d,top,bottom});
+ };
+ const t=townAt(camera[0],camera[2],radius+20);
+ if(t)for(const p of t.buildings){
+  const rise=townArchitecture(t,p).rise,roof=p.floor+p.h+(p.roofKind===2?2.1:rise);
+  add(t.x+p.x,t.z+p.z,p.sx+.6,p.sz+.6,roof,p.floor-1);
+  // Doorway awning, clear of the walk-in opening itself.
+  add(t.x+p.x,t.z+p.z-p.side*(p.sz+.85),3.31,1.02,p.floor+4.78,p.floor-1);
+ }
+ const s=outpostAt(camera[0],camera[2]);
+ if(s){
+  const rise=stationArtStyle(s).rise;
+  if(s.rescue)add(s.x+41,s.z+40,3,3,s.y+3,s.y-1);
+  else{
+   add(s.x-12,s.z+44,7.6,5.6,s.y+4+rise,s.y-1);
+   add(s.x+28,s.z+41,7.6,4.6,s.y+5.28,s.y-1);
+   if(s.trail){const [x,y,z]=s.trail.at(-1);add(s.x+x,s.z+z+10,5.6,4.6,s.y+y+4+rise,s.y+y-1);}
+  }
+  if(s.features)for(const b of s.features)
+   if(b.overhead&&!b.wet&&!b.trim)add(s.x+b.x,s.z+b.z,b.w,b.d,s.y+b.y+b.h,s.y+b.y-15);
+ }
+ return roofs;
+}
+function weatherSheltered(roofs,x,y,z){
+ for(const r of roofs)if(Math.abs(x-r.x)<=r.w&&Math.abs(z-r.z)<=r.d&&y<=r.top&&y>=r.bottom)return true;
+ return false;
+}
+function spawnWeatherParticle(i,camera,radius,kind,wind,roofs){
+ const p=weatherParticles,R=weatherRandom,snow=kind==='Snow',sand=kind==='Sandstorm';
+ for(let attempt=0;attempt<4;attempt++){
+  const x=camera[0]+(R()*2-1)*radius,z=camera[2]+(R()*2-1)*radius;
+  const y=camera[1]+(R()*1.35-.5)*radius;
+  if(weatherSheltered(roofs,x,y,z))continue;
+  p[i]=x;p[i+1]=y;p[i+2]=z;
+  p[i+3]=wind[0]*.25+(R()-.5)*(snow?1.6:.65)+(sand?3:0);
+  p[i+4]=sand?.15+(R()-.5)*.7:snow?-1.1-R()*.8:-11-R()*4;
+  p[i+5]=wind[1]*.25+(R()-.5)*(snow?1.6:.65);
+  p[i+6]=sand?.14+R()*.16:snow?.12+R()*.16:.07;
+  p[i+7]=4+R()*7;return true;
+ }
+ p[i+7]=0;return false;
+}
+function packWeatherVertex(index,camera,x,y,z,size,r,g,b,alpha){
+ const a=index*8,v=weatherVertices;
+ v[a]=x-camera[0];v[a+1]=y-camera[1];v[a+2]=z-camera[2];v[a+3]=size;
+ v[a+4]=r;v[a+5]=g;v[a+6]=b;v[a+7]=alpha;
+}
+// For rain, a line in the true velocity direction creates a projected streak.
+// Snow and sand are depth-tested particles whose size changes with distance.
+function advanceWeatherParticles(camera,forward,dt,budget,radius,kind,wind,roofs,light){
+ if(kind!==weatherParticleKind){clearWeatherParticles();weatherParticleKind=kind;}
+ const rain=kind==='Rain'||kind==='Thunderstorm',sand=kind==='Sandstorm',p=weatherParticles;
+ const r=(sand?.78:.86)*light,g=(sand?.61:.92)*light,b=(sand?.39:1)*light,alpha=sand?.28:rain?.68:.78;
+ let n=0;
+ for(let i=0;i<weatherParticleLimit*weatherParticleStride;i+=weatherParticleStride){
+  if(i/weatherParticleStride>=budget){p[i+7]=0;continue;}
+  if(p[i+7]>0&&dt>0){
+   p[i]+=p[i+3]*dt;p[i+1]+=p[i+4]*dt;p[i+2]+=p[i+5]*dt;p[i+7]-=dt;
+  }
+  if(p[i+7]<=0||Math.abs(p[i]-camera[0])>radius||Math.abs(p[i+2]-camera[2])>radius||
+    Math.abs(p[i+1]-camera[1])>radius||weatherSheltered(roofs,p[i],p[i+1],p[i+2])){
+   if(!spawnWeatherParticle(i,camera,radius,kind,wind,roofs))continue;
+  }
+  const x=p[i],y=p[i+1],z=p[i+2],dx=x-camera[0],dy=y-camera[1],dz=z-camera[2];
+  const depth=dx*forward[0]+dy*forward[1]+dz*forward[2];
+  if(depth<1.1)continue;
+  const d=Math.hypot(dx,dy,dz),fade=Math.min(1,(depth-1.1)/2,Math.max(0,(radius*1.35-d)/Math.max(1,radius*.25)));
+  if(fade<=0)continue;
+  if(rain){
+   const trail=radius>40?.13:.095,tx=x-p[i+3]*trail,ty=y-p[i+4]*trail,tz=z-p[i+5]*trail;
+   if(weatherSheltered(roofs,tx,ty,tz)||weatherSheltered(roofs,(x+tx)*.5,(y+ty)*.5,(z+tz)*.5))continue;
+   packWeatherVertex(n++,camera,tx,ty,tz,1,r,g,b,alpha*fade*.26);
+   packWeatherVertex(n++,camera,x,y,z,1,r,g,b,alpha*fade);
+  }else packWeatherVertex(n++,camera,x,y,z,p[i+6],r,g,b,alpha*fade);
+ }
+ return n;
+}
+// One brief, world-anchored bolt rather than a screen flash or painted line.
+function drawWeatherBolt(camera,forward,right,up){
+ if(worldWeather.storm<=.5||!expWeather||swim)return;
+ const phase=weatherClock%19;if(phase<18.80)return;
+ const key=Math.floor(weatherClock/19);
+ if(key!==weatherBoltKey||!weatherBolt){
+  const angle=hash(key,737)*Math.PI*2,range=260+hash(key,818)*420;
+  const x=camera[0]+Math.sin(angle)*range,z=camera[2]+Math.cos(angle)*range,h=ground(x,z);
+  weatherBolt=Array.from({length:9},(_,j)=>[x+(j===8?0:(hash(j,key)-.5)*85),h+(8-j)*48,z+(j===8?0:(hash(key,j)-.5)*63)]);
+  weatherBoltKey=key;
+ }
+ const fade=1-(phase-18.8)/.2;let n=0;
+ for(let j=1;j<weatherBolt.length;j++)for(const p of [weatherBolt[j-1],weatherBolt[j]])
+  packWeatherVertex(n++,camera,...p,1,.82,.91,1,fade*.9);
+ drawParticleBatch(weatherVertices,n,forward,right,up,gl.LINES,true);
+}
+function drawWorldWeather(dt,forward,right,up){
+ const kind=worldWeather.kind,strength=worldWeather.strength;
+ if(!expWeather||swim||particleFailed||strength<=.03||!['Rain','Thunderstorm','Snow','Sandstorm'].includes(kind)){
+  if(weatherParticleKind)clearWeatherParticles();return;
+ }
+ const camera=currentCamera,range=onGround()?24:Math.min(90,38+Math.max(0,speed)*.045);
+ const scale=cfg.adaptive?currentLodScale():1,budget=weatherParticleBudget(cfg.quality,strength,scale);
+ const roofs=weatherShelters(camera,range+6),step=active?Math.max(0,Math.min(.075,dt)):0;
+ const count=advanceWeatherParticles(camera,forward,step,budget,range,kind,[windX,windZ],roofs,.45+.55*worldLight);
+ const rain=kind==='Rain'||kind==='Thunderstorm';
+ drawParticleBatch(weatherVertices,count,forward,right,up,rain?gl.LINES:gl.POINTS,rain);
+ drawWeatherBolt(camera,forward,right,up);
+}
 // Local world-space particles. A fixed pool and one streaming point batch
 // cover tire dust, waterfall spray and nearby weather; no per-particle meshes.
 const particleLimit=176,particleStride=14,particleData=new Float64Array(particleLimit*particleStride),particleVertices=new Float32Array(particleLimit*8);
@@ -3939,14 +4068,14 @@ function makeLocalParticlePass(){
  gl_PointSize=clamp(source.w*lens.y*viewportHeight*.5/max(.4,z),1.,pointLimit);
  tint=particleTint;}`));
  gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`${depthHeader}precision highp float;
- varying vec4 tint;varying float depth;
- void main(){if(depth<.4)discard;vec2 q=gl_PointCoord*2.-1.;
+ varying vec4 tint;varying float depth;uniform float streaks;
+ void main(){if(depth<.4)discard;if(streaks>.5){${depthWrite}gl_FragColor=vec4(tint.rgb,abs(tint.a));return;}vec2 q=gl_PointCoord*2.-1.;
  float rain=step(0.,-tint.a);q.x*=mix(1.,4.2,rain);
  float edge=max(0.,1.-dot(q,q));float a=abs(tint.a)*edge*edge;
  if(a<.006)discard;${depthWrite}gl_FragColor=vec4(tint.rgb,a);}`));
  gl.bindAttribLocation(p,pa,'source');gl.bindAttribLocation(p,ca,'particleTint');
  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
- const uniforms={};for(const n of ['right','up','forward','lens','viewportHeight','pointLimit'])uniforms[n]=gl.getUniformLocation(p,n);
+ const uniforms={};for(const n of ['right','up','forward','lens','viewportHeight','pointLimit','streaks'])uniforms[n]=gl.getUniformLocation(p,n);
  const size=gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
  return {p,uniforms,buffer:gl.createBuffer(),pointLimit:Math.min(64,size[1])};
 }
@@ -3959,7 +4088,7 @@ function drawLocalParticles(dt,forward,right,up){
  dt=active?Math.max(0,Math.min(.075,dt)):0;
  const R=particleRandom,detail=budget/particleLimit;
  if(dt>0){
-  const weather=worldWeather,nearWeather=onGround()&&expWeather&&weather.strength>.08&&['Snow','Sandstorm','Rain','Thunderstorm'].includes(weather.kind);
+  const weather=worldWeather;
   const dust=riding&&!ride.air&&ride.lift<.38&&bikeSpeed>2.8&&!(weather.kind==='Rain'||weather.kind==='Thunderstorm')&&mode==='walk';
   emitParticleRate(0,dust?(4+Math.min(12,bikeSpeed*.52))*detail:0,dt,()=>{
    const dx=Math.sin(yaw-ride.slip),dz=Math.cos(yaw-ride.slip),off=(R()-.5)*.42;
@@ -3973,36 +4102,30 @@ function drawLocalParticles(dt,forward,right,up){
    const x=falls.x+(R()-.5)*falls.width,z=falls.z+(R()-.5)*3;
    emitLocalParticle(budget,x,falls.y+R()*2,z,(R()-.5)*2,1.1+R()*2.4,1.5+R()*3,2.5+R()*1.8,2.4+R()*2.7,2.2,.83,.91,.94,.17,1);
   });
-  emitParticleRate(2,nearWeather?weather.strength*detail*(weather.kind==='Snow'?36:weather.kind==='Sandstorm'?35:62):0,dt,()=>{
-   const snow=weather.kind==='Snow',sand=weather.kind==='Sandstorm',rain=!snow&&!sand;
-   const x=camera[0]+forward[0]*8+(R()-.5)*26,z=camera[2]+forward[2]*8+(R()-.5)*26;
-   const y=camera[1]+(sand?-.9+R()*3:2+R()*7);
-   const vx=(R()-.5)*.8+(sand?2.6:.25)+windX*.14,vz=(R()-.5)*.8+windZ*.14;
-   emitLocalParticle(budget,x,y,z,vx,sand?.12:snow?-1.15:-8.5,vz,
-    sand?2.5:snow?3.6:1.2,sand?.20+R()*.2:snow?.14+R()*.17:.60,sand?.20:0,
-    sand?.78:.88,sand?.63:.94,sand?.41:1,sand?.16:snow?.62:.32,rain?-1:1);
-  });
+
  }
  const count=advanceLocalParticles(camera,forward,dt,budget,.45+.55*worldLight);
- if(count){
-  try{
-   const {p,uniforms:u,buffer,pointLimit}=particlePass??=makeLocalParticlePass();
-   gl.useProgram(p);gl.uniform3fv(u.right,right);gl.uniform3fv(u.up,up);gl.uniform3fv(u.forward,forward);
-   gl.uniform2f(u.lens,viewFocal*c.height/c.width,viewFocal);gl.uniform1f(u.viewportHeight,c.height);gl.uniform1f(u.pointLimit,pointLimit);
-   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,particleVertices.subarray(0,count*8),gl.STREAM_DRAW);
-   gl.vertexAttribPointer(pa,4,gl.FLOAT,false,32,0);gl.vertexAttribPointer(ca,4,gl.FLOAT,false,32,16);
-   gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-   gl.drawArrays(gl.POINTS,0,count);
-  }catch(e){particleFailed=true;clearLocalParticles();}
-  finally{gl.disable(gl.BLEND);gl.depthMask(true);gl.useProgram(program);}
- }
- return !particleFailed&&onGround()&&budget>=60;
+ drawParticleBatch(particleVertices,count,forward,right,up,gl.POINTS,false);
 }
-function drawExpFX(t,dt,cf,cr,cu){const localWeather=drawLocalParticles(dt,cf,cr,cu);ride.impact=Math.max(0,ride.impact-dt);const fxScale=cockpit&&mode==="flight"&&!photo?1:.65;let w=Math.round(innerWidth*fxScale),h=Math.round(innerHeight*fxScale);if(w!==fxW||h!==fxH){fxW=fxCanvas.width=w;fxH=fxCanvas.height=h;fxW=w;fxH=h;}let s=worldWeather.strength,kind=worldWeather.kind,cloud=mode==='flight'&&!photo?cloudEntry:0,need=(ride.impact>0&&!photo&&mode==="walk")||!!swim||(s>.03&&expWeather)||cloud>.005||(cockpit&&mode==='flight'&&!photo);if(!need&&!fxWasDrawn)return;fx.clearRect(0,0,w,h);fxWasDrawn=need;if(ride.impact>0&&!photo&&mode==="walk"){
+function drawParticleBatch(vertices,count,forward,right,up,primitive,streaks){
+ if(!count||particleFailed)return;
+ try{
+  const {p,uniforms:u,buffer,pointLimit}=particlePass??=makeLocalParticlePass();
+  gl.useProgram(p);gl.uniform3fv(u.right,right);gl.uniform3fv(u.up,up);gl.uniform3fv(u.forward,forward);
+  gl.uniform2f(u.lens,viewFocal*c.height/c.width,viewFocal);gl.uniform1f(u.viewportHeight,c.height);gl.uniform1f(u.pointLimit,pointLimit);
+  gl.uniform1f(u.streaks,streaks?1:0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,count*8),gl.STREAM_DRAW);
+  gl.vertexAttribPointer(pa,4,gl.FLOAT,false,32,0);gl.vertexAttribPointer(ca,4,gl.FLOAT,false,32,16);
+  gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.drawArrays(primitive,0,count);
+ }catch(e){particleFailed=true;clearLocalParticles();clearWeatherParticles();}
+ finally{gl.disable(gl.BLEND);gl.depthMask(true);gl.useProgram(program);}
+}
+function drawExpFX(t,dt,cf,cr,cu){drawLocalParticles(dt,cf,cr,cu);drawWorldWeather(dt,cf,cr,cu);ride.impact=Math.max(0,ride.impact-dt);const fxScale=cockpit&&mode==="flight"&&!photo?1:.65;let w=Math.round(innerWidth*fxScale),h=Math.round(innerHeight*fxScale);if(w!==fxW||h!==fxH){fxW=fxCanvas.width=w;fxH=fxCanvas.height=h;fxW=w;fxH=h;}let cloud=mode==='flight'&&!photo?cloudEntry:0,need=(ride.impact>0&&!photo&&mode==="walk")||!!swim||cloud>.005||(cockpit&&mode==='flight'&&!photo);if(!need&&!fxWasDrawn)return;fx.clearRect(0,0,w,h);fxWasDrawn=need;if(ride.impact>0&&!photo&&mode==="walk"){
  let edge=fx.createRadialGradient(w*.5,h*.5,h*.14,w*.5,h*.5,w*.58);
  edge.addColorStop(0,"transparent");edge.addColorStop(1,"rgba(98,30,20,"+ride.impact+")");
  fx.fillStyle=edge;fx.fillRect(0,0,w,h);
-}if(swim){fx.fillStyle='rgba(13,92,111,.15)';fx.fillRect(0,0,w,h);for(let i=0;i<22;i++){let x=hash(i,18)*w,y=((hash(i,26)+t*.00006)%1)*h;fx.strokeStyle='#b6dce329';fx.beginPath();fx.arc(x,h-y,1+hash(i,3)*3,0,Math.PI*2);fx.stroke();}}else if(s>.03&&expWeather){let count=Math.round(s*[24,55,105][cfg.quality]);if(!localWeather&&(kind==='Rain'||kind==='Thunderstorm'||kind==='Snow'||kind==='Sandstorm')){let snow=kind==='Snow',sand=kind==='Sandstorm';fx.lineWidth=snow?1.8:1;for(let i=0;i<count;i++){let x=((hash(i,911)+t*.00006*(sand?2:.5))%1)*w,y=((hash(i,377)+t*(snow?.00012:.00065)*(1+hash(i,11)))%1)*h;fx.strokeStyle=snow?'rgba(245,250,255,.30)':sand?'rgba(234,194,135,.20)':'rgba(193,220,239,.22)';fx.beginPath();fx.moveTo(x,y);fx.lineTo(x+(snow?2:sand?18:3),y+(snow?2:sand?3:13));fx.stroke();}}if(worldWeather.storm>.5){let phase=(t*.001)%19;if(phase>18.8){let a=1-(phase-18.8)/.2;fx.fillStyle='rgba(220,235,255,'+(.19*a)+')';fx.fillRect(0,0,w,h);let x=w*(.22+.56*hash(Math.floor(t/19000),8)),y=h*.06;fx.strokeStyle='rgba(220,235,255,'+(.7*a)+')';fx.lineWidth=2;fx.beginPath();fx.moveTo(x,y);for(let j=0;j<8;j++){x+=(hash(j,Math.floor(t/19000))-.5)*w*.055;y+=h*.06;fx.lineTo(x,y);}fx.stroke();}}}if(cloud>.005){fx.fillStyle='rgba(220,230,237,'+Math.min(.17,cloud*.19)+')';fx.fillRect(0,0,w,h);}if(cockpit&&mode==='flight'&&!photo){let gradient=fx.createLinearGradient(0,h*.72,0,h);gradient.addColorStop(0,'#26343de8');gradient.addColorStop(1,'#090f16');fx.fillStyle=gradient;fx.beginPath();fx.moveTo(0,h);fx.lineTo(0,h*.88);fx.lineTo(w*.24,h*.78);fx.lineTo(w*.40,h*.73);fx.lineTo(w*.60,h*.73);fx.lineTo(w*.76,h*.78);fx.lineTo(w,h*.88);fx.lineTo(w,h);fx.fill();fx.strokeStyle='#1b2834';fx.lineWidth=9;fx.beginPath();fx.moveTo(0,h*.1);fx.lineTo(w*.18,h*.74);fx.moveTo(w,h*.1);fx.lineTo(w*.82,h*.74);fx.stroke();if(recordingMode)return;fx.fillStyle='#e0e3e4';fx.font=Math.max(11,w*.019)+'px monospace';fx.textAlign='center';fx.fillText(Math.round(speed*3.6)+' KM/H',w*.39,h*.88);fx.fillText(Math.round(pos[1])+' M',w*.61,h*.88);fx.font=Math.max(10,w*.012)+'px monospace';fx.fillText('HDG '+(Math.round(((yaw*180/Math.PI)%360+360)%360)%360).toString().padStart(3,'0')+'   |   MACH '+(speed/soundSpeed()).toFixed(2),w*.5,h*.94);const vel=airVelocity(),vs=Math.round(vel[1]);
+}if(swim){fx.fillStyle='rgba(13,92,111,.15)';fx.fillRect(0,0,w,h);for(let i=0;i<22;i++){let x=hash(i,18)*w,y=((hash(i,26)+t*.00006)%1)*h;fx.strokeStyle='#b6dce329';fx.beginPath();fx.arc(x,h-y,1+hash(i,3)*3,0,Math.PI*2);fx.stroke();}}if(cloud>.005){fx.fillStyle='rgba(220,230,237,'+Math.min(.17,cloud*.19)+')';fx.fillRect(0,0,w,h);}if(cockpit&&mode==='flight'&&!photo){let gradient=fx.createLinearGradient(0,h*.72,0,h);gradient.addColorStop(0,'#26343de8');gradient.addColorStop(1,'#090f16');fx.fillStyle=gradient;fx.beginPath();fx.moveTo(0,h);fx.lineTo(0,h*.88);fx.lineTo(w*.24,h*.78);fx.lineTo(w*.40,h*.73);fx.lineTo(w*.60,h*.73);fx.lineTo(w*.76,h*.78);fx.lineTo(w,h*.88);fx.lineTo(w,h);fx.fill();fx.strokeStyle='#1b2834';fx.lineWidth=9;fx.beginPath();fx.moveTo(0,h*.1);fx.lineTo(w*.18,h*.74);fx.moveTo(w,h*.1);fx.lineTo(w*.82,h*.74);fx.stroke();if(recordingMode)return;fx.fillStyle='#e0e3e4';fx.font=Math.max(11,w*.019)+'px monospace';fx.textAlign='center';fx.fillText(Math.round(speed*3.6)+' KM/H',w*.39,h*.88);fx.fillText(Math.round(pos[1])+' M',w*.61,h*.88);fx.font=Math.max(10,w*.012)+'px monospace';fx.fillText('HDG '+(Math.round(((yaw*180/Math.PI)%360+360)%360)%360).toString().padStart(3,'0')+'   |   MACH '+(speed/soundSpeed()).toFixed(2),w*.5,h*.94);const vel=airVelocity(),vs=Math.round(vel[1]);
 fx.fillStyle='#d7dddb';fx.fillText(air.load.toFixed(1)+' G     '+(vs>0?'+':'')+vs+' M/S',w*.5,h*.805);
 fx.strokeStyle='#d4d7d8';fx.lineWidth=1;
 fx.beginPath();fx.moveTo(w*.47,h*.48);fx.lineTo(w*.49,h*.48);fx.lineTo(w*.5,h*.49);fx.lineTo(w*.51,h*.48);fx.lineTo(w*.53,h*.48);fx.stroke();fx.textAlign='left';}}

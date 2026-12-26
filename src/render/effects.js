@@ -76,14 +76,14 @@ function makeLocalParticlePass(){
  gl_PointSize=clamp(source.w*lens.y*viewportHeight*.5/max(.4,z),1.,pointLimit);
  tint=particleTint;}`));
  gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`${depthHeader}precision highp float;
- varying vec4 tint;varying float depth;
- void main(){if(depth<.4)discard;vec2 q=gl_PointCoord*2.-1.;
+ varying vec4 tint;varying float depth;uniform float streaks;
+ void main(){if(depth<.4)discard;if(streaks>.5){${depthWrite}gl_FragColor=vec4(tint.rgb,abs(tint.a));return;}vec2 q=gl_PointCoord*2.-1.;
  float rain=step(0.,-tint.a);q.x*=mix(1.,4.2,rain);
  float edge=max(0.,1.-dot(q,q));float a=abs(tint.a)*edge*edge;
  if(a<.006)discard;${depthWrite}gl_FragColor=vec4(tint.rgb,a);}`));
  gl.bindAttribLocation(p,pa,'source');gl.bindAttribLocation(p,ca,'particleTint');
  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
- const uniforms={};for(const n of ['right','up','forward','lens','viewportHeight','pointLimit'])uniforms[n]=gl.getUniformLocation(p,n);
+ const uniforms={};for(const n of ['right','up','forward','lens','viewportHeight','pointLimit','streaks'])uniforms[n]=gl.getUniformLocation(p,n);
  const size=gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
  return {p,uniforms,buffer:gl.createBuffer(),pointLimit:Math.min(64,size[1])};
 }
@@ -96,7 +96,7 @@ function drawLocalParticles(dt,forward,right,up){
  dt=active?Math.max(0,Math.min(.075,dt)):0;
  const R=particleRandom,detail=budget/particleLimit;
  if(dt>0){
-  const weather=worldWeather,nearWeather=onGround()&&expWeather&&weather.strength>.08&&['Snow','Sandstorm','Rain','Thunderstorm'].includes(weather.kind);
+  const weather=worldWeather;
   const dust=riding&&!ride.air&&ride.lift<.38&&bikeSpeed>2.8&&!(weather.kind==='Rain'||weather.kind==='Thunderstorm')&&mode==='walk';
   emitParticleRate(0,dust?(4+Math.min(12,bikeSpeed*.52))*detail:0,dt,()=>{
    const dx=Math.sin(yaw-ride.slip),dz=Math.cos(yaw-ride.slip),off=(R()-.5)*.42;
@@ -110,36 +110,30 @@ function drawLocalParticles(dt,forward,right,up){
    const x=falls.x+(R()-.5)*falls.width,z=falls.z+(R()-.5)*3;
    emitLocalParticle(budget,x,falls.y+R()*2,z,(R()-.5)*2,1.1+R()*2.4,1.5+R()*3,2.5+R()*1.8,2.4+R()*2.7,2.2,.83,.91,.94,.17,1);
   });
-  emitParticleRate(2,nearWeather?weather.strength*detail*(weather.kind==='Snow'?36:weather.kind==='Sandstorm'?35:62):0,dt,()=>{
-   const snow=weather.kind==='Snow',sand=weather.kind==='Sandstorm',rain=!snow&&!sand;
-   const x=camera[0]+forward[0]*8+(R()-.5)*26,z=camera[2]+forward[2]*8+(R()-.5)*26;
-   const y=camera[1]+(sand?-.9+R()*3:2+R()*7);
-   const vx=(R()-.5)*.8+(sand?2.6:.25)+windX*.14,vz=(R()-.5)*.8+windZ*.14;
-   emitLocalParticle(budget,x,y,z,vx,sand?.12:snow?-1.15:-8.5,vz,
-    sand?2.5:snow?3.6:1.2,sand?.20+R()*.2:snow?.14+R()*.17:.60,sand?.20:0,
-    sand?.78:.88,sand?.63:.94,sand?.41:1,sand?.16:snow?.62:.32,rain?-1:1);
-  });
+
  }
  const count=advanceLocalParticles(camera,forward,dt,budget,.45+.55*worldLight);
- if(count){
-  try{
-   const {p,uniforms:u,buffer,pointLimit}=particlePass??=makeLocalParticlePass();
-   gl.useProgram(p);gl.uniform3fv(u.right,right);gl.uniform3fv(u.up,up);gl.uniform3fv(u.forward,forward);
-   gl.uniform2f(u.lens,viewFocal*c.height/c.width,viewFocal);gl.uniform1f(u.viewportHeight,c.height);gl.uniform1f(u.pointLimit,pointLimit);
-   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,particleVertices.subarray(0,count*8),gl.STREAM_DRAW);
-   gl.vertexAttribPointer(pa,4,gl.FLOAT,false,32,0);gl.vertexAttribPointer(ca,4,gl.FLOAT,false,32,16);
-   gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-   gl.drawArrays(gl.POINTS,0,count);
-  }catch(e){particleFailed=true;clearLocalParticles();}
-  finally{gl.disable(gl.BLEND);gl.depthMask(true);gl.useProgram(program);}
- }
- return !particleFailed&&onGround()&&budget>=60;
+ drawParticleBatch(particleVertices,count,forward,right,up,gl.POINTS,false);
 }
-function drawExpFX(t,dt,cf,cr,cu){const localWeather=drawLocalParticles(dt,cf,cr,cu);ride.impact=Math.max(0,ride.impact-dt);const fxScale=cockpit&&mode==="flight"&&!photo?1:.65;let w=Math.round(innerWidth*fxScale),h=Math.round(innerHeight*fxScale);if(w!==fxW||h!==fxH){fxW=fxCanvas.width=w;fxH=fxCanvas.height=h;fxW=w;fxH=h;}let s=worldWeather.strength,kind=worldWeather.kind,cloud=mode==='flight'&&!photo?cloudEntry:0,need=(ride.impact>0&&!photo&&mode==="walk")||!!swim||(s>.03&&expWeather)||cloud>.005||(cockpit&&mode==='flight'&&!photo);if(!need&&!fxWasDrawn)return;fx.clearRect(0,0,w,h);fxWasDrawn=need;if(ride.impact>0&&!photo&&mode==="walk"){
+function drawParticleBatch(vertices,count,forward,right,up,primitive,streaks){
+ if(!count||particleFailed)return;
+ try{
+  const {p,uniforms:u,buffer,pointLimit}=particlePass??=makeLocalParticlePass();
+  gl.useProgram(p);gl.uniform3fv(u.right,right);gl.uniform3fv(u.up,up);gl.uniform3fv(u.forward,forward);
+  gl.uniform2f(u.lens,viewFocal*c.height/c.width,viewFocal);gl.uniform1f(u.viewportHeight,c.height);gl.uniform1f(u.pointLimit,pointLimit);
+  gl.uniform1f(u.streaks,streaks?1:0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,count*8),gl.STREAM_DRAW);
+  gl.vertexAttribPointer(pa,4,gl.FLOAT,false,32,0);gl.vertexAttribPointer(ca,4,gl.FLOAT,false,32,16);
+  gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.drawArrays(primitive,0,count);
+ }catch(e){particleFailed=true;clearLocalParticles();clearWeatherParticles();}
+ finally{gl.disable(gl.BLEND);gl.depthMask(true);gl.useProgram(program);}
+}
+function drawExpFX(t,dt,cf,cr,cu){drawLocalParticles(dt,cf,cr,cu);drawWorldWeather(dt,cf,cr,cu);ride.impact=Math.max(0,ride.impact-dt);const fxScale=cockpit&&mode==="flight"&&!photo?1:.65;let w=Math.round(innerWidth*fxScale),h=Math.round(innerHeight*fxScale);if(w!==fxW||h!==fxH){fxW=fxCanvas.width=w;fxH=fxCanvas.height=h;fxW=w;fxH=h;}let cloud=mode==='flight'&&!photo?cloudEntry:0,need=(ride.impact>0&&!photo&&mode==="walk")||!!swim||cloud>.005||(cockpit&&mode==='flight'&&!photo);if(!need&&!fxWasDrawn)return;fx.clearRect(0,0,w,h);fxWasDrawn=need;if(ride.impact>0&&!photo&&mode==="walk"){
  let edge=fx.createRadialGradient(w*.5,h*.5,h*.14,w*.5,h*.5,w*.58);
  edge.addColorStop(0,"transparent");edge.addColorStop(1,"rgba(98,30,20,"+ride.impact+")");
  fx.fillStyle=edge;fx.fillRect(0,0,w,h);
-}if(swim){fx.fillStyle='rgba(13,92,111,.15)';fx.fillRect(0,0,w,h);for(let i=0;i<22;i++){let x=hash(i,18)*w,y=((hash(i,26)+t*.00006)%1)*h;fx.strokeStyle='#b6dce329';fx.beginPath();fx.arc(x,h-y,1+hash(i,3)*3,0,Math.PI*2);fx.stroke();}}else if(s>.03&&expWeather){let count=Math.round(s*[24,55,105][cfg.quality]);if(!localWeather&&(kind==='Rain'||kind==='Thunderstorm'||kind==='Snow'||kind==='Sandstorm')){let snow=kind==='Snow',sand=kind==='Sandstorm';fx.lineWidth=snow?1.8:1;for(let i=0;i<count;i++){let x=((hash(i,911)+t*.00006*(sand?2:.5))%1)*w,y=((hash(i,377)+t*(snow?.00012:.00065)*(1+hash(i,11)))%1)*h;fx.strokeStyle=snow?'rgba(245,250,255,.30)':sand?'rgba(234,194,135,.20)':'rgba(193,220,239,.22)';fx.beginPath();fx.moveTo(x,y);fx.lineTo(x+(snow?2:sand?18:3),y+(snow?2:sand?3:13));fx.stroke();}}if(worldWeather.storm>.5){let phase=(t*.001)%19;if(phase>18.8){let a=1-(phase-18.8)/.2;fx.fillStyle='rgba(220,235,255,'+(.19*a)+')';fx.fillRect(0,0,w,h);let x=w*(.22+.56*hash(Math.floor(t/19000),8)),y=h*.06;fx.strokeStyle='rgba(220,235,255,'+(.7*a)+')';fx.lineWidth=2;fx.beginPath();fx.moveTo(x,y);for(let j=0;j<8;j++){x+=(hash(j,Math.floor(t/19000))-.5)*w*.055;y+=h*.06;fx.lineTo(x,y);}fx.stroke();}}}if(cloud>.005){fx.fillStyle='rgba(220,230,237,'+Math.min(.17,cloud*.19)+')';fx.fillRect(0,0,w,h);}if(cockpit&&mode==='flight'&&!photo){let gradient=fx.createLinearGradient(0,h*.72,0,h);gradient.addColorStop(0,'#26343de8');gradient.addColorStop(1,'#090f16');fx.fillStyle=gradient;fx.beginPath();fx.moveTo(0,h);fx.lineTo(0,h*.88);fx.lineTo(w*.24,h*.78);fx.lineTo(w*.40,h*.73);fx.lineTo(w*.60,h*.73);fx.lineTo(w*.76,h*.78);fx.lineTo(w,h*.88);fx.lineTo(w,h);fx.fill();fx.strokeStyle='#1b2834';fx.lineWidth=9;fx.beginPath();fx.moveTo(0,h*.1);fx.lineTo(w*.18,h*.74);fx.moveTo(w,h*.1);fx.lineTo(w*.82,h*.74);fx.stroke();if(recordingMode)return;fx.fillStyle='#e0e3e4';fx.font=Math.max(11,w*.019)+'px monospace';fx.textAlign='center';fx.fillText(Math.round(speed*3.6)+' KM/H',w*.39,h*.88);fx.fillText(Math.round(pos[1])+' M',w*.61,h*.88);fx.font=Math.max(10,w*.012)+'px monospace';fx.fillText('HDG '+(Math.round(((yaw*180/Math.PI)%360+360)%360)%360).toString().padStart(3,'0')+'   |   MACH '+(speed/soundSpeed()).toFixed(2),w*.5,h*.94);const vel=airVelocity(),vs=Math.round(vel[1]);
+}if(swim){fx.fillStyle='rgba(13,92,111,.15)';fx.fillRect(0,0,w,h);for(let i=0;i<22;i++){let x=hash(i,18)*w,y=((hash(i,26)+t*.00006)%1)*h;fx.strokeStyle='#b6dce329';fx.beginPath();fx.arc(x,h-y,1+hash(i,3)*3,0,Math.PI*2);fx.stroke();}}if(cloud>.005){fx.fillStyle='rgba(220,230,237,'+Math.min(.17,cloud*.19)+')';fx.fillRect(0,0,w,h);}if(cockpit&&mode==='flight'&&!photo){let gradient=fx.createLinearGradient(0,h*.72,0,h);gradient.addColorStop(0,'#26343de8');gradient.addColorStop(1,'#090f16');fx.fillStyle=gradient;fx.beginPath();fx.moveTo(0,h);fx.lineTo(0,h*.88);fx.lineTo(w*.24,h*.78);fx.lineTo(w*.40,h*.73);fx.lineTo(w*.60,h*.73);fx.lineTo(w*.76,h*.78);fx.lineTo(w,h*.88);fx.lineTo(w,h);fx.fill();fx.strokeStyle='#1b2834';fx.lineWidth=9;fx.beginPath();fx.moveTo(0,h*.1);fx.lineTo(w*.18,h*.74);fx.moveTo(w,h*.1);fx.lineTo(w*.82,h*.74);fx.stroke();if(recordingMode)return;fx.fillStyle='#e0e3e4';fx.font=Math.max(11,w*.019)+'px monospace';fx.textAlign='center';fx.fillText(Math.round(speed*3.6)+' KM/H',w*.39,h*.88);fx.fillText(Math.round(pos[1])+' M',w*.61,h*.88);fx.font=Math.max(10,w*.012)+'px monospace';fx.fillText('HDG '+(Math.round(((yaw*180/Math.PI)%360+360)%360)%360).toString().padStart(3,'0')+'   |   MACH '+(speed/soundSpeed()).toFixed(2),w*.5,h*.94);const vel=airVelocity(),vs=Math.round(vel[1]);
 fx.fillStyle='#d7dddb';fx.fillText(air.load.toFixed(1)+' G     '+(vs>0?'+':'')+vs+' M/S',w*.5,h*.805);
 fx.strokeStyle='#d4d7d8';fx.lineWidth=1;
 fx.beginPath();fx.moveTo(w*.47,h*.48);fx.lineTo(w*.49,h*.48);fx.lineTo(w*.5,h*.49);fx.lineTo(w*.51,h*.48);fx.lineTo(w*.53,h*.48);fx.stroke();fx.textAlign='left';}}

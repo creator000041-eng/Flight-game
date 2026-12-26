@@ -43,6 +43,7 @@
     "game/diving",
     "ui/map",
     "game/photo",
+    "render/weather-particles",
     "render/effects",
     "@sound",
     "audio/mixer",
