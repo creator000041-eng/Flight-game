@@ -41,7 +41,8 @@ def read_document(path):
     else:
         doc, binary = json.loads(raw), None
     if doc.get("asset", {}).get("version") != "2.0": fail("Expected glTF 2.0")
-    if doc.get("extensionsRequired"): fail("Required glTF extensions are not supported")
+    unsupported = set(doc.get("extensionsRequired", [])) - {"KHR_texture_transform"}
+    if unsupported: fail("Required glTF extensions are not supported: " + ", ".join(sorted(unsupported)))
     if doc.get("animations") or doc.get("skins"): fail("Export static meshes without animation or skins")
     buffers = []
     for item in doc["buffers"]:
@@ -49,6 +50,49 @@ def read_document(path):
         if src is None or len(src) < item["byteLength"]: fail("Missing or truncated buffer")
         buffers.append(src)
     return doc, buffers
+
+def texture_transform(uv, info):
+    # Khronos KHR_texture_transform: offset + rotation * (scale * uv).
+    ext = info.get("extensions", {})
+    if set(ext) - {"KHR_texture_transform"}:
+        fail("Unsupported base-color texture extension")
+    t = ext.get("KHR_texture_transform", {})
+    scale = np.asarray(t.get("scale", [1,1]), dtype=float)
+    offset = np.asarray(t.get("offset", [0,0]), dtype=float)
+    rotation = float(t.get("rotation", 0))
+    if scale.shape != (2,) or offset.shape != (2,) or not np.isfinite([*scale,*offset,rotation]).all():
+        fail("Invalid texture transform")
+    c,s = np.cos(rotation),np.sin(rotation)
+    out = (uv*scale) @ np.array([[c,s],[-s,c]]) + offset
+    if not np.isfinite(out).all(): fail("Non-finite transformed UVs")
+    return out
+
+def wrap_indices(i, n, mode):
+    if mode == 10497: return i % n  # REPEAT
+    if mode == 33071: return np.clip(i,0,n-1)  # CLAMP_TO_EDGE
+    if mode == 33648:  # MIRRORED_REPEAT
+        j=i%(2*n)
+        return np.where(j<n,j,2*n-1-j)
+    fail("Invalid texture wrap mode")
+
+def bake_uv_range(img, uv, sampler):
+    """Bake out-of-range UVs into a bounded atlas tile, without runtime repeats."""
+    wrap = (sampler.get("wrapS",10497),sampler.get("wrapT",10497))
+    if any(v not in (10497,33071,33648) for v in wrap): fail("Invalid texture wrap mode")
+    if (uv>=-1e-5).all() and (uv<=1.00001).all():
+        return img, np.zeros(2), np.ones(2)
+    if np.max(abs(uv)) > 1_000_000: fail("UV offset exceeds import budget")
+    lo=np.floor(uv.min(axis=0)).astype(int)
+    hi=np.maximum(lo+1,np.ceil(uv.max(axis=0)).astype(int))
+    span=hi-lo
+    if (span>MAX_SIDE).any(): fail(f"UV range is too large; use at most {MAX_SIDE} texture repeats per axis")
+    # Downsample the source first so a highly tiled image never allocates
+    # more than MAX_SIDE squared pixels. Preserve the sampler's wrap modes.
+    w,h=np.minimum(img.size,MAX_SIDE//span)
+    a=np.asarray(img.resize((int(w),int(h)),Image.Resampling.LANCZOS))
+    x=wrap_indices(np.arange(span[0]*w)+lo[0]*w,w,wrap[0])
+    y=wrap_indices(np.arange(span[1]*h)+lo[1]*h,h,wrap[1])
+    return Image.fromarray(a[y[:,None],x[None,:]]), lo, span
 
 def import_model(path):
     doc, buffers = read_document(path)
@@ -83,7 +127,7 @@ def import_model(path):
         out[:3,:3] = r @ np.diag(node.get("scale",[1,1,1]))
         out[:3,3] = node.get("translation",[0,0,0])
         return out
-    images, parts = {}, []
+    images, samplers, parts = {}, {}, []
     def material(index):
         if index in images: return
         m = doc["materials"][index] if index is not None else {}
@@ -92,8 +136,9 @@ def import_model(path):
         if color.shape != (4,) or not np.isfinite(color).all() or (color<0).any() or (color>1).any(): fail("Invalid base color")
         if "baseColorTexture" in pbr:
             t = pbr["baseColorTexture"]
-            if t.get("texCoord",0) != 0 or t.get("extensions"): fail("Use TEXCOORD_0 without texture transforms")
-            im = doc["images"][doc["textures"][t["index"]]["source"]]
+            texture = doc["textures"][t["index"]]
+            samplers[index] = doc["samplers"][texture["sampler"]] if "sampler" in texture else {}
+            im = doc["images"][texture["source"]]
             raw = view(im["bufferView"])[0] if "bufferView" in im else data_uri(im["uri"])
             with Image.open(io.BytesIO(raw)) as src:
                 if src.width*src.height > 32_000_000: fail("Texture exceeds 32 megapixels")
@@ -145,12 +190,15 @@ def import_model(path):
                 if "COLOR_0" in attrs: fail("Bake vertex colors into the base-color texture")
                 pos=accessor(attrs["POSITION"]).astype(float)
                 if pos.shape[1]!=3: fail("POSITION must have three components")
-                uv=accessor(attrs["TEXCOORD_0"]).astype(float) if "TEXCOORD_0" in attrs else np.full((len(pos),2),.5)
                 mat=p.get("material")
-                textured=mat is not None and "baseColorTexture" in doc["materials"][mat].get("pbrMetallicRoughness",{})
-                if textured and "TEXCOORD_0" not in attrs: fail("Textured mesh is missing UVs")
-                if uv.shape!=(len(pos),2) or (uv < -1e-5).any() or (uv > 1.00001).any(): fail("Use UVs inside 0–1 (no tiled UVs)")
-                uv=np.clip(uv,0,1)
+                info=doc["materials"][mat].get("pbrMetallicRoughness",{}).get("baseColorTexture") if mat is not None else None
+                coord=info.get("extensions",{}).get("KHR_texture_transform",{}).get("texCoord",info.get("texCoord",0)) if info is not None else 0
+                name=f"TEXCOORD_{coord}"
+                if info is not None and name not in attrs: fail(f"Textured mesh is missing {name}")
+                uv=accessor(attrs[name]).astype(float) if name in attrs else np.full((len(pos),2),.5)
+                if uv.shape!=(len(pos),2): fail("Texture coordinates must be two components")
+                if info is not None: uv=texture_transform(uv,info)
+                else: uv=np.clip(uv,0,1)
                 ids=accessor(p["indices"]).ravel() if "indices" in p else np.arange(len(pos))
                 if ids.dtype.kind not in "ui" or len(ids)%3 or ids.min()<0 or ids.max()>=len(pos): fail("Invalid triangle indices")
                 total += len(ids)//3
@@ -167,7 +215,17 @@ def import_model(path):
     height=hi[1]-lo[1]
     if height<1e-6 or not np.isfinite(height): fail("Model must have nonzero height")
     pivot=np.array([(lo[0]+hi[0])/2,lo[1],(lo[2]+hi[2])/2])
-    norm=[(mat,(pos-pivot)/height,uv) for mat,pos,uv in parts]
+    # A material can be shared by multiple meshes/nodes. Bake and remap the
+    # union of their transformed coordinates so seams use the same region.
+    ranges={}
+    for mat,sampler in samplers.items():
+        uv=np.concatenate([uv for idx,_,uv in parts if idx==mat])
+        images[mat],lo_uv,span=bake_uv_range(images[mat],uv,sampler)
+        ranges[mat]=(lo_uv,span)
+    norm=[]
+    for mat,pos,uv in parts:
+        lo_uv,span=ranges.get(mat,(0,1))
+        norm.append((mat,(pos-pivot)/height,np.clip((uv-lo_uv)/span,0,1)))
     if max(abs(np.concatenate([p[1] for p in norm])).max(),1)>20: fail("Model is too wide relative to its height")
     return norm,images,total
 

@@ -20,7 +20,7 @@ python -m pip install Pillow numpy
    Export selected mesh objects with UVs and embedded color textures.
 2. Copy the GLB into this `assets/models/` folder. Use filenames like
    `Pine-Sapling.glb`. To update the included sample, name yours
-   `Sapling-LOD.glb` (it takes precedence over `Sapling-LOD.gltf`).
+   `Sapling-LOD.glb` (it takes precedence over an optional `Sapling-LOD.gltf`).
 3. Double-click **Import-Models.cmd** on Windows, or from the game repository root run:
    ```powershell
    node tools/build.mjs --import-models --standalone --dev-tools
@@ -86,22 +86,26 @@ not regenerated from the model.
 
 Static triangle meshes; node translation/rotation/scale and hierarchy;
 indexed or unindexed geometry; embedded base-color textures or solid colors;
-UVs in 0–1; double-sided, depth-tested cutouts for transparent foliage.
+UV maps, including Blender Mapping-node scale/offset/rotation exported as
+KHR_texture_transform; double-sided, depth-tested cutouts for transparent foliage.
+Repeating, mirrored and clamped UVs are baked into a bounded atlas tile during
+import; heavy tiling reduces detail within the fixed texture budget. Other
+required extensions (such as Draco compression) are still rejected.
 The importer normalizes height and centers the planting pivot. It reduces
 textures to 512 px or smaller, packs a 1024² lossless WebP atlas capped at
 450 KB, and preserves the six-float scenery format. No external image fetches.
 Automatic unassigned grove previews and tree near replacements are limited to 512 triangles per model. Flight replacements are capped at 48 triangles. The imported-model yard can show models up to the importer’s 20,000-triangle per-asset cap. The shared atlas is size-limited; as you add models it automatically reduces textures, and rejects a build if the fixed budget cannot be met.
 
-This is not a general glTF engine: animation, skeletal rigs, morphs, repeated
-UVs, unsupported required extensions, and full PBR material effects are not
+This is not a general glTF engine: animation, skeletal rigs, morphs, unsupported required extensions,
+and full PBR material effects are not
 supported. Transparent materials become cutouts (not glass). The current
 regular runtime uses named tree replacement slots and the unassigned trial grove. The local developer yard displays every existing family and imported resource. Permanent replacement of an aircraft, building or other object still needs its own placement mapping. Low quality and colliders are unchanged. Keep editable .blend projects separately.
 
 ## Included example
 
-`Sapling-LOD.gltf` is a compact self-contained derivative of the user's
-Blender-exported 10-triangle pine sapling; geometry and transforms are retained
-and the two original PNGs were reduced from 1920×1080 to 512×288.
+`Sapling-LOD.glb` is the owner's Blender-exported pine sapling. The previous
+compact `Sapling-LOD.gltf` sample is superseded by this updated model. The
+importer reduces its embedded textures to the shared atlas budget.
 Source imagery derived from [Poly Haven Pine Sapling Small](https://polyhaven.com/a/pine_sapling_small)
 by Rico Cilliers (modeling) and Rob Tuytel (photography), [CC0](https://polyhaven.com/license).
-The user's original .blend and GLB remain unmodified.
+Editable .blend source files remain separate from the compiled resources.
