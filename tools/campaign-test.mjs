@@ -49,6 +49,49 @@ runInNewContext([
       }
     }
   }
+  // Check the new art independently of checkpoint progression and path physics.
+  const ruinPalettes=new Set(),bridgePalettes=new Set();
+  let bridgeLegs=0,maxStationTris=0;
+  for(const s of stationList){
+    if(s.ruins)ruinPalettes.add(JSON.stringify(ruinArt(s)));
+    for(const detail of [false,true]){
+      const a=makeStation(s,detail),b=makeStation(s,detail);
+      assert.deepEqual(a,b,'deterministic station art: '+s.name);
+      maxStationTris=Math.max(maxStationTris,a.length/18);
+      if(s.trail){
+        const style=bridgeArt(s),tag=style.tag;
+        let tagged=0;for(let i=3;i<a.length;i+=6)if(Math.floor(a[i])===tag)tagged++;
+        assert.ok(tagged>0,'bridge boards retained at both LODs');
+      }
+    }
+    if(s.trail){
+      bridgePalettes.add(JSON.stringify(bridgeArt(s)));
+      for(let i=1;i<s.trail.length;i++)if(timberCrossing(s,i)){
+        bridgeLegs++;
+        const [x,y,z]=s.trail[i-1],q=s.trail[i];
+        for(let j=0;j<=10;j++){
+          const t=j/10,X=lerp(x,q[0],t),Z=lerp(z,q[2],t);
+          assert.ok(Math.abs(fieldSurface(s,s.x+X,s.z+Z)-(s.y+lerp(y,q[1],t)))<1e-6);
+          assert.ok(!stationBlocked(s.x+X,s.z+Z,s.y+lerp(y,q[1],t)));
+        }
+      }
+    }
+  }
+  assert.equal(ruinPalettes.size,3);assert.equal(bridgePalettes.size,4);assert.equal(bridgeLegs,11);
+  const partIds=['lever','needle','needleBase','dial','page','tray','glass','motor','radio','battery','kit','flag','dish','beacon','recorder','spool','vane','mast','scope','shutter','salvage'];
+  for(const id of partIds){
+    const a=partGeometry(id),b=partGeometry(id);
+    assert.ok(a.length>0&&a.length%18===0&&a.every(Number.isFinite),id);
+    assert.deepEqual(a,b,id);assert.ok(a.length/18<2500,id+' triangle budget');
+  }
+  for(const load of ['Medicine','Beacon','River charts','Motor']){
+    const a=freightGeometry(load);
+    assert.ok(a.length>0&&a.length%18===0&&a.every(Number.isFinite)&&a.length/18<400,load);
+    assert.deepEqual(a,freightGeometry(load));
+  }
+  assert.notDeepEqual(freightGeometry('Medicine'),freightGeometry('Beacon'));
+  assert.notDeepEqual(partGeometry('radio'),partGeometry('battery'));
+  console.log('Landmark finishing pass',{ruinStyles:ruinPalettes.size,bridgeStyles:bridgePalettes.size,bridgeLegs,parts:partIds.length,maxStationTris});
   // Record actual rigid transforms without needing WebGL in this VM.
   const transforms=[],u={},gl={
     uniform1f(){},uniform3fv(_,v){assert.ok(v.every(Number.isFinite));transforms.push(...v)}
