@@ -64,4 +64,6 @@ Drop self-contained static GLB files in `assets/models/` and double-click
 requires Python, Pillow and NumPy. See [the model resource workflow](../assets/models/README.md)
 for the limits, labeled Lumen test yard and asset credit. Open the separate
 `dist/Sunward-Dev.html` and click **DEV MENU → Warp to test asset yard (on foot)**.
+If you only want to open the developer game using already compiled models,
+double-click `Open-Dev.cmd` (Windows). It requires Node, not Python.
 The normal player bundle and saves do not contain the developer tools.

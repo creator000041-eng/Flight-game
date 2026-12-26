@@ -6,6 +6,11 @@ shared alpha-cutout atlas so they run offline as well as on GitHub Pages.
 
 ## Your workflow (Windows)
 
+Already imported your models? Double-click **Open-Dev.cmd** in the root of
+the development checkout. It builds and opens the developer game directly
+using Node.js; no Python import step is needed. Click **DEV MENU → Warp to
+test asset yard (on foot)**.
+
 One-time setup: install Python 3 and Node.js 20+ if needed, then from the game folder:
 ```powershell
 python -m pip install Pillow numpy
