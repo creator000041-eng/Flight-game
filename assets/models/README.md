@@ -28,18 +28,59 @@ python -m pip install Pillow numpy
 4. Open **`dist/Sunward-Dev.html`**. On the title screen or pause menu,
    open **DEV MENU → Warp to test asset yard (on foot)**. The flat display
    yard is at the west edge of the starting settlement, centred at
-   (7925, 8000). Every imported model appears on its own labeled bed with a
-   triangle count. Use the page buttons for more than ten models. View from
-   different angles on foot; page changes can also be made in the pause menu.
+   (7925, 8000). **Tree catalog** is the default: all 15 distinct tree
+   families have the original model on the left and a named replacement bed
+   on the right, five families per page. Select near/ground or flight to
+   compare those detail levels. **All imported models** shows the standalone
+   sapling and other resources. Switch view/page from the Dev Menu, then
+   warp or resume. Walk around each labeled model.
    Developer saves are separate from normal game saves. The warp and yard
    are not in `index.html`, `dist/game.js`, or `dist/Sunward.html`.
    The regular game also keeps the existing small Balanced+ trial grove
-   (7410, 8370). These previews are not permanent world replacements.
+   (7410, 8370). Unassigned imports are previews; named tree replacements below change that family only.
 5. Run `node tools/test.mjs` before committing. Commit the source resource,
    compiled data in `src/world/imported-models-data.js` and
    `src/render/imported-models-atlas-data.js`, and `dist/game.js`.
    The standalone HTML is a local build. Optional importer regression: `python tools/art/test-import-models.py`. Normal builds use checked-in
    compiled resources and need no Python or package installation.
+
+## Replace a tree family
+
+Export your new Blender model to the filename printed on the right-hand test
+bed, in this folder. Run **Import-Models.cmd** and open **Open-Dev.cmd** to
+compare it with the original in the yard. The game automatically uses that
+model for the matching family on Balanced and higher. The name has to match
+the slot, not the biome. Unassigned filenames stay as preview resources. To compare a new model without changing the world, import it under an unassigned name first, then rename it to the chosen slot after you approve it.
+
+| Filename | Existing tree family |
+|---|---|
+| `tree-fir.glb` | Alpine / tall conifer |
+| `tree-real-fir.glb` | Realistic fir in the Lumen trial grove |
+| `tree-broadleaf.glb` | Generic broadleaf |
+| `tree-aspen.glb` | Aspen / birch |
+| `tree-golden-aspen.glb` | Golden aspen |
+| `tree-redwood.glb` | Redwood |
+| `tree-rainforest.glb` | Rainforest canopy |
+| `tree-rainforest-conifer.glb` | Rainforest conifer |
+| `tree-mixed-conifer.glb` | Mixed-forest conifer |
+| `tree-savanna.glb` | Savanna scrub |
+| `tree-floodplain.glb` | Floodplain tree |
+| `tree-swamp.glb` | Swamp tree |
+| `tree-bamboo.glb` | Bamboo grove tree |
+| `tree-coastal.glb` | Windswept coastal tree |
+| `tree-palm.glb` | Palm |
+
+A bare slot name supplies the close model (up to 512 triangles). When it
+has at most 48 triangles, it is also eligible for flight. For independent
+LODs, export e.g. `tree-fir-near.glb` (up to 512 triangles) and
+`tree-fir-flight.glb` (up to 48 triangles); these take precedence for
+their respective views. The flight selector in the yard shows the actual
+matching model. If missing or over budget, the original procedural or
+realistic fir model remains. The farthest silhouettes and Low stay original.
+To undo a replacement, remove its named file and rebuild. No tree locations,
+collision records or saves change. Make sure a replacement's trunk is
+appropriately sized and rooted at the ground; the existing collider is
+not regenerated from the model.
 
 ## What is supported
 
@@ -49,17 +90,12 @@ UVs in 0–1; double-sided, depth-tested cutouts for transparent foliage.
 The importer normalizes height and centers the planting pivot. It reduces
 textures to 512 px or smaller, packs a 1024² lossless WebP atlas capped at
 450 KB, and preserves the six-float scenery format. No external image fetches.
-Automatic grove previews are limited to 512 triangles per model. The importer
-accepts up to 20,000 triangles per asset for future explicit placement mappings.
+Automatic unassigned grove previews and tree near replacements are limited to 512 triangles per model. Flight replacements are capped at 48 triangles. The imported-model yard can show models up to the importer’s 20,000-triangle per-asset cap. The shared atlas is size-limited; as you add models it automatically reduces textures, and rejects a build if the fixed budget cannot be met.
 
 This is not a general glTF engine: animation, skeletal rigs, morphs, repeated
 UVs, unsupported required extensions, and full PBR material effects are not
 supported. Transparent materials become cutouts (not glass). The current
-regular runtime places imports only in the trial grove; the local developer
-yard displays every imported model. Permanent replacement of an
-aircraft, building or specific tree species needs an explicit placement
-mapping to its game system. Low quality, existing firs and colliders are
-unchanged. Keep editable .blend projects separately.
+regular runtime uses named tree replacement slots and the unassigned trial grove. The local developer yard displays every existing family and imported resource. Permanent replacement of an aircraft, building or other object still needs its own placement mapping. Low quality and colliders are unchanged. Keep editable .blend projects separately.
 
 ## Included example
 

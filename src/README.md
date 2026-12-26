@@ -67,3 +67,8 @@ for the limits, labeled Lumen test yard and asset credit. Open the separate
 If you only want to open the developer game using already compiled models,
 double-click `Open-Dev.cmd` (Windows). It requires Node, not Python.
 The normal player bundle and saves do not contain the developer tools.
+
+The developer yard defaults to the 15-family tree catalog: original previews
+on the left and filename-labeled replacement beds on the right. The listed
+`tree-*.glb` names bind only the matching world family; optional `-near` and
+`-flight` suffixes choose independent detail models. See the model README.

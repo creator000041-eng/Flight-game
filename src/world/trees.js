@@ -18,6 +18,55 @@ for(const [style,ids] of [
  [7,[24,59,81]],[8,[99]],[9,[82]],[10,[4,25,51,57]]
 ])for(const k of ids)woodlandStyleByBiome[k]=style;
 function woodlandStyle(k){return woodlandStyles[woodlandStyleByBiome[k]||0]}
+// One replacement slot per distinct procedural tree shape/material family.
+ // Biome palette/shape variants which produce identical tree families share
+ // a slot; mixed forest retains separate conifer and broadleaf choices.
+const treeAssetSlots=[
+ {id:'tree-fir',title:'Alpine fir',biome:11},
+ {id:'tree-real-fir',title:'Realistic fir (trial grove)',biome:11,real:true},
+ {id:'tree-broadleaf',title:'Broadleaf',biome:18},
+ {id:'tree-aspen',title:'Aspen / birch',biome:67},
+ {id:'tree-golden-aspen',title:'Golden aspen',biome:99},
+ {id:'tree-redwood',title:'Redwood',biome:82},
+ {id:'tree-rainforest',title:'Rainforest canopy',biome:33},
+ {id:'tree-rainforest-conifer',title:'Rainforest conifer',biome:48},
+ {id:'tree-mixed-conifer',title:'Mixed-forest conifer',biome:1},
+ {id:'tree-savanna',title:'Savanna scrub tree',biome:17},
+ {id:'tree-floodplain',title:'Floodplain tree',biome:13},
+ {id:'tree-swamp',title:'Swamp tree',biome:69},
+ {id:'tree-bamboo',title:'Bamboo grove tree',biome:73},
+ {id:'tree-coastal',title:'Windswept coastal tree',biome:24},
+ {id:'tree-palm',title:'Palm',biome:25}
+];
+function woodlandIsFir(k,choice){return [11,30,71,82,84,98].includes(k)||([1,48,66,86,102].includes(k)&&choice<.61)}
+function treeAssetSlot(k,fir,real=false){
+ if(real)return 'tree-real-fir';
+ const style=woodlandStyleByBiome[k]||0;
+ switch(style){
+  case 1:return 'tree-fir';
+  case 2:return fir?'tree-rainforest-conifer':'tree-rainforest';
+  case 3:return 'tree-aspen';
+  case 4:return 'tree-savanna';
+  case 5:return k===69||k===97?'tree-swamp':'tree-floodplain';
+  case 6:return 'tree-bamboo';
+  case 7:return 'tree-coastal';
+  case 8:return 'tree-golden-aspen';
+  case 9:return 'tree-redwood';
+  case 10:return 'tree-palm';
+  default:return fir?'tree-mixed-conifer':'tree-broadleaf';
+ }
+}
+// A bare slot name is a near model and can also be used for flight if it
+// stays within the flight budget. Optional -near and -flight files allow
+// distinct geometry. Distant silhouettes and Low remain procedural.
+function treeAssetCandidates(slot,tier){
+ return tier>=2?[slot+'-near',slot]:tier>=0?[slot+'-flight',slot]:[];
+}
+function treeReplacementModel(slot,tier,models=importedModelMeshes){
+ const max=tier>=2?512:48;
+ for(const id of treeAssetCandidates(slot,tier))if(Object.prototype.hasOwnProperty.call(models,id)&&models[id].length>0&&models[id].length/15<=max)return id;
+ return null;
+}
 // Art trial: a single hillside grove north-west of the Lumen settlement
 // in world coordinates. The edge tapers deterministically into old trees.
 function lumenRealFirGrove(x,z){
@@ -36,11 +85,11 @@ function emitRealFir(arr,x,y,z,h,widthScale,heightScale,phase,sun,tier){
    foliage?2+a[j+5]+.125:Math.min(.99,a[j+6]/255*sun));
  }
 }
-function woodlandTree(arr,x,y,z,h,k,seed,tier,realFir=false){
+function woodlandTree(arr,x,y,z,h,k,seed,tier,realFir=false,imported=false){
  const rand=i=>hash(seed,i+271),pi2=6.2831853,phase=pi2*rand(1),style=woodlandStyle(k);
  const widthScale=style.width*(.88+.24*rand(310)),heightScale=style.stretch*(.92+.16*rand(311));
  const palm=[4,25,51,57].includes(k),pale=[67,90,99].includes(k);
- const fir=[11,30,71,82,84,98].includes(k)||([1,48,66,86,102].includes(k)&&rand(2)<.61);
+ const fir=woodlandIsFir(k,rand(2));
  const flat=k===17||k===72,swamp=k===69||k===97;
  const bark=style.bark||(pale?[.69,.64,.51]:k===82?[.40,.205,.132]:palm?[.44,.335,.235]:[.325,.234,.169]);
  const foliage=style.foliage||(k===99?[.82,.53,.103]:pale?[.36,.54,.175]:palm?[.19,.48,.228]:
@@ -49,7 +98,15 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,realFir=false){
  const leaf=[foliage[0]*(1+warm*.39),foliage[1]*(.88+.22*rand(319)),foliage[2]*(1-warm*.31)];
  // This pilot changes exactly one stand of existing conifers. No tree
  // placement, spawn distribution, biome, or collider is changed.
- if(realFir&&k===11&&tier>=0&&lumenRealFirGrove(x,z)){
+ const inRealFir=realFir&&k===11&&tier>=0&&lumenRealFirGrove(x,z);
+ // Atlas readiness is forwarded by the streaming worker. Replacing a
+ // species changes only its visual mesh; deterministic positions, height
+ // variation, ground support and the underlying colliders stay unchanged.
+ if(imported&&tier>=0){
+  const replacement=treeReplacementModel(treeAssetSlot(k,fir,inRealFir),tier);
+  if(replacement&&emitImportedModel(arr,replacement,x,y,z,h*heightScale,phase,.5+(sun-1)*.65,.045,widthScale/heightScale))return;
+ }
+ if(inRealFir){
   emitRealFir(arr,x,y,z,h,widthScale,heightScale,phase,sun,tier);return;
  }
  // Red offsets are material IDs for bark, foliage and perforated leaf sprays.

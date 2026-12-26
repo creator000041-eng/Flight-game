@@ -5,7 +5,8 @@ const game=fs.readFileSync('dist/game.js','utf8');
 function worker(name){
  const prefix='const '+name+'_CODE=',line=game.split('\n').find(v=>v.startsWith(prefix));
  let result;const context={postMessage(d){result=d}};
- vm.runInNewContext(JSON.parse(line.slice(prefix.length,-1)),context);
+ const code=JSON.parse(line.slice(prefix.length,-1)).replace('const importedPreviewModels=',"for(const id of Object.keys(importedModelMeshes))if(id.startsWith('tree-'))delete importedModelMeshes[id];\nconst importedPreviewModels=");
+ vm.runInNewContext(code,context);
  return data=>{result=null;context.onmessage({data});assert.ok(result&&!result.error,result?.error);return result};
 }
 vm.runInNewContext(fs.readFileSync('src/world/imported-models-data.js','utf8')+'\n'+fs.readFileSync('src/world/imported-models.js','utf8')+`
