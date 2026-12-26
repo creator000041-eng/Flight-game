@@ -126,7 +126,7 @@ function makeDevYard(){
     emitImportedModel(arr,s.model,s.x-gx,y,s.z-gz,s.height,0,.5,.045);
     title=s.model+'.glb';description=model.length/15+' tris · '+(s.activeModel?'active replacement':'over budget · original stays');
    }else{
-    title=expected;description='Empty slot · drop in assets/models';
+    title=expected;description='Empty slot · add GLB';
    }
   }else{
    emitImportedModel(arr,s.id,s.x-gx,y,s.z-gz,s.height,0,.5,s.id==='sapling-lod'?.057:0);
@@ -155,9 +155,9 @@ function drawDevAssetYard(camera,forward,right,up,aspect){
   const px=.5+.5*dot(d,right)*viewFocal/(Math.max(.1,depth)*aspect),py=.5-.5*dot(d,up)*viewFocal/Math.max(.1,depth);
   label.style.display='none';
   if(depth<.5||depth>32||px<.05||px>.95||py<.12||py>.94)continue;
-  const width=Math.max(label.firstChild?.textContent.length||0,label.lastChild?.textContent.length||0)*6.4+22;
+  const width=Math.max(label.firstChild?.textContent.length||0,label.lastChild?.textContent.length||0)*5.8+18;
   const X=px*innerWidth,Y=py*innerHeight;
-  candidates.push({label,depth,px,py,rect:[X-width/2-4,Y-39,X+width/2+4,Y+4]});
+  candidates.push({label,depth,px,py,rect:[X-width/2-2,Y-34,X+width/2+2,Y+2]});
  }
  for(const c of candidates.sort((a,b)=>a.depth-b.depth)){
   const [l,t,r,b]=c.rect;
