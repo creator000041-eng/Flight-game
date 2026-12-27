@@ -448,6 +448,7 @@ console.log('Lowland river courses and tile seams passed.')
 await import('./campaign-test.mjs')
 await import('./trail-surface-test.mjs')
 await import('./trail-lod-test.mjs')
+await import('./landing-corridor-test.mjs')
 await import('./traversal-test.mjs')
 
 // Test the vertices supporting every runway triangle, including corners

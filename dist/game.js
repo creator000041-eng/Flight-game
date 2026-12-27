@@ -4011,6 +4011,34 @@ function touchdownDistance(site){
  const {stopX,stopZ}=brakingPath();
  return Math.hypot(stopX-site.x,stopZ-site.z);
 }
+// Check the planned brake, lift, hover alignment and vertical descent with
+// ordinary flight's solid clearances. The existing terrain lift and landing
+// trajectory are untouched. The brake's maximum path derivative bounds
+// the spatial sampling interval (quintic ease has maximum slope 1.875).
+function landingCorridorBlocked(l){
+ const {start,vx,vy,vz,brakeTime,brakeLift,stopX,stopY,stopZ,clearance,x,z,y}=l;
+ if(airSolidObstacle(...start))return true;
+ const n=Math.max(1,Math.ceil((Math.hypot(vx,vy,vz)*brakeTime+1.875*brakeLift)/5));
+ for(let j=1;j<=n;j++){
+  const q=j/n,travel=brakeTime*brakeIntegral(q),px=start[0]+vx*travel,pz=start[2]+vz*travel;
+  const py=Math.max(start[1]+vy*travel+brakeLift*easeLanding(0,1,q),flightSurface(px,pz)+7);
+  if(airSolidObstacle(px,py,pz))return true;
+ }
+ // At a fixed horizontal coordinate vertical sampling also protects
+ // against non-monotone obstacles such as arches.
+ const columnBlocked=(px,pz,from,to)=>{
+  const count=Math.max(1,Math.ceil(Math.abs(to-from)/5));
+  for(let j=0;j<=count;j++)if(airSolidObstacle(px,lerp(from,to,j/count),pz))return true;
+  return false;
+ };
+ if(columnBlocked(stopX,stopZ,Math.max(stopY,flightSurface(stopX,stopZ)+7),clearance))return true;
+ const m=Math.max(1,Math.ceil(Math.hypot(x-stopX,z-stopZ)/5));
+ for(let j=1;j<=m;j++){
+  const px=lerp(stopX,x,j/m),pz=lerp(stopZ,z,j/m);
+  if(airSolidObstacle(px,Math.max(clearance,flightSurface(px,pz)+7),pz))return true;
+ }
+ return columnBlocked(x,z,clearance,y);
+}
 function landRequest(){if(mode==="landed"){let lift=95;for(let j=0;j<=22;j++){let d=j*5;lift=Math.max(lift,ground(pos[0]+Math.sin(yaw)*d,pos[2]+Math.cos(yaw)*d)-pos[1]+45)}launch={t:0,p:pos.slice(),lift};mode="takeoff";park=null;msg("TAKEOFF · LIFTING OFF");return}if(mode!=="flight")return;const reason=approachIssue();if(reason){msg(reason);messageUntil=performance.now()+1500;return;}messageUntil=0;let x=pos[0],z=pos[2],y=ground(x,z);if(pos[1]-y>2500){msg("DESCEND BELOW 2500 M ABOVE GROUND TO LAND");return}let {vx,vy,vz,profile,stopX,stopZ,stopY}=brakingPath();
 const brakeTime=profile.time;
 let best=null;
@@ -4029,7 +4057,9 @@ let returnDistance=Math.hypot(stopX-best.x,stopZ-best.z);samples=Math.min(180,Ma
 for(let j=0;j<=samples;j++){let u=j/samples;clearance=Math.max(clearance,flightSurface(lerp(stopX,best.x,u),lerp(stopZ,best.z,u))+35);}
 // Raise at the end of braking if needed, then translate at a safe hover altitude.
 let liftTime=clamp(Math.sqrt(Math.max(0,clearance-stopY))*.16,.12,5),alignTime=.12+returnDistance/10,alignEnd=brakeTime+liftTime+alignTime;
-landing={...best,t:0,start:pos.slice(),initialSpeed:speed,clearance,heading:yaw,initialPitch:pitch,initialRoll:roll,brakeTime,profile,vx,vy,vz,brakeLift:Math.max(0,brakeLift),stopX,stopY,stopZ,liftTime,alignTime,alignEnd,descent:0,finalY:null};groundReveal=0;mode="landing";yawRate=pitchRate=0;msg(profile.energy<.35?"LANDING · GENTLE APPROACH":profile.energy<.70?"LANDING · CONTROLLED BRAKING":"LANDING · HIGH SPEED BRAKING");}function tryPointerLock(){try{const r=c.requestPointerLock?.();if(r&&typeof r.catch==='function')r.catch(()=>{msg('MOUSE LOCK UNAVAILABLE · USE LOOK KEYS');});}catch(_){msg('MOUSE LOCK UNAVAILABLE · USE LOOK KEYS');}}
+const plan={...best,t:0,start:pos.slice(),initialSpeed:speed,clearance,heading:yaw,initialPitch:pitch,initialRoll:roll,brakeTime,profile,vx,vy,vz,brakeLift:Math.max(0,brakeLift),stopX,stopY,stopZ,liftTime,alignTime,alignEnd,descent:0,finalY:null};
+if(landingCorridorBlocked(plan)){msg("PULL UP · OBSTACLE IN LANDING PATH");return}
+landing=plan;groundReveal=0;mode="landing";yawRate=pitchRate=0;msg(profile.energy<.35?"LANDING · GENTLE APPROACH":profile.energy<.70?"LANDING · CONTROLLED BRAKING":"LANDING · HIGH SPEED BRAKING");}function tryPointerLock(){try{const r=c.requestPointerLock?.();if(r&&typeof r.catch==='function')r.catch(()=>{msg('MOUSE LOCK UNAVAILABLE · USE LOOK KEYS');});}catch(_){msg('MOUSE LOCK UNAVAILABLE · USE LOOK KEYS');}}
 function board(){if(tumble)return;if(riding){msg("DISMOUNT THE BICYCLE FIRST");return;}if(swim){msg("RETURN TO SHORE BEFORE BOARDING");return;}if(mode==="landed"){if(!groundReady()){msg("PREPARING HIGH DETAIL TERRAIN · E to exit when ready");return;}park={p:pos.slice(),yaw};mode="walk";groundZoom=0;walkVX=walkVZ=walkPhase=walkBob=walkSway=jumpHeight=jumpVelocity=landingBob=0;jumpQueued=false;// The tree and rock tiles may have arrived since the landing was planned.
  let exit=null;
  for(const radius of [12,15,19,23]) {
@@ -9328,6 +9358,8 @@ function flightSurface(x,z){
  const mix=biomeMix(x,z),raw=naturalHeight(x,z,mix),pool=hydrology(x,z,raw,mix[0]);
  return Math.max(0,pool&&pool.depth>0?pool.level:terraceHeight(x,z,pool?pool.h:raw));
 }
+// Landing planning and ordinary flight share the same solid-object clearances.
+function airSolidObstacle(x,y,z){return townObstacle(x,z,y,5)||stationBlocked(x,z,y,4)||landmarkFlightObstacle(x,y,z);}
 function airAdvance(dt){
  const bank=Number(!!held('turnRight'))-Number(!!held('turnLeft'));
  const elevator=(Number(!!held('pitchUp'))-Number(!!held('pitchDown')))*(invertPitch?-1:1);
@@ -9356,7 +9388,7 @@ function airAdvance(dt){
   const mix=biomeMix(x,z),raw=naturalHeight(x,z,mix);
   if(y>=Math.max(0,raw)+75)continue;
   const pool=hydrology(x,z,raw,mix[0]),floor=pool&&pool.depth>0?pool.level:terraceHeight(x,z,pool?pool.h:raw);
-  if(y<Math.max(0,floor)+radius||townObstacle(x,z,y,5)||stationBlocked(x,z,y,4)||landmarkFlightObstacle(x,y,z)){
+  if(y<Math.max(0,floor)+radius||airSolidObstacle(x,y,z)){
    pos=[x,y,z];distance+=travel*u;audioImpact('crash',Math.hypot(...airVelocity()));crashed=true;active=false;syncSession();cgPlay(false);keys={};
    document.querySelector('#crashStats').textContent='Impact speed '+Math.round(3.6*Math.hypot(...airVelocity())).toLocaleString()+' km/h · Distance '+(distance/1000).toFixed(2)+' km';
    document.querySelector('#crash').style.display='grid';return;

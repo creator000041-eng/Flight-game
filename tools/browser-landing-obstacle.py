@@ -14,9 +14,19 @@ parser.add_argument('--expect',choices=['observe','unsafe','safe'],default='obse
 args=parser.parse_args()
 location=dict(p=[7909,212,7967],yaw=math.pi/2,pitch=0,roll=0,speed=155,mode='flight',wind=[0,0,0,0])
 hook=r"""
-let observed=[];
+let observed=[],requestResult=null;
 window.obstacleWarm=()=>{cfg.resolution=cfg.groundResolution=12;};
-window.obstacleState=()=>({tick,mode,active,pos:pos.slice(),speed,pitch,notice:groundMessage,crashed,landing:landing?{x:landing.x,z:landing.z,brakeLift:landing.brakeLift,t:landing.t}:null,observed,glError:gl.getError()});
+window.obstacleState=()=>({tick,mode,active,pos:pos.slice(),speed,pitch,notice:groundMessage,crashed,landing:landing?{x:landing.x,z:landing.z,brakeLift:landing.brakeLift,t:landing.t}:null,observed,requestResult,glError:gl.getError()});
+// The baseline fixture is less than a quarter second from a house.
+// Capture the actual keyboard request synchronously and stop the *test*
+// after a refusal, before ordinary flight continues into the house.
+const requestLanding=landRequest;
+landRequest=()=>{
+ const before={pos:pos.slice(),speed,pitch,roll,yaw,mode,active,crashed};
+ const start=performance.now();requestLanding();
+ requestResult={before,after:{pos:pos.slice(),speed,pitch,roll,yaw,mode,active,crashed},notice:groundMessage,ms:performance.now()-start};
+ if(mode==='flight'&&groundMessage.includes('OBSTACLE IN LANDING PATH'))active=false;
+};
 const probe=()=>{
  if(mode==='landing'&&townObstacle(pos[0],pos[2],pos[1],5)&&observed.length<50)observed.push({tick,pos:pos.slice(),brake:landing.t,solid:townObstacle(pos[0],pos[2],pos[1],0)});
  requestAnimationFrame(probe);
@@ -45,7 +55,11 @@ try:
   unsafe=any(hit['solid'] for hit in result['observed'])
   rejected=result['mode']=='flight' and ('PULL UP' in result['notice'] or 'OBSTACLE' in result['notice'])
   if args.expect=='unsafe':assert unsafe and result['mode']=='landing' and not result['crashed'],result
-  if args.expect=='safe':assert not unsafe and not result['crashed'] and (rejected or result['mode']=='landed'),result
+  if args.expect=='safe':
+   assert not result['observed'] and not result['crashed'] and (rejected or result['mode']=='landed'),result
+   if rejected:
+    request=result['requestResult']
+    assert request and request['before']==request['after'] and 'OBSTACLE IN LANDING PATH' in request['notice'],result
   assert not result['glError'],result
   b.close()
 finally:server.shutdown()

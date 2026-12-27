@@ -27,7 +27,9 @@ function footGround(x,z){
 const townDist=s=>Math.hypot(s.x-pos[0],s.z-pos[2])
 const groundBlocked=(x,z,solid,bottom)=>stationBlocked(x,z,bottom)
 const landmarkFlightObstacle=()=>false,landmarkBlocked=()=>false,houseAt=()=>false
-const townObstacle=(x,z)=>!!townAt(x,z),bindText=x=>x
+// This fixture has no detailed town mesh; preserve its conservative
+// ground-site test, but do not model buildings as infinitely tall.
+const townObstacle=(x,z,y)=>!!townAt(x,z)&&(y==null||y<height(x,z)+40),bindText=x=>x
 const msg=()=>{},audioImpact=()=>{},saveExp=()=>{},saveLocation=()=>{},toast=()=>{}
 const $=()=>({classList:{remove(){}}}),syncSession=()=>assert.fail('impact at '+pos)
 function begin(index,step){
@@ -46,6 +48,7 @@ for(const site of stationList){
   assert.equal(mode,'landing',site.name)
   assert.ok(Math.hypot(landing.x-site.x,landing.z-site.z)<=12.01)
   assert.ok(!stationBlocked(landing.exit.x,landing.exit.z))
+  recordLandingTrace([site.name,v,landing])
  }
 }
 // Fly a real pass through every new survey at a legal height and speed.
@@ -139,13 +142,15 @@ console.log('Landing corridors, six trail rides, faster cycling/sign contacts an
 function run(base){
  const worker=readFile('dist/game.js',base).split('\n').find(s=>s.startsWith('const WORKER_CODE='))
  const aircraft=read('render/aircraft',base),walk=read('game/walking',base);
+ const landingDigest=createHash('sha256');let approaches=0;
+ const recordLandingTrace=v=>{landingDigest.update(JSON.stringify(v));approaches++;};
  const digest=createHash('sha256'),fastDigest=createHash('sha256'),contactDigest=createHash('sha256');let frames=0,fastFrames=0,contactFrames=0,contactStops=0,fastStops=0;
  const recordBikeTrace=v=>{const packed=JSON.stringify(v);digest.update(packed);frames++;if(typeof v[0]==='string'){if(v[1]==='sign'){contactDigest.update(packed);contactFrames++;if(!v[8])contactStops++;}else{fastDigest.update(packed);fastFrames++;if(!v[8])fastStops++;}}};
  runInNewContext(['(()=>{',JSON.parse(worker.slice(18,-1)),scenario,
   aircraft.slice(aircraft.indexOf('function clamp('),aircraft.indexOf('const EXP_KEY')),
   walk.slice(walk.indexOf('function brakingPath'),walk.indexOf('function tryPointerLock')),
-  read('audio/music',base).split('\n')[0],...modules.map(n=>read(n,base)),runs,'})()'].join('\n'),{assert,console,Math,performance,recordBikeTrace});
- return {frames,fastFrames,contactFrames,contactStops,fastStops,sha:digest.digest('hex'),fastSha:fastDigest.digest('hex'),contactSha:contactDigest.digest('hex')};
+  read('audio/music',base).split('\n')[0],...modules.map(n=>read(n,base)),runs,'})()'].join('\n'),{assert,console,Math,performance,recordBikeTrace,recordLandingTrace});
+ return {approaches,landingSha:landingDigest.digest('hex'),frames,fastFrames,contactFrames,contactStops,fastStops,sha:digest.digest('hex'),fastSha:fastDigest.digest('hex'),contactSha:contactDigest.digest('hex')};
 }
 const actual=run();
 assert.ok(actual.fastFrames>0&&actual.contactFrames>0&&actual.contactStops>0);
