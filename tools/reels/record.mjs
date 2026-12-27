@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { assembleCapture } from './assemble.mjs';
+import { CURRENT_CAPTURE as current, captureVersion, framesPerReel, batchFrames, batchSeconds } from './capture-spec.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url)), ASSETS=path.join(ROOT,'assets'), OUTPUT=path.join(ROOT,'output');
 const REELS=[
@@ -17,7 +18,7 @@ const REELS=[
  {slug:'02-Speed',title:'02 - Sunward Lake and Canyon Run',gain:3.7},
  {slug:'03-Exploration',title:'03 - Sunward Hidden Landscapes',gain:4.1},
 ];
-const W=1080,H=1920,FPS=30,FRAMES_PER_REEL=240,MAX_BYTES=256*1024*1024,MAX_CAPTURE_MS=20*60*1000;
+const MAX_BYTES=384*1024*1024,MAX_CAPTURE_MS=20*60*1000;
 const nameFor=reel=>reel.title+'.mp4';
 const legacyNameFor=reel=>'Sunward-'+reel.slug+'.mp4';
 const rawName='Raw Gameplay.webm';
@@ -53,7 +54,7 @@ function chromePath(){
  return candidates.find(p=>exists(p)&&canRun(p,['--version']))||null;
 }
 function validateAssets(){
- for(const entry of ['capture-harness.js',...REELS.flatMap(r=>[r.slug+'.ass',r.slug+'.m4a'])]){
+ for(const entry of ['capture-harness.js',...REELS.flatMap(r=>[r.slug+'.ass',r.slug+'-long.ass',r.slug+'.m4a'])]){
   if(!exists(path.join(ASSETS,entry)))throw Error('Missing kit file: '+entry+'. Pull the complete tools/reels folder from GitHub.');
  }
 }
@@ -81,34 +82,52 @@ function ffprobePath(ffmpeg){
  const bin=process.platform==='win32'?'ffprobe.exe':'ffprobe';
  return canRun(bin,['-version'])?bin:null;
 }
-async function checkVideo(ffmpeg,file,duration,frameCount){
+async function checkVideo(ffmpeg,file,spec,duration,frameCount,requireAudio=false){
  if(!exists(file)||fs.statSync(file).size<1000)throw Error('Missing or empty video: '+file);
  const probe=ffprobePath(ffmpeg);
  if(probe){
-  const {out}=await execFile(probe,['-v','error','-count_frames','-show_entries','stream=codec_type,width,height,nb_read_frames:format=duration','-of','json',file]);
+  const {out}=await execFile(probe,['-v','error','-count_frames','-show_entries','stream=codec_type,width,height,nb_read_frames,r_frame_rate,avg_frame_rate,duration:format=duration','-of','json',file]);
   const info=JSON.parse(out),video=info.streams.find(x=>x.codec_type==='video');
-  if(!video||video.width!==W||video.height!==H||Math.abs(Number(info.format.duration)-duration)>.11||Number(video.nb_read_frames)!==frameCount)throw Error('Video dimensions, duration or frame count mismatch: '+JSON.stringify(info));
-  if(duration===8&&!info.streams.some(x=>x.codec_type==='audio'))throw Error('Final reel has no audio stream');
+  const rate=v=>{const [n,d]=String(v).split('/').map(Number);return d?n/d:NaN};
+  const fps=rate(video?.avg_frame_rate),nominal=rate(video?.r_frame_rate);
+  if(!video||video.width!==spec.width||video.height!==spec.height||Math.abs(Number(info.format.duration)-duration)>.11||Number(video.nb_read_frames)!==frameCount||
+     (requireAudio?!(Math.abs(fps-spec.fps)<.01):!(Math.abs(fps-spec.fps)<.01||Math.abs(nominal-spec.fps)<.01)))throw Error('Video resolution, duration, frame rate or frame count mismatch: '+JSON.stringify(info));
+  if(requireAudio){
+   const audio=info.streams.find(x=>x.codec_type==='audio');
+   if(!audio||!Number.isFinite(Number(audio.duration))||Math.abs(Number(audio.duration)-duration)>.11)throw Error('Soundtrack does not span the full reel: '+JSON.stringify(audio));
+  }
  }
  await execFile(ffmpeg,['-hide_banner','-v','error','-i',file,'-f','null','-']);
 }
-export async function renderReels(ffmpeg,raw,output,logger=console.log){
- await checkVideo(ffmpeg,raw,24,720);
+export async function renderReels(ffmpeg,raw,output,logger=console.log,spec=current){
+ const fps=spec.fps,seconds=spec.secondsPerReel,frameCount=framesPerReel(spec);
+ if(REELS.length!==spec.reels)throw Error('Reel count mismatch');
+ await checkVideo(ffmpeg,raw,spec,batchSeconds(spec),batchFrames(spec));
  const nvenc=await hasNvenc(ffmpeg);
  logger('Encoder: '+(nvenc?'NVIDIA NVENC':'CPU libx264 (fallback)'));
  let files=[];
  for(let i=0;i<REELS.length;i++){
-  const reel=REELS[i],start=i*FRAMES_PER_REEL,end=start+FRAMES_PER_REEL,target=path.join(output,nameFor(reel));
+  const reel=REELS[i],start=i*frameCount,end=start+frameCount,target=path.join(output,nameFor(reel));
   const partial=target+'.part.mp4';
-  const filter=`[0:v]trim=start_frame=${start}:end_frame=${end},setpts=N/(${FPS}*TB),fps=${FPS},setsar=1,eq=contrast=1.025:saturation=1.035,ass=${reel.slug}.ass[v];[1:a]volume=${reel.gain}dB,afade=t=in:st=0:d=0.10,afade=t=out:st=7.66:d=0.34[a]`;
-  let args=['-hide_banner','-loglevel','error','-y','-i',raw,'-i',path.join(ASSETS,reel.slug+'.m4a'),'-filter_complex_threads','2','-filter_complex',filter,'-map','[v]','-map','[a]','-pix_fmt','yuv420p'];
-  const tail=['-c:a','aac','-b:a','192k','-ar','48000','-t','8','-movflags','+faststart',partial];
+  // Each video frame comes from a separate rendered source sample. Reset
+  // timestamps to an exact frame timebase; never synthesize or interpolate frames.
+  const captions=reel.slug+(spec.version===1?'':'-long')+'.ass';
+  const video=`[0:v]trim=start_frame=${start}:end_frame=${end},settb=expr=1/${fps},setpts=N,fps=${fps},setsar=1,eq=contrast=1.025:saturation=1.035,ass=${captions}[v]`;
+  // Preserve the original instrumental tracks, with short crossfades between
+  // repeats instead of abrupt 8-second music cuts in the new 20-second edit.
+  const input=spec.version===1?'[1:a]':'[1:a][2:a]acrossfade=d=0.65[m01];[m01][3:a]acrossfade=d=0.65,';
+  const fade=spec.version===1?.34:.55;
+  const audio=`${input}atrim=duration=${seconds},asetpts=PTS-STARTPTS,volume=${reel.gain}dB,afade=t=in:st=0:d=0.10,afade=t=out:st=${(seconds-fade).toFixed(2)}:d=${fade}[a]`;
+  const filter=video+';'+audio;
+  const track=path.join(ASSETS,reel.slug+'.m4a');
+  let args=['-hide_banner','-loglevel','error','-y','-i',raw,'-i',track,...(spec.version===1?[]:['-i',track,'-i',track]),'-filter_complex_threads','2','-filter_complex',filter,'-map','[v]','-map','[a]','-pix_fmt','yuv420p'];
+  const tail=['-c:a','aac','-b:a','192k','-ar','48000','-t',String(seconds),'-movflags','+faststart',partial];
   logger('Editing '+reel.title);
   if(nvenc){
    try{await execFile(ffmpeg,[...args,'-c:v','h264_nvenc','-preset','p4','-rc','vbr','-cq','19','-b:v','0',...tail],{cwd:ASSETS})}
    catch(e){logger('NVENC unavailable for this clip; exporting using CPU.');await execFile(ffmpeg,[...args,'-c:v','libx264','-preset','fast','-crf','19',...tail],{cwd:ASSETS})}
   }else await execFile(ffmpeg,[...args,'-c:v','libx264','-preset','fast','-crf','19',...tail],{cwd:ASSETS});
-  await checkVideo(ffmpeg,partial,8,240);
+  await checkVideo(ffmpeg,partial,spec,seconds,frameCount,true);
   await fsp.rename(partial,target);files.push(target);
   logger('Verified '+path.basename(target));
  }
@@ -175,7 +194,7 @@ async function main(){
  const job=await createBatchFolder(OUTPUT),sourceDir=path.join(job,'Source');
  await fsp.mkdir(sourceDir);
  const statusFile=path.join(OUTPUT,'last-run.json'),logFile=path.join(sourceDir,'Recording Log.txt');
- writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,updated:new Date().toISOString(),...extra},null,2));
+ writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,captureVersion:current.version,updated:new Date().toISOString(),...extra},null,2));
  const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) 0[1-6]|prepar|complete|error|verified|encoder|editing|upload/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
    if(!/Capturing|Preparing shot/.test(s)||Date.now()-(logger.last||0)>5000){console.log(s);logger.last=Date.now()}
  }};
@@ -186,7 +205,7 @@ async function main(){
   browser=spawn(info.chrome,[`--user-data-dir=${profile}`,`--app=${capture.origin}/?job=${token}`,'--window-size=900,950','--no-first-run','--no-default-browser-check','--enable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding'],{stdio:'ignore',windowsHide:false,shell:false});
   const browserFailed=new Promise((_,reject)=>{browser.once('error',reject);browser.once('exit',code=>reject(Error('Capture browser exited before the recording was saved (code '+code+'). Leave the dedicated window open.')))});
   const timedOut=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Timed out waiting for the local capture. See Source/Recording Log.txt.')),MAX_CAPTURE_MS)});
-  console.log('Recording native 1080 × 1920, 30 fps. Keep the capture window visible. Output: '+job);
+  console.log('Recording native '+current.width+' × '+current.height+', '+current.fps+' fps, '+current.secondsPerReel+' seconds per reel ('+batchFrames(current)+' rendered frames). Keep the capture window visible. Output: '+job);
   await Promise.race([capture.result,browserFailed,timedOut]);
   clearTimeout(timer);server.close();server.closeAllConnections?.();server=null;
   // Only terminate the browser instance launched by this job, which has its own new profile.
@@ -215,7 +234,7 @@ async function finishExisting(){
  if(!raw)throw Error('No completed raw capture in latest job');
  if(REELS.some(r=>exists(path.join(job,nameFor(r)))||exists(path.join(job,legacyNameFor(r)))))throw Error('Existing finished MP4s present; keep them and run a fresh batch instead of overwriting.');
  const lock=path.join(OUTPUT,'capture.lock');let fd;
- try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const files=await renderReels(info.ffmpeg,raw,job);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
+ try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const spec=captureVersion(state.captureVersion);const files=await renderReels(info.ffmpeg,raw,job,console.log,spec);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,captureVersion:spec.version,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
  finally{if(fd!==undefined){fs.closeSync(fd);await fsp.rm(lock,{force:true})}}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){

@@ -1,5 +1,5 @@
 // Separate cinematic capture harness. Never included in the actual game.
-const CAP_W=1080,CAP_H=1920,CAP_FPS=30,CAP_LEN=120;
+// Capture constants are injected from capture-spec.mjs by assemble.mjs.
 let capState='preview',capScene=0,capIndex=0,capWarm=0,capWarmTarget=90,capEncoder=null,capChunks=[],capError='',capURL='',capEncoded=0,capT0=0;
 const capPanel=document.getElementById('recorder'),capLabel=document.getElementById('captureStatus');
 // Film three 8-second reels, with two deliberate shots in each.
@@ -36,6 +36,7 @@ const capScenes=[
   return flyLine(83000,-21600,1.46,1000,u,0,-.09*Math.sin(u*3),{level:9600,side:-9,behind:54,above:21,ahead:25,focal:.92});
  }}
 ];
+if(capScenes.length!==CAP_SCENES)throw Error('Capture shot count does not match the current format');
 const captureToken=new URLSearchParams(location.search).get('job')||'';
 let lastReport=0,warmTime=0;
 function capStatus(s){
@@ -58,7 +59,7 @@ function captureBeforeFrame(){
 function captureAfterFrame(){
  if(capState==='warm'){
   if(!capWarm)warmTime=performance.now();capWarm++;
-  capStatus('Preparing shot '+(capScene+1)+' / '+capScenes.length+' · '+capWarm+'/'+capWarmTarget);
+  capStatus('Preparing shot '+(capScene+1)+' / '+capScenes.length+' · '+Math.min(capWarm,capWarmTarget)+'/'+capWarmTarget);
   if(capWarm>=capWarmTarget&&performance.now()-warmTime>2500){capState='record';capIndex=0}
   return;
  }
@@ -67,7 +68,7 @@ function captureAfterFrame(){
  try{
   const n=capScene*CAP_LEN+capIndex,ts=Math.round(n*1000000/CAP_FPS),duration=Math.round((n+1)*1000000/CAP_FPS)-ts;
   const frame=new VideoFrame(c,{timestamp:ts,duration});
-  capEncoder.encode(frame,{keyFrame:n%48===0||capIndex===0});frame.close();
+  capEncoder.encode(frame,{keyFrame:n%CAP_FPS===0||capIndex===0});frame.close();
   capIndex++;
   capStatus('Capturing '+capScenes[capScene].label+' · '+(n+1)+' / '+CAP_LEN*capScenes.length+' frames');
   if(capIndex>=CAP_LEN){
@@ -106,7 +107,7 @@ async function startCapture(){
  if(['warm','record','finishing'].includes(capState))return;
  try{
   if(!window.VideoEncoder||!window.VideoFrame)throw Error('WebCodecs is not supported by this browser.');
-  const config={codec:'vp8',width:CAP_W,height:CAP_H,bitrate:16000000,framerate:CAP_FPS,latencyMode:'quality'};
+  const config={codec:'vp8',width:CAP_W,height:CAP_H,bitrate:CAP_BITRATE,framerate:CAP_FPS,latencyMode:'quality'};
   if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('VP8 encoder unavailable.');
   capChunks=[];capIndex=0;capScene=0;capWarm=0;capWarmTarget=90;capState='warm';
   capEncoder=new VideoEncoder({output(ch){let data=new Uint8Array(ch.byteLength);ch.copyTo(data);capChunks.push({ts:ch.timestamp,key:ch.type==='key',data})},error(e){capState='error';capStatus('Encoder: '+e.message)}});

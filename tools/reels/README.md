@@ -1,6 +1,6 @@
 # Sunward — local reel recorder
 
-Create three 8-second vertical Sunward videos at native **1080 × 1920, 30 fps**, using the game's real renderer and six scripted camera shots. The recorder builds from your **current development checkout**, not a stale standalone copy. It builds in a temporary directory and never edits the normal game bundle, source, saves, or production page. It includes the three original instrumental tracks and caption templates from the earlier reel batch.
+Create three 20-second vertical Sunward videos at native **1080 × 1920, 60 fps**, using the game's real renderer and six scripted camera shots. The recorder builds from your **current development checkout**, not a stale standalone copy. It builds in a temporary directory and never edits the normal game bundle, source, saves, or production page. It includes the three original instrumental tracks and caption templates from the earlier reel batch.
 
 ## Windows setup
 
@@ -40,9 +40,9 @@ output/
   last-run.json
 ```
 
-The three finished reels are 8 seconds each, with original music and captions. The raw footage is 24 seconds, 720 frames, silent. The recording log reports the renderer and progress. A new run on the same date takes the next available batch number; earlier batches are never overwritten. `last-run.json` identifies the latest job, status, and absolute file paths. Existing older batches keep their original filenames; `Finish-Reels.cmd` can still edit their raw footage.
+The three finished reels are 20 seconds each (1,200 separately rendered frames per reel), with original instrumental music extended using short crossfades and retimed captions. The raw footage is 60 seconds, 3,600 frames, silent. Earlier 8-second/30 fps raw batches retain their original format when finished. The recording log reports the renderer and progress. A new run on the same date takes the next available batch number; earlier batches are never overwritten. `last-run.json` identifies the latest job, status, and absolute file paths. Existing older batches keep their original filenames; `Finish-Reels.cmd` can still edit their raw footage.
 
-The recorder prefers NVIDIA NVENC for the MP4 export, with CPU libx264 as fallback. Native capture uses WebCodecs and frame-indexed camera positions, so slower rendering does not change video duration. It rejects known software WebGL renderers. MP4s are decoded for validation; with ffprobe, resolution, duration, frame count, and audio are also checked. The browser uses a dedicated temporary profile, and the upload route is restricted to the local loopback interface with a random job token and fixed destination. The videos stay on your PC; the trigger only returns status text. Upload an MP4 to ChatGPT if you want feedback.
+The recorder prefers NVIDIA NVENC for the MP4 export, with CPU libx264 as fallback. Native capture uses WebCodecs and frame-indexed camera positions: all 60 frames per output second are individually rendered, not duplicated or interpolated. The recorder may take longer than real time, and the larger batch requires more rendering and encoding work. It rejects known software WebGL renderers. MP4s are decoded for validation; with ffprobe, resolution, duration, frame rate, frame count, and audio are also checked. The browser uses a dedicated temporary profile, and the upload route is restricted to the local loopback interface with a random job token and fixed destination. The videos stay on your PC; the trigger only returns status text. Upload an MP4 to ChatGPT if you want feedback.
 
 If FFmpeg was missing at capture time, install it and run `Finish-Reels.cmd` to edit the most recent completed raw capture. If a partial batch already contains finished MP4s, keep it and start a fresh batch rather than overwrite those files. Inspect the log if recording fails. Do not remove `capture.lock` until you are certain no recorder is running.
 
@@ -50,4 +50,4 @@ If FFmpeg was missing at capture time, install it and run `Finish-Reels.cmd` to 
 
 The integration lives entirely inside this directory: `assemble.mjs` runs Sunward's normal standalone builder on a disposable copy of the source, then checks and injects the isolated capture harness. The assembler fails clearly if changes to game frame hooks break compatibility. No special URL or dev capture mode is added to the player game. Camera paths may need to be adjusted when the world changes. All normal game asset credits remain in the repository; the music in this folder is original generated instrumental audio (not a commercial soundtrack).
 
-The standalone assembly and local transport/editing pipeline have been checked in the cloud. The complete native capture is still awaiting its first run on the owner's RTX 3060; actual render speed and image quality on that device are not yet verified.
+The owner successfully captured the original 30 fps batch using the RTX 3060. The updated 60 fps format is independently checked with a synthetic video fixture; its first actual 60 fps GPU run and visual review are still pending.
