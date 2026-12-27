@@ -1,33 +1,75 @@
+// Visual-only architectural profiles. Identity is seeded by town and lot, so
+// roof outline, paint and window rhythm agree between flight and walking.
+function townArchitecture(s,p){
+ const seed=n=>hash(s.i*173+p.index*97+n*17+11,s.j*137+p.index*53-n*29);
+ const type=(p.index+p.district*2+Math.floor(seed(1)*3))%5;
+ const colors=[
+  {wall:[.67,.60,.45],roof:[.26,.18,.11],trim:[.74,.62,.41],timber:[.26,.17,.10]},
+  {wall:[.69,.73,.68],roof:[.21,.37,.39],trim:[.84,.82,.70],timber:[.32,.39,.36]},
+  {wall:[.70,.47,.35],roof:[.44,.19,.12],trim:[.83,.67,.44],timber:[.31,.18,.12]},
+  {wall:[.51,.55,.58],roof:[.20,.25,.31],trim:[.68,.71,.72],timber:[.27,.30,.32]},
+  {wall:[.76,.72,.57],roof:[.33,.39,.25],trim:[.80,.74,.58],timber:[.35,.25,.15]}
+ ][type];
+ return {...colors,type,rise:2.75+seed(2)*1.04,skew:(seed(3)-.5)*.60,transverse:type===1||type===3,hip:.28+seed(4)*.39,wide:type===1||type===4};
+}
 function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walkGround(X+x,Z+z):ground(X+x,Z+z),shade=artShade;function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){let a=[x-sx,y,z-sz],b=[x+sx,y,z-sz],c=[x+sx,y,z+sz],d=[x-sx,y,z+sz],e=[x-sx,y+h,z-sz],f=[x+sx,y+h,z-sz],g=[x+sx,y+h,z+sz],j=[x-sx,y+h,z+sz];quad(a,b,f,e,shade(col,.82));quad(b,c,g,f,shade(col,.68));quad(c,d,j,g,shade(col,.90));quad(d,a,e,j,shade(col,.76));quad(e,f,g,j,col);}
-let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;
+let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;const architecture=townArchitecture(s,p);
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
-  const face=z-side*(sz+.15),beam=[.29,.195,.13];
+  const face=z-side*(sz+.15),beam=artMaterial(46,[.29,.195,.13]);
   for(const k of [-1,1]){
    block(x+k*2.88,y,face,.15,4.25,.22,beam);
    block(x+k*2.88,y+3.8,face-side*.32,.19,.22,.57,beam);
   }
-  block(x,y+4.12,face-side*.37,3.28,.16,.76,[.24,.38,.34]);
-  block(x,y+4.05,face-side*1.1,3.31,.13,.055,[.56,.35,.17]);
+  block(x,y+4.12,face-side*.37,3.28,.16,.76,artMaterial(16,architecture.roof));
+  if(architecture.type===0||architecture.type===2){
+    const a=[x-3.28,y+4.28,face-side*1.08],b=[x+3.28,y+4.28,face-side*1.08],c=[x,y+4.78,face-side*1.08];
+    const r=[x,y+4.78,face];
+    tri(arr,a,b,c,artMaterial(architecture.type===1||architecture.type===3?48:46,architecture.trim));
+    quad([x-3.28,y+4.28,face],a,c,r,artMaterial(16,architecture.roof));
+    quad(r,c,b,[x+3.28,y+4.28,face],artMaterial(16,architecture.roof));
+  }
+  block(x,y+4.05,face-side*1.1,3.31,.13,.055,artMaterial(46,[.56,.35,.17]));
  }
 roof=[[.13,.245,.293],[.64,.228,.13],[.15,.345,.325]][style];
  const accent=[[.146,.29,.239],[.63,.255,.143],[.68,.55,.39],[.18,.24,.31],[.33,.48,.44]][p.district];
  roof=roof.map((a,i)=>a*.28+accent[i]*.72);
  if(s.id==='lumen')roof=p.index===0||p.index===4?[.31,.175,.105]:[.165,.213,.218];
- roof=artMaterial(16,roof);
+ roof=artMaterial(16,roof.map((v,i)=>v*.57+architecture.roof[i]*.43));
 let color=walls[Math.floor(hash(s.i+p.index*113,s.j+97)*walls.length)];const plaster=[[.46,.335,.235],[.85,.687,.51],[.82,.78,.67],[.51,.56,.59],[.56,.36,.235]][p.district];
  const localPlaster=geologyColor(biome,plaster,.23);
- color=artMaterial(14,s.id==='lumen'?(p.index%3===0?[.62,.56,.45]:[.55,.49,.39]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
+ const localWall=s.id==='lumen'?(p.index%3===0?[.62,.56,.45]:[.55,.49,.39]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16);color=artMaterial(14,localWall.map((v,i)=>v*.68+architecture.wall[i]*.32));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
  for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
- block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,[.32,.29,.25]);block(x-sx+1.1,floor,z,.55,1.15,1.8,[.33,.25,.17]);block(x+sx-1.2,floor,z,.65,.72,1.25,[.38,.31,.23]);}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6],E=[x-sx-.6,top+3.8,z],F=[x+sx+.6,top+3.8,z];const timber=artMaterial(18,[.25,.178,.13]),trim=[.78,.68,.49],windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
+ block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,artMaterial(18,[.32,.29,.25]));block(x-sx+1.1,floor,z,.55,1.15,1.8,artMaterial(18,[.33,.25,.17]));block(x+sx-1.2,floor,z,.65,.72,1.25,artMaterial(18,[.38,.31,.23]));}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6];const timber=artMaterial(46,architecture.timber),trim=artMaterial(architecture.type===1||architecture.type===3?48:46,architecture.trim),windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
 if(p.roofKind===0){
- quad(A,B,F,E,roof);quad(E,F,C,D,shade(roof,.8));tri(arr,A,E,D,shade(color,.76));tri(arr,B,C,F,shade(color,.84));
- block(x,top+3.73,z,sx+.72,.26,.24,timber);
+ // A mix of broad side gables, cross-facing gables and asymmetric
+ // saltbox rooflines. Every apex remains under the original roof envelope.
+ if(architecture.transverse){
+  const xx=x+architecture.skew*sx,E=[xx,top+architecture.rise,z-sz-.6],F=[xx,top+architecture.rise,z+sz+.6];
+  quad(A,E,F,D,roof);quad(E,B,C,F,shade(roof,.8));tri(arr,A,B,E,color);tri(arr,D,F,C,shade(color,.84));
+  block(xx,top+architecture.rise-.07,z,.24,.20,sz+.66,timber);
+ }else{
+  const zz=z+architecture.skew*sz,E=[x-sx-.6,top+architecture.rise,zz],F=[x+sx+.6,top+architecture.rise,zz];
+  quad(A,B,F,E,roof);quad(E,F,C,D,shade(roof,.8));tri(arr,A,E,D,shade(color,.76));tri(arr,B,C,F,shade(color,.84));
+  block(x,top+architecture.rise-.07,zz,sx+.66,.20,.24,timber);
+ }
 }else if(p.roofKind===1){
- // Hip roof with a short ridge.
- const i=[x-sx*.47,top+3.15,z],j=[x+sx*.47,top+3.15,z];
- quad(A,B,j,i,roof);quad(i,j,C,D,shade(roof,.75));tri(arr,A,i,D,shade(roof,.68));tri(arr,B,C,j,shade(roof,.93));
- block(x,top+3.1,z,sx*.47,.21,.17,trim);
+ const rise=architecture.rise*.88;
+ if(architecture.transverse){
+  const i=[x,top+rise,z-sz*architecture.hip],j=[x,top+rise,z+sz*architecture.hip];
+  quad(A,i,j,D,roof);quad(B,C,j,i,shade(roof,.75));tri(arr,A,B,i,shade(roof,.82));tri(arr,D,j,C,shade(roof,.93));
+  block(x,top+rise-.06,z,.17,.17,sz*architecture.hip,trim);
+ }else{
+  const i=[x-sx*architecture.hip,top+rise,z],j=[x+sx*architecture.hip,top+rise,z];
+  quad(A,B,j,i,roof);quad(i,j,C,D,shade(roof,.75));tri(arr,A,i,D,shade(roof,.68));tri(arr,B,C,j,shade(roof,.93));
+  block(x,top+rise-.06,z,sx*architecture.hip,.17,.17,trim);
+ }
+}else if(architecture.type===1||architecture.type===3){
+ // Low shed-roof variants make the flat-roof districts less repetitive.
+ const slope=architecture.type===1?1.60:2.08;
+ const P=[A[0],top+slope,A[2]],Q=[B[0],top+slope,B[2]];
+ quad(P,Q,C,D,roof);quad(A,B,Q,P,shade(color,.87));tri(arr,A,P,D,color);tri(arr,B,C,Q,shade(color,.84));
+ block(x,top+slope-.1,z-sz-.6,sx+.64,.14,.15,trim);
 }else{
  block(x,top,z,sx+.4,.29,sz+.4,roof);
  for(let d of [-1,1]){
@@ -36,15 +78,48 @@ if(p.roofKind===0){
   block(x+d*sx,top+.98,z,.24,.12,sz+.24,trim);
  }
 }
+// Painted bands and shallow panel reveals read well from above and on foot.
+// They are attached to walls, not freestanding collision-free obstacles.
+const facade= z-side*(sz+.028),panel=artMaterial(46,architecture.timber),facing=side;
+function frontPanel(cx,cy,w,h,col,off=0){
+ const q=facade-facing*off;quad([cx-w,cy,q],[cx+w,cy,q],[cx+w,cy+h,q],[cx-w,cy+h,q],col);
+}
+if(architecture.type===0||architecture.type===2){
+ for(const d of [-1,1])frontPanel(x+d*(sx-.36),y+.5,.11,h-.75,panel);
+ frontPanel(x,y+h-.65,sx-.2,.17,trim);
+}else{
+ frontPanel(x,y+h-.46,sx-.12,.19,trim);
+ if(p.storeys===2)frontPanel(x,y+deckRise-.23,sx-.18,.16,panel);
+}
+if(!grounded){
+ // A few broad glazing panels preserve a recognizable facade even for
+ // cheap flight meshes; no individual interior furniture is built.
+ for(let level=0;level<p.storeys;level++)for(const d of [-1,1]){
+  const cx=x+d*(sx+doorHalf)*.5,cy=y+1.8+level*deckRise,w=architecture.wide?1.7:1.12;
+  frontPanel(cx,cy,w+.14,2.03,panel,.028);
+  frontPanel(cx,cy+.13,w,1.77,windowColor,.043);
+  if(architecture.type!==3)frontPanel(cx,cy+.13,.045,1.77,trim,.055);
+  const back=z+side*(sz+.035),bx=x+d*sx*.56;
+  quad([bx-w,y+2+level*deckRise,back],[bx+w,y+2+level*deckRise,back],[bx+w,y+3.65+level*deckRise,back],[bx-w,y+3.65+level*deckRise,back],windowColor);
+  const xx=x+d*(sx+.032),h=y+level*deckRise;
+  quad([xx,h+2,z-w],[xx,h+2,z+w],[xx,h+3.65,z+w],[xx,h+3.65,z-w],windowColor);
+ }
+}else if(architecture.type===4||architecture.type===1){
+ // Varied horizontal boards in the solid wall spans, well clear of doorway.
+ for(const d of [-1,1])for(let j=0;j<3;j++){
+  const cx=x+d*(sx+doorHalf+.45)*.5,w=(sx-doorHalf-.66)*.5;
+  frontPanel(cx,y+.55+j*.34,w,.07,shade(trim,.83),.02);
+ }
+}
 block(x,top-.12,z,sx+.62,.12,sz+.62,shade(roof,.74));
 if(p.trimType!==2){
- const cap=p.roofKind===2?1.68:4.12;
- block(x+sx*.65,top+.01,z+side*1.6,.59,cap,.54,[.38,.32,.28]);
+ const cap=p.roofKind===2?(architecture.type===1||architecture.type===3?2.6:1.68):4.12;
+ block(x+sx*.65,top+.01,z+side*1.6,.59,cap,.54,artMaterial(26,[.38,.32,.28]));
  block(x+sx*.65,top+cap,z+side*1.6,.76,.3,.68,timber);
 }
 if(grounded&&p.storeys===2){
  const f=houseFloor(s,p),deck=f+deckRise,ax=x+stairX(p),lo=ax-stairHalf,hi=ax+stairHalf;
- const wood=shade(timber,1.6);
+ const wood=shade(artMaterial(18,architecture.timber),1.6);
  // Closed slab sections leave a rectangular opening above the steps.
  function slab(a,b,c,d){
   block((a+b)/2,deck-.22,(c+d)/2,(b-a)/2,.22,(d-c)/2,wood);
@@ -82,11 +157,11 @@ if(grounded&&p.storeys===2){
  for(let k=-3;k<=3;k++)block(desk,deck+1.011,z+k*.15,.3,.01,.013,accent);
  block(desk,deck+.98,z+1.36,.046,.6,.046,timber);
  block(desk,deck+1.56,z+1.36,.25,.33,.25,[1,.74,.39]);
- block(x-1,deck+.007,z,2.49,.014,2.08,shade(roof,.8));
+ block(x-1,deck+.007,z,2.49,.014,2.08,artMaterial(36,[.75*(roof[0]-16),roof[1]*.8,roof[2]*.8]));
  for(let d of [-1,1]){
   block(x-1,deck+.022,z+d*1.87,2.42,.008,.052,trim);
   const back=z+side*(sz-.405);
-  block(x+3*d,deck+1.24,back,1.47,2.24,.028,accent);
+  block(x+3*d,deck+1.24,back,1.47,2.24,.028,artMaterial(46,accent));
   block(x+3*d,deck+1.39,back-side*.04,1.23,1.94,.024,windowColor);
   block(x+3*d,deck+1.32,back-side*.082,.055,2.08,.025,timber);
  }
@@ -94,14 +169,14 @@ if(grounded&&p.storeys===2){
 if(grounded&&p.trimType!==0){
  for(let d of [-1,1]){
   const zz=z-side*(sz+.03);
-  block(x+d*sx*.68,y+4.61,zz,2.19,.16,p.trimType===1?.68:1.02,accent);
+  block(x+d*sx*.68,y+4.61,zz,2.19,.16,p.trimType===1?.68:1.02,artMaterial(46,accent));
   if(p.trimType===2)for(let u=-2;u<=2;u++)block(x+d*sx*.68+u*.81,y+4.47,zz-side*.96,.4,.14,.049,u%2===0?trim:timber);
  }
 }
 // Local joinery, window recesses and wall furnishings stay inside the
 // existing collision envelope. Long walls are divided into framed bays.
 if(grounded){
- const glow=p.trimType===1?[.98,.705,.373]:[.45,.614,.66],edge=[.385,.28,.192];
+ const glow=p.trimType===1?[.98,.705,.373]:[.45,.614,.66],edge=artMaterial(46,[.385,.28,.192]);
  const back=z+side*(sz+.049),inner=z+side*(sz-.414),frontIn=z-side*(sz-.418);
  const floor=houseFloor(s,p);
  for(let d of [-1,1]){
@@ -119,7 +194,7 @@ if(grounded){
    block(xx,center-1.09,back,1.65,.16,.38,trim);
    block(xx,center-1,back+side*.13,.055,2.1,.038,timber);
    block(xx,center+.1,back+side*.13,1.34,.088,.038,timber);
-   if(p.trimType===2)for(let a of [-1,1])block(xx+a*1.81,center-.96,back,.34,2.11,.12,accent);
+   if(p.trimType===2)for(let a of [-1,1])block(xx+a*1.81,center-.96,back,.34,2.11,.12,artMaterial(48,accent));
    const xx2=x+d*(sx+doorHalf)*.51;
    block(xx2,center-1,frontIn,1.23,2.2,.047,edge);
    block(xx2,center-.86,frontIn+side*.055,1.09,1.94,.046,glow);
@@ -162,16 +237,17 @@ if(grounded){
  // Clad the gables and frame two side windows on each elevation.
  for(const d of [-1,1]){
   const wallX=x+d*(sx+.045);
-  if(p.roofKind===0)for(let j=0;j<5;j++){
-    block(wallX,top+.12+j*.67,z,.056,.13,(sz+.3)*(1-(j+.25)/5),timber);
+  if(p.roofKind===0&&!architecture.transverse)for(let j=0;j<4;j++){
+    const t=(j+.25)/4;
+    block(wallX,top+t*architecture.rise,z+t*architecture.skew*sz,.056,.11,(sz+.35)*(1-t),timber);
   }
   for(const sign of [-1,1]){
-    let wz=z+sign*sz*.43;
-    block(wallX,y+2.15,wz,.13,2.64,1.47,timber);
-    block(wallX+d*.14,y+2.31,wz,.04,2.29,1.28,artMaterial(24,style===1?[.88,.575,.285]:[.29,.42,.475]));
+    let wz=z+sign*sz*.43,ww=architecture.wide?1.57:architecture.type===3?1.12:1.37;
+    block(wallX,y+2.15,wz,.13,2.64,ww+.17,timber);
+    block(wallX+d*.14,y+2.31,wz,.04,2.29,ww,artMaterial(24,style===1?[.88,.575,.285]:[.29,.42,.475]));
     block(wallX+d*.19,y+2.2,wz,.038,2.49,.07,timber);
-    block(wallX+d*.19,y+3.5,wz,.038,.13,1.45,timber);
-    block(wallX,y+2.11,wz,.32,.15,1.67,trim);
+    if(architecture.type!==3)block(wallX+d*.19,y+3.5,wz,.038,.13,ww+.10,timber);
+    block(wallX,y+2.11,wz,.32,.15,ww+.31,trim);
     block(wallX,y,z+sign*(sz-.19),.14,h,.24,timber);
   }
   block(wallX,y+.15,z,.19,.43,sz,timber);
@@ -197,14 +273,14 @@ if(grounded){
   let edge=x+d*doorHalf;
   tri(arr,[edge,f,fz],[edge,y,lip],[edge,y,fz],timber);
  }
- block(x,f+.002,z,2.35,.012,2.12,shade(roof,.78));
+ block(x,f+.002,z,2.35,.012,2.12,artMaterial(36,[.78*(roof[0]-16),roof[1]*.78,roof[2]*.78]));
  block(l,f+2.82,z,.55,.1,1.79,timber);
  for(let i=-3;i<=3;i++)block(l,f+2.92,z+i*.39,.32,.38+.12*(i&1),.145,i%2?trim:roof);
  block(r,f+.72,z+1,.5,.18,.19,trim);
  for(let i=-2;i<=2;i++)block(x+i*.6,f+2.1,z+side*(sz-.42),.28,.8+.32*(i===0),.05,i%2?trim:roof);
  for(let j=1;j<sz*2-1;j++)block(x,f+.001,z-sz+j,sx-.4,.002,.014,timber);
  // Recessed upper storey, shutters, copper eaves, lintel light.
- const depth=fz-side*.04,copper=[.79,.45,.215],pane=[.97,.727,.385];
+ const depth=fz-side*.04,copper=artMaterial(44,[.79,.45,.215]),pane=[.97,.727,.385];
  block(x,y+4.45,depth,sx+.15,.24,.18,timber);
  block(x,y+4.26,depth,doorHalf+.79,.18,1.02,roof);
  block(x,y+3.92,depth-side*.4,.53,.21,.07,pane);
@@ -212,7 +288,7 @@ if(grounded){
   block(x+sign*(sx-.24),y,depth,.245,h,.17,timber);
   block(x+sign*(sx-.24),y+h-1.1,depth,.32,.13,.2,copper);
   block(x+sign*(doorHalf+.2),y+.18,fz,.23,.43,.42,shade(timber,1.14));
-  for(let j=1;j<5;j++)block(x+sign*(sx+.015),y+j*.43,z,.069,.095,sz,[.41,.34,.28]);
+  for(let j=1;j<5;j++)block(x+sign*(sx+.015),y+j*.43,z,.069,.095,sz,artMaterial(46,[.41,.34,.28]));
  }
  if(p.storeys===2)for(let n=-1;n<=1;n++){
   const xx=x+n*sx*.55,yy=y+4.79+(h-5)*.23;
@@ -231,6 +307,40 @@ if(grounded){
  block(wx,y+2.5,face, .055,1.8,.07,timber);
  block(wx,y+3.35,face,1.25,.085,.07,timber);
  if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],artMaterial(24,glass));}}}
+// Furniture shares the same placement and solid envelope as walking/bike
+// collision. Far meshes preserve silhouettes with a bounded number of faces.
+for(const q of townOutdoorProps(s)){
+ const {x,z,side,sx,sz}=q,y=at(x,z),a=townArchitecture(s,s.buildings[q.lot]);
+ const wood=artMaterial(18,a.timber),cap=artMaterial(46,a.trim),metal=artMaterial(30,[.22,.27,.27]),stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
+ const put=(dx,b,dz,w,h,d,col)=>block(x+dx,y+b,z+dz,w,h,d,col);
+ if(q.kind==='bench'){
+  put(0,.46,0,sx,.13,sz,wood);
+  put(0,.61,side*.36,sx,.38,.09,wood);
+  for(let k of [-1,1])put(k*1.02,-.15,0,.13,.61,.32,metal);
+  if(grounded){
+   for(let k of [-1,1]){put(k*1.02,.57,side*.34,.07,.48,.07,artRetag(44,metal));put(k*1.02,.80,0,.07,.09,.37,cap);}
+   for(let k of [-1,0,1])put(0,.592,k*.24,sx-.035,.012,.018,cap);
+  }
+ }else if(q.kind==='fence'){
+  for(const k of [-1,1])put(k*1.77,-.17,0,.14,1.29,.13,stone);
+  put(0,.41,0,sx-.13,.16,.085,wood);put(0,.88,0,sx-.13,.17,.085,wood);
+  if(grounded){put(0,-.13,0,.095,1.23,.095,wood);for(const k of [-1,1])put(k*1.77,1.04,0,.15,.08,.14,cap);}
+ }else if(q.kind==='lamp'){
+  put(0,-.16,0,.22,.43,.22,stone);put(0,.25,0,.092,2.65,.092,metal);
+  put(0,2.9,0,.26,.12,.26,metal);put(0,3.02,0,.23,.31,.23,artMaterial(24,[.95,.77,.45]));
+  put(0,3.33,0,.28,.12,.28,metal);
+  if(grounded)for(const k of [-1,1])for(const j of [-1,1])put(k*.213,3.02,j*.213,.026,.31,.026,artRetag(44,metal));
+ }else{
+  put(0,-.13,0,sx-.06,.63,sz-.05,stone);put(0,.49,0,sx,.11,sz,cap);
+  // Compact foliage tufts at the rim, with the solid planter underneath.
+  const leaf=geologyColor(biome,[.25,.43,.19],.28);
+  for(let k of [-1,0,1]){
+   const cx=x+k*.51;
+   tri(arr,[cx-.25,y+.595,z],[cx+.25,y+.595,z],[cx,y+.95,z+.03],artMaterial(10,leaf));
+   tri(arr,[cx,y+.595,z-.25],[cx,y+.595,z+.25],[cx+.02,y+.93,z],artMaterial(10,shade(leaf,.82)));
+  }
+ }
+}
 // Landmark mast and sealed salvage cache in an open central square.
 if(workshop(s)){
  if(!progress.floodlights)lampKit(block,-2.8,s.y+1.17,2);
@@ -239,7 +349,7 @@ if(workshop(s)){
 }
 if(s.id==='lumen'){
  // Radial apron and stone footpath on the level part of the shelf.
- const slate=artMaterial(20,[.22,.30,.31]),rim=[.54,.60,.54],paint=[.97,.68,.29];
+ const slate=artMaterial(20,[.22,.30,.31]),rim=artMaterial(26,[.54,.60,.54]),paint=[.97,.68,.29];
  const pt=(r,a)=>[-50+r*Math.cos(a),202.058,r*Math.sin(a)];
  for(let n=0;n<40;n++){
   const a=n*Math.PI/20,b=(n+1)*Math.PI/20;
@@ -262,7 +372,7 @@ if(s.id==='lumen'){
  }
 }
 let my=at(21,0);
- const ink=[.11,.21,.235],sun=[1.,.51,.145],milk=[.91,.87,.76];
+ const ink=artMaterial(30,[.11,.21,.235]),sun=[1.,.51,.145],milk=artMaterial(32,[.91,.87,.76]);
  block(21,my-2,0,1.85,5,1.85,ink);
  block(21,my+3,0,1.22,16,1.22,milk);
  for(let i=0;i<4;i++)block(21,my+5+i*3.7,0,1.27,.53,1.27,ink);
@@ -292,12 +402,12 @@ let my=at(21,0);
  }
  
 for(let d of [-1,1]){
- block(cx+d*.41,y+.02,cz,.045,.75,.49,[.47,.48,.44]);
+ block(cx+d*.41,y+.02,cz,.045,.75,.49,artMaterial(30,[.47,.48,.44]));
  block(cx,y+.29,cz+d*.45,.19,.16,.025,color);
- block(cx+d*.24,y+.755,cz,.07,.105,.045,[.12,.15,.16]);
+ block(cx+d*.24,y+.755,cz,.07,.105,.045,artMaterial(42,[.12,.15,.16]));
 }
-block(cx,y+.83,cz,.3,.055,.045,[.25,.27,.26]);
-block(cx,y,cz,.60,.62,.43,[.19,.23,.24]);block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
+block(cx,y+.83,cz,.3,.055,.045,artMaterial(44,[.25,.27,.26]));
+block(cx,y,cz,.60,.62,.43,artMaterial(32,[.19,.23,.24]));block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
 let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;return m;}
 function townGroundKey(s){let m=groundLeaves.get(Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60');return m?'fine'+m.segments:'coarse';}
 // Broad continuous ribbons over the spillway, with shared vertices and a

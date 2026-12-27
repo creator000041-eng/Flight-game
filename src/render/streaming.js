@@ -11,17 +11,75 @@ function gridBuffer(data,segments){
  }
  shared.refs++;return shared.ib;
 }
-function freeMesh(m){gl.deleteBuffer(m.b);if(m.water)gl.deleteBuffer(m.water.b);if(m.ib){const shared=terrainIndices.get(m.segments);
- if(shared&&!--shared.refs){gl.deleteBuffer(shared.ib);terrainIndices.delete(m.segments);meshBytes-=shared.bytes}
- meshBytes-=m.bytes||0;}}
-function clearTerrain(){if(!begun)prepareValley();epoch++;pending.clear();finished.length=0;for(let m of chunks.values())freeMesh(m);chunks.clear();}
-function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let bytes=data.vertices.byteLength+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,ib,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size:data.vertices[segments*6],reflectionSamples:waterPlaneSamples(data,segments)};}
+function freeMesh(m){
+ m.disposed=true;
+ if(m.seamStage)seamRelease(m.seamStage);
+ gl.deleteBuffer(m.baseB||m.b);if(m.baseStyleB||m.styleB)gl.deleteBuffer(m.baseStyleB||m.styleB);
+ if(m.water)gl.deleteBuffer(m.water.b);
+ if(m.baseIB){const shared=terrainIndices.get(m.segments);
+  if(shared&&!--shared.refs){gl.deleteBuffer(shared.ib);terrainIndices.delete(m.segments);meshBytes-=shared.bytes}
+  meshBytes-=m.bytes||0;
+ }
+}
+function clearTerrain(){resetSeamStreaming();if(!begun)prepareValley();epoch++;pending.clear();finished.length=0;for(let m of chunks.values())freeMesh(m);chunks.clear();}
+function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let styleB=null;if(data.styleNormals){styleB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,styleB);gl.bufferData(gl.ARRAY_BUFFER,data.styleNormals,gl.STATIC_DRAW);}let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let size=data.vertices[segments*6],air=size>=SIZE,sourceBytes=data.vertices.byteLength+(data.styleNormals?.byteLength||0),bytes=sourceBytes*(air?2:1)+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,baseB:b,baseStyleB:styleB,ib,baseIB:ib,baseN:data.indices.length,runwayProtected:air&&size<=SIZE&&runwayTile(data.x0+size*.5,data.z0+size*.5,size),baseVertices:air?data.vertices:null,baseNormals:air?data.styleNormals:null,serial:++terrainMeshSerial,styleB,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size,reflectionSamples:waterPlaneSamples(data,segments)};}
 function makeWorker(){try{workerURL=URL.createObjectURL(new Blob([WORKER_CODE],{type:'text/javascript'}));worker=new Worker(workerURL);worker.onmessage=e=>{let d=e.data;if(d.epoch!==epoch)return;if(d.error){worker.terminate();worker=null;pending.clear();return}finished.push(d)};worker.onerror=()=>{worker.terminate();worker=null;pending.clear()};}catch(e){worker=null;}}
 makeWorker();
+// Texture/buffer creation on the render thread is bounded across BOTH
+// streaming queues. Previously four terrain meshes and one large scenery
+// mesh could arrive together even when a frame was already overloaded.
 function terrainUploadBudget(ms){
- return ms>45?{count:1,time:1}:ms>24?{count:2,time:1.5}:{count:4,time:2.5};
+ return ms>45?{count:1,time:1,bytes:384*1024}:ms>24?{count:2,time:1.5,bytes:768*1024}:{count:4,time:2.5,bytes:1536*1024};
 }
-function flushTerrain(ms=16){const budget=terrainUploadBudget(ms);let start=performance.now(),n=0;while(finished.length&&n<budget.count&&(n===0||performance.now()-start<budget.time)){let d=finished.shift();if(d.epoch!==epoch)continue;pending.delete(d.key);if(chunks.has(d.key))continue;chunks.set(d.key,uploadTerrain(d));n++;}}
+function beginStreamBatch(ms){
+ return {...terrainUploadBudget(ms),start:performance.now(),uploaded:0,uploadedBytes:0};
+}
+function canStreamUpload(batch,bytes){
+ if(!batch)return true;
+ // A single oversize mesh must make progress. Never stack another upload
+ // on top of it, or continue once the shared CPU time allowance expires.
+ return batch.uploaded<batch.count&&(batch.uploaded===0||
+  batch.uploadedBytes+bytes<=batch.bytes&&performance.now()-batch.start<batch.time);
+}
+function spendStreamUpload(batch,bytes){
+ if(batch){batch.uploaded++;batch.uploadedBytes+=bytes;}
+}
+function flushTerrain(ms=16,batch=beginStreamBatch(ms)){
+ while(finished.length){
+  const d=finished[0];
+  if(d.epoch!==epoch){finished.shift();continue;}
+  if(chunks.has(d.key)){finished.shift();pending.delete(d.key);continue;}
+  const bytes=d.vertices.byteLength+d.indices.byteLength+(d.styleNormals?.byteLength||0)+(d.water?.byteLength||0);
+  if(!canStreamUpload(batch,bytes))break;
+  finished.shift();pending.delete(d.key);
+  chunks.set(d.key,uploadTerrain(d));spendStreamUpload(batch,bytes);
+ }
+}
+function flushWorldStreaming(ms){
+ const batch=beginStreamBatch(ms);
+ // Alternate the first slot among all active queues. When no seam job
+ // is ready, terrain and scenery retain their previous priority rotation.
+ if(tick%3===0)flushSeamStages(batch);
+ if(tick%2===0){flushTerrain(ms,batch);flushScenery(batch);}
+ else{flushScenery(batch);flushTerrain(ms,batch);}
+ if(tick%3!==0)flushSeamStages(batch);
+ return batch;
+}
+function pruneTerrainCache(now,budget,maxRemove=6){
+ let removed=0;
+ for(const [key,m] of chunks){
+  if(removed>=maxRemove)break;
+  if(now-m.used>480){freeMesh(m);chunks.delete(key);removed++;}
+ }
+ if(meshBytes>budget&&removed<maxRemove){
+  const old=[...chunks].filter(([_,m])=>now-m.used>2).sort((a,b)=>a[1].used-b[1].used);
+  for(const [key,m] of old){
+   if(removed>=maxRemove||meshBytes<=budget)break;
+   freeMesh(m);chunks.delete(key);removed++;
+  }
+ }
+ return removed;
+}
 // Sparse deterministic settlement sites. Shared by main renderer and scenery worker.
 
 

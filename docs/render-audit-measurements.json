@@ -1,0 +1,786 @@
+{
+  "notes": "SwiftShader software WebGL, concurrent cloud load and intentionally bounded local streaming, 2\u20134 measured intervals per scene. These are diagnostic samples, not hardware FPS or a stable benchmark. Input retries for walking/biking used the same production key handler via DOM event and direct production toggleBike for mount. No shader or game source hooks shipped; only local intercepted harness. Network failure for optional CrazyGames CDN SDK is independent of local assets.",
+  "comparisons": [
+    {
+      "label": "Lumen fast flight",
+      "before": {
+        "bundleSHA256": "fc46c3f0506aef03c81b78be3c0e6b0c977c70b8c9448e76ff38ce2fb9ef61a7",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 18,
+          "maxWarm": 90,
+          "frames": 5,
+          "warmResolution": 12,
+          "view": 25.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "lumen-fast",
+          "preset": "Balanced",
+          "mode": "flight",
+          "x": 6080,
+          "z": 8000,
+          "agl": 380,
+          "yaw": 1.5707963267948966,
+          "pitch": -0.06,
+          "speed": 420,
+          "day": 0.5,
+          "motion": true,
+          "key": "Shift"
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 46,
+        "summary": {
+          "renderedIntervals": 4,
+          "medianFrameMs": 91.6,
+          "p95FrameMs": 166.6,
+          "medianSubmitMs": 1.6,
+          "medianDraws": 94,
+          "medianSubmittedTriangles": 90258,
+          "medianTerrainLeaves": 20,
+          "medianMeshBytes": 2416730,
+          "canvasSizes": [
+            "320x180"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "flight",
+          "pos": [
+            6080,
+            598.1724535548022,
+            8000
+          ],
+          "riding": false
+        },
+        "lastPosition": [
+          6186.156957835949,
+          591.743732878397,
+          8000.002958030578
+        ],
+        "lastSpeed": 431.5279511199475,
+        "lastBikeSpeed": 0,
+        "pendingTerrain": 6
+      },
+      "after": {
+        "bundleSHA256": "ddb0edb3ea4e75fb6ae54c099e503f02b4602ff4ce03ba39521ea48dd6c8ca74",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 18,
+          "maxWarm": 90,
+          "frames": 5,
+          "warmResolution": 12,
+          "view": 25.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "lumen-fast",
+          "preset": "Balanced",
+          "mode": "flight",
+          "x": 6080,
+          "z": 8000,
+          "agl": 380,
+          "yaw": 1.5707963267948966,
+          "pitch": -0.06,
+          "speed": 420,
+          "day": 0.5,
+          "motion": true,
+          "key": "Shift"
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 55,
+        "summary": {
+          "renderedIntervals": 4,
+          "medianFrameMs": 141.65,
+          "p95FrameMs": 550.1,
+          "medianSubmitMs": 53,
+          "medianDraws": 93,
+          "medianSubmittedTriangles": 87788,
+          "medianTerrainLeaves": 26,
+          "medianMeshBytes": 2489490,
+          "canvasSizes": [
+            "320x180"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "flight",
+          "pos": [
+            6080,
+            598.1724535548022,
+            8000
+          ],
+          "riding": false
+        },
+        "lastPosition": [
+          6186.156957835949,
+          591.743732878397,
+          8000.002958030578
+        ],
+        "lastSpeed": 431.5279511199475,
+        "lastBikeSpeed": 0,
+        "pendingTerrain": 6
+      }
+    },
+    {
+      "label": "Sandstone high-altitude",
+      "before": {
+        "bundleSHA256": "fc46c3f0506aef03c81b78be3c0e6b0c977c70b8c9448e76ff38ce2fb9ef61a7",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 18,
+          "maxWarm": 90,
+          "frames": 5,
+          "warmResolution": 12,
+          "view": 25.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "sandstone-high",
+          "preset": "Balanced",
+          "mode": "flight",
+          "x": -39210,
+          "z": 21434,
+          "agl": 4200,
+          "yaw": 1.5707963267948966,
+          "pitch": -0.72,
+          "speed": 130,
+          "day": 0.5,
+          "motion": false
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 36,
+        "summary": {
+          "renderedIntervals": 4,
+          "medianFrameMs": 66.65,
+          "p95FrameMs": 133.3,
+          "medianSubmitMs": 75.2,
+          "medianDraws": 36,
+          "medianSubmittedTriangles": 28653,
+          "medianTerrainLeaves": 19,
+          "medianMeshBytes": 1806562,
+          "canvasSizes": [
+            "320x180"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "flight",
+          "pos": [
+            -39210,
+            5325.45024117998,
+            21434
+          ],
+          "riding": false
+        },
+        "lastPosition": [
+          -39210,
+          5325.45024117998,
+          21434
+        ],
+        "lastSpeed": 130,
+        "lastBikeSpeed": 0,
+        "pendingTerrain": 6
+      },
+      "after": {
+        "bundleSHA256": "ddb0edb3ea4e75fb6ae54c099e503f02b4602ff4ce03ba39521ea48dd6c8ca74",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 18,
+          "maxWarm": 90,
+          "frames": 5,
+          "warmResolution": 12,
+          "view": 25.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "sandstone-high",
+          "preset": "Balanced",
+          "mode": "flight",
+          "x": -39210,
+          "z": 21434,
+          "agl": 4200,
+          "yaw": 1.5707963267948966,
+          "pitch": -0.72,
+          "speed": 130,
+          "day": 0.5,
+          "motion": false
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 46,
+        "summary": {
+          "renderedIntervals": 4,
+          "medianFrameMs": 16.65,
+          "p95FrameMs": 150,
+          "medianSubmitMs": 11.5,
+          "medianDraws": 43,
+          "medianSubmittedTriangles": 36595,
+          "medianTerrainLeaves": 22,
+          "medianMeshBytes": 1911086,
+          "canvasSizes": [
+            "320x180"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "flight",
+          "pos": [
+            -39210,
+            5325.45024117998,
+            21434
+          ],
+          "riding": false
+        },
+        "lastPosition": [
+          -39210,
+          5325.45024117998,
+          21434
+        ],
+        "lastSpeed": 130,
+        "lastBikeSpeed": 0,
+        "pendingTerrain": 6
+      }
+    },
+    {
+      "label": "Lumen on foot",
+      "before": {
+        "bundleSHA256": "fc46c3f0506aef03c81b78be3c0e6b0c977c70b8c9448e76ff38ce2fb9ef61a7",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 18,
+          "maxWarm": 90,
+          "frames": 5,
+          "warmResolution": 12,
+          "view": 25.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "lumen-foot",
+          "preset": "Low",
+          "mode": "walk",
+          "x": 7995,
+          "z": 8014,
+          "park": [
+            7984,
+            8003
+          ],
+          "yaw": 0,
+          "pitch": 0,
+          "day": 0.5,
+          "motion": true,
+          "key": "w"
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 54,
+        "summary": {
+          "renderedIntervals": 4,
+          "medianFrameMs": 41.65,
+          "p95FrameMs": 250,
+          "medianSubmitMs": 4.1,
+          "medianDraws": 95,
+          "medianSubmittedTriangles": 121520,
+          "medianTerrainLeaves": 53,
+          "medianMeshBytes": 2448046,
+          "canvasSizes": [
+            "208x117"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "walk / bike=False"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "walk",
+          "pos": [
+            7995,
+            203.72,
+            8014
+          ],
+          "riding": false
+        },
+        "lastPosition": [
+          7995,
+          203.72,
+          8014.822207315649
+        ],
+        "lastSpeed": 0,
+        "lastBikeSpeed": 0,
+        "pendingTerrain": 6
+      },
+      "after": {
+        "bundleSHA256": "ddb0edb3ea4e75fb6ae54c099e503f02b4602ff4ce03ba39521ea48dd6c8ca74",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 18,
+          "maxWarm": 90,
+          "frames": 5,
+          "warmResolution": 12,
+          "view": 25.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "lumen-foot",
+          "preset": "Low",
+          "mode": "walk",
+          "x": 7995,
+          "z": 8014,
+          "park": [
+            7984,
+            8003
+          ],
+          "yaw": 0,
+          "pitch": 0,
+          "day": 0.5,
+          "motion": true,
+          "key": "w"
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 46,
+        "summary": {
+          "renderedIntervals": 4,
+          "medianFrameMs": 33.35,
+          "p95FrameMs": 50,
+          "medianSubmitMs": 2.4,
+          "medianDraws": 89,
+          "medianSubmittedTriangles": 120011,
+          "medianTerrainLeaves": 53,
+          "medianMeshBytes": 2411206,
+          "canvasSizes": [
+            "208x117"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "walk / bike=False"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "walk",
+          "pos": [
+            7995,
+            203.72,
+            8014
+          ],
+          "riding": false
+        },
+        "lastPosition": [
+          7995,
+          203.72,
+          8014.822207315649
+        ],
+        "lastSpeed": 0,
+        "lastBikeSpeed": 0,
+        "pendingTerrain": 6
+      }
+    },
+    {
+      "label": "Survey Pass bicycle",
+      "before": {
+        "bundleSHA256": "fc46c3f0506aef03c81b78be3c0e6b0c977c70b8c9448e76ff38ce2fb9ef61a7",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 18,
+          "maxWarm": 90,
+          "frames": 5,
+          "warmResolution": 12,
+          "view": 25.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "survey-pass-bike",
+          "preset": "Low",
+          "mode": "walk",
+          "x": 180000,
+          "z": -289945,
+          "park": [
+            180016,
+            -289976
+          ],
+          "yaw": -1.3146449442292931,
+          "pitch": 0,
+          "day": 0.5,
+          "motion": true,
+          "bike": true,
+          "key": "w"
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 62,
+        "summary": {
+          "renderedIntervals": 4,
+          "medianFrameMs": 41.65,
+          "p95FrameMs": 50,
+          "medianSubmitMs": 3.7,
+          "medianDraws": 82,
+          "medianSubmittedTriangles": 50245,
+          "medianTerrainLeaves": 49,
+          "medianMeshBytes": 1082940,
+          "canvasSizes": [
+            "208x117"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "walk / bike=True"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "walk",
+          "pos": [
+            180000,
+            947.86,
+            -289945
+          ],
+          "riding": true
+        },
+        "lastPosition": [
+          179999.88254658322,
+          947.8572034900777,
+          -289944.96923839103
+        ],
+        "lastSpeed": 0,
+        "lastBikeSpeed": 0.967726335700306,
+        "pendingTerrain": 6
+      },
+      "after": {
+        "bundleSHA256": "ddb0edb3ea4e75fb6ae54c099e503f02b4602ff4ce03ba39521ea48dd6c8ca74",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 18,
+          "maxWarm": 90,
+          "frames": 5,
+          "warmResolution": 12,
+          "view": 25.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "survey-pass-bike",
+          "preset": "Low",
+          "mode": "walk",
+          "x": 180000,
+          "z": -289945,
+          "park": [
+            180016,
+            -289976
+          ],
+          "yaw": -1.3146449442292931,
+          "pitch": 0,
+          "day": 0.5,
+          "motion": true,
+          "bike": true,
+          "key": "w"
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 45,
+        "summary": {
+          "renderedIntervals": 4,
+          "medianFrameMs": 175.05,
+          "p95FrameMs": 216.6,
+          "medianSubmitMs": 2.4,
+          "medianDraws": 80,
+          "medianSubmittedTriangles": 53307,
+          "medianTerrainLeaves": 49,
+          "medianMeshBytes": 1026100,
+          "canvasSizes": [
+            "208x117"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "walk / bike=True"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "walk",
+          "pos": [
+            180000,
+            947.86,
+            -289945
+          ],
+          "riding": true
+        },
+        "lastPosition": [
+          179999.88254658322,
+          947.8572034900777,
+          -289944.96923839103
+        ],
+        "lastSpeed": 0,
+        "lastBikeSpeed": 0.967726335700306,
+        "pendingTerrain": 6
+      }
+    },
+    {
+      "label": "South Gorge evening",
+      "before": {
+        "bundleSHA256": "fc46c3f0506aef03c81b78be3c0e6b0c977c70b8c9448e76ff38ce2fb9ef61a7",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 12,
+          "maxWarm": 50,
+          "frames": 3,
+          "warmResolution": 12,
+          "view": 20.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "gorge-evening",
+          "preset": "High",
+          "mode": "flight",
+          "x": 145400,
+          "z": -210300,
+          "agl": 220,
+          "yaw": 0.32,
+          "pitch": -0.08,
+          "speed": 130,
+          "day": 0.72,
+          "motion": false
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 29,
+        "summary": {
+          "renderedIntervals": 2,
+          "medianFrameMs": 349.95,
+          "p95FrameMs": 683.3,
+          "medianSubmitMs": 8.6,
+          "medianDraws": 83,
+          "medianSubmittedTriangles": 51869,
+          "medianTerrainLeaves": 21,
+          "medianMeshBytes": 2970036,
+          "canvasSizes": [
+            "320x180"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "flight",
+          "pos": [
+            145400,
+            581.186378589184,
+            -210300
+          ],
+          "riding": false
+        },
+        "lastPosition": [
+          145400,
+          581.186378589184,
+          -210300
+        ],
+        "lastSpeed": 130,
+        "lastBikeSpeed": 0,
+        "pendingTerrain": 6
+      },
+      "after": {
+        "bundleSHA256": "ddb0edb3ea4e75fb6ae54c099e503f02b4602ff4ce03ba39521ea48dd6c8ca74",
+        "viewport": [
+          320,
+          180
+        ],
+        "options": {
+          "nativeRange": false,
+          "adaptive": false,
+          "minWarm": 12,
+          "maxWarm": 50,
+          "frames": 3,
+          "warmResolution": 12,
+          "view": 20.0,
+          "groundView": 12.0
+        },
+        "scene": {
+          "id": "gorge-evening",
+          "preset": "High",
+          "mode": "flight",
+          "x": 145400,
+          "z": -210300,
+          "agl": 220,
+          "yaw": 0.32,
+          "pitch": -0.08,
+          "speed": 130,
+          "day": 0.72,
+          "motion": false
+        },
+        "pass": true,
+        "ready": true,
+        "warmFrames": 36,
+        "summary": {
+          "renderedIntervals": 2,
+          "medianFrameMs": 100.0,
+          "p95FrameMs": 183.4,
+          "medianSubmitMs": 24.1,
+          "medianDraws": 74,
+          "medianSubmittedTriangles": 51764,
+          "medianTerrainLeaves": 21,
+          "medianMeshBytes": 3329956,
+          "canvasSizes": [
+            "320x180"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "glError": 0,
+        "pageErrors": [],
+        "networkFailures": [
+          {
+            "url": "https://sdk.crazygames.com/crazygames-sdk-v3.js",
+            "failure": "net::ERR_EMPTY_RESPONSE"
+          }
+        ],
+        "startPosition": {
+          "mode": "flight",
+          "pos": [
+            145400,
+            581.186378589184,
+            -210300
+          ],
+          "riding": false
+        },
+        "lastPosition": [
+          145400,
+          581.186378589184,
+          -210300
+        ],
+        "lastSpeed": 130,
+        "lastBikeSpeed": 0,
+        "pendingTerrain": 6
+      }
+    }
+  ]
+}

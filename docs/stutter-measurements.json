@@ -1,0 +1,228 @@
+{
+  "before": {
+    "meta": {
+      "bundleSha256": "ddb0edb3ea4e75fb6ae54c099e503f02b4602ff4ce03ba39521ea48dd6c8ca74",
+      "viewport": [
+        320,
+        180
+      ],
+      "dpr": 1,
+      "options": {
+        "nativeRange": false,
+        "adaptive": false,
+        "minWarm": 22,
+        "maxWarm": 120,
+        "frames": 45,
+        "warmResolution": 12,
+        "view": 40.0,
+        "groundView": 15.0
+      },
+      "hardwareRequested": false,
+      "timing": "Rendered-frame intervals and main-thread submission times. Verify adapter; short streaming samples are not steady-state GPU benchmarks."
+    },
+    "scenes": [
+      {
+        "id": "lumen-fast",
+        "pass": true,
+        "summary": {
+          "renderedIntervals": 44,
+          "medianFrameMs": 691.65,
+          "p95FrameMs": 1649.9,
+          "medianSubmitMs": 4.3,
+          "medianDraws": 106,
+          "medianSubmittedTriangles": 96464,
+          "medianTerrainLeaves": 21,
+          "medianMeshBytes": 3755986,
+          "canvasSizes": [
+            "320x180"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "p95SubmitMs": 30,
+        "maxSubmitMs": 70.8,
+        "maxSectionMs": {
+          "terrain_upload": 3,
+          "scenery_upload": 6.1,
+          "simulation_and_reflection": 18.8,
+          "selection": 14.8,
+          "seam": 23.1,
+          "terrain_draw": 6.5,
+          "towns_stations": 20.7,
+          "scenery": 18.9,
+          "clouds": 1.6
+        },
+        "initial": [
+          6080,
+          598.1724535548022,
+          8000
+        ],
+        "final": [
+          7417.450586199436,
+          526.9742372207846,
+          7999.894282146955
+        ],
+        "glError": 0
+      },
+      {
+        "id": "survey-pass-bike",
+        "pass": true,
+        "summary": {
+          "renderedIntervals": 44,
+          "medianFrameMs": 108.35,
+          "p95FrameMs": 1150,
+          "medianSubmitMs": 5.6,
+          "medianDraws": 92,
+          "medianSubmittedTriangles": 62999,
+          "medianTerrainLeaves": 59,
+          "medianMeshBytes": 1527052,
+          "canvasSizes": [
+            "208x117"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "walk / bike=True"
+          ]
+        },
+        "p95SubmitMs": 38,
+        "maxSubmitMs": 72.2,
+        "maxSectionMs": {
+          "terrain_upload": 8.8,
+          "scenery_upload": 0.2,
+          "simulation_and_reflection": 26,
+          "selection": 24,
+          "seam": 0.1,
+          "terrain_draw": 9.1,
+          "towns_stations": 35.4,
+          "scenery": 24.6,
+          "clouds": 0.2
+        },
+        "initial": [
+          180000,
+          947.72,
+          -289945
+        ],
+        "final": [
+          179990.44798328914,
+          947.632571030695,
+          -289942.49828133784
+        ],
+        "glError": 0
+      }
+    ]
+  },
+  "after": {
+    "meta": {
+      "bundleSha256": "378a329d1d9f012a6d6fb6bd85ee904d4d98f1192c6e59e31bd4f5b76905449d",
+      "viewport": [
+        320,
+        180
+      ],
+      "dpr": 1,
+      "options": {
+        "nativeRange": false,
+        "adaptive": false,
+        "minWarm": 22,
+        "maxWarm": 120,
+        "frames": 45,
+        "warmResolution": 12,
+        "view": 40.0,
+        "groundView": 15.0
+      },
+      "hardwareRequested": false,
+      "timing": "Rendered-frame intervals and main-thread submission times. Verify adapter; short streaming samples are not steady-state GPU benchmarks."
+    },
+    "scenes": [
+      {
+        "id": "lumen-fast",
+        "pass": true,
+        "summary": {
+          "renderedIntervals": 44,
+          "medianFrameMs": 91.7,
+          "p95FrameMs": 1450,
+          "medianSubmitMs": 2.7,
+          "medianDraws": 96,
+          "medianSubmittedTriangles": 81707,
+          "medianTerrainLeaves": 42,
+          "medianMeshBytes": 3950622,
+          "canvasSizes": [
+            "320x180"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "p95SubmitMs": 34.8,
+        "maxSubmitMs": 47,
+        "maxSectionMs": {
+          "stream_upload": 2.8,
+          "simulation_and_reflection": 6.5,
+          "selection": 16.4,
+          "seam": 28,
+          "terrain_draw": 3.1,
+          "towns_stations": 18.5,
+          "scenery": 16.7,
+          "clouds": 13.7
+        },
+        "initial": [
+          6080,
+          598.1724535548022,
+          8000
+        ],
+        "final": [
+          7417.450586199436,
+          526.9742372207846,
+          7999.894282146955
+        ],
+        "glError": 0
+      },
+      {
+        "id": "survey-pass-bike",
+        "pass": true,
+        "summary": {
+          "renderedIntervals": 44,
+          "medianFrameMs": 116.6,
+          "p95FrameMs": 1400,
+          "medianSubmitMs": 2.9,
+          "medianDraws": 92,
+          "medianSubmittedTriangles": 62999,
+          "medianTerrainLeaves": 59,
+          "medianMeshBytes": 1517988,
+          "canvasSizes": [
+            "208x117"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "walk / bike=True"
+          ]
+        },
+        "p95SubmitMs": 17,
+        "maxSubmitMs": 26.2,
+        "maxSectionMs": {
+          "stream_upload": 3.8,
+          "simulation_and_reflection": 12.3,
+          "selection": 12.4,
+          "seam": 0.1,
+          "terrain_draw": 3.6,
+          "towns_stations": 20.1,
+          "scenery": 5.6,
+          "clouds": 0.1
+        },
+        "initial": [
+          180000,
+          947.72,
+          -289945
+        ],
+        "final": [
+          179990.44798328914,
+          947.632571030695,
+          -289942.49828133784
+        ],
+        "glError": 0
+      }
+    ]
+  }
+}

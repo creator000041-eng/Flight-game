@@ -1,0 +1,264 @@
+"""Optional local browser render audit, no test hooks in shipped game.
+Run from a built repository with Python Playwright and installed Chromium.
+SUNWARD_CHROME=/path/to/chrome-headless-shell python tools/browser-render-audit.py --output /tmp/audit-logs
+Set --root to benchmark a different built checkout with the identical harness.
+Default 480x270 CSS viewport, DPR=1, fixed resolution; range overrides keep
+software-rendered comparisons bounded. Warm just the framebuffer at 12%
+resolution to stream geometry cheaply, then restore the requested preset
+for measured frames. --native-range / --adaptive opt in. --hardware uses
+Chrome's normal GPU selection; inspect adapter metadata to verify hardware.
+Timing is actual rendered-frame cadence, NOT target-device or GPU-only FPS.
+"""
+import argparse
+import base64
+import functools
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import statistics
+import threading
+import time
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from playwright.sync_api import sync_playwright
+
+SCENES = [
+    dict(id="lumen-fast", preset="Balanced", mode="flight", x=6080, z=8000,
+         agl=380, yaw=math.pi/2, pitch=-.06, speed=420, day=.5, motion=True, key="Shift"),
+    dict(id="sandstone-high", preset="Balanced", mode="flight", x=-39210, z=21434,
+         agl=4200, yaw=math.pi/2, pitch=-.72, speed=130, day=.5, motion=False),
+    dict(id="lumen-foot", preset="Low", mode="walk", x=7995, z=8014,
+         park=[7984, 8003], yaw=0, pitch=0, day=.5, motion=True, key="w"),
+    dict(id="survey-pass-bike", preset="Low", mode="walk", x=180000, z=-289945,
+         park=[180016, -289976], yaw=math.atan2(-42,11), pitch=0, day=.5, motion=True, bike=True, key="w"),
+    dict(id="starwatch-night", preset="Low", mode="walk", x=60000, z=-250625,
+         park=[60013,-250650], yaw=0, pitch=-.07, day=.08, motion=False),
+    dict(id="gorge-evening", preset="High", mode="flight", x=145400, z=-210300,
+         agl=220, yaw=.32, pitch=-.08, speed=130, day=.72, motion=False),
+    dict(id="starwatch-rain", preset="Balanced", mode="walk", x=60000, z=-250625,
+         park=[60013,-250650], yaw=0, pitch=-.07, day=.5, weather="Rain", motion=False),
+]
+
+# Lives in the temporary intercepted script only. The production frame, draw
+# routines, WebGL shaders, streaming workers and physics are the actual game.
+HOOK = r"""
+let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0;
+const auditCount=(mode,count)=>{
+ auditDraws++;
+ if(mode===gl.TRIANGLES)auditTriangles+=Math.floor(count/3);
+ else if(mode===gl.TRIANGLE_STRIP||mode===gl.TRIANGLE_FAN)auditTriangles+=Math.max(0,count-2);
+ else auditOther+=count;
+};
+for(const name of ['drawElements','drawArrays']){
+ const original=gl[name].bind(gl);
+ gl[name]=function(...args){if(auditState&&auditState.phase!=='done')auditCount(args[0],name==='drawElements'?args[1]:args[2]);return original(...args)};
+}
+function auditBegin(t){
+ if(!auditState||auditState.phase==='done')return;
+ auditFrameStart=performance.now();auditDraws=auditTriangles=auditOther=0;
+ expedition.clock=auditState.scene.day;weatherScan=Infinity;mouse=[0,0];
+}
+function auditEnd(t,terrainLeaves,camera,scale,frameGround){
+ const a=auditState;if(!a||a.phase==='done')return;
+ const now=performance.now(), data={
+  tick,mode,riding,crashed,tumble:!!tumble,pos:pos.slice(),camera:camera.slice(),
+  speed,bikeSpeed,viewFocal,groundReady:frameGround?groundReady():null,
+  nearLeaf:terrainLeaves.some(({m})=>m.size<=960&&Math.hypot(m.x0+m.size*.5-pos[0],m.z0+m.size*.5-pos[2])<1700),
+  leaves:terrainLeaves.length,chunks:chunks.size,pending:pending.size,sceneryPending:scenePending.size,
+  groundLeaves:groundLeaves.size,groundMeshes:groundScenery.size,detailMeshes:detailCache.size,
+  terrainMaterialsReady,objectMaterialsReady,equipmentMaterialsReady,
+  width:c.width,height:c.height,scale,draws:auditDraws,triangles:auditTriangles,otherVertices:auditOther,
+  meshBytes,seamStats:typeof seamStats!=='undefined'?{...seamStats}:null,frameMs:a.previous===null?null:t-a.previous,submitMs:now-auditFrameStart,
+  lighting:worldLight,day:expedition.clock,weather:worldWeather.kind,
+ };
+ a.previous=t;a.last=data;
+ if(a.phase==='warm'){
+  a.warm++;
+  a.ready=frameGround?data.groundReady:data.nearLeaf;
+  const banks=terrainMaterialsReady&&objectMaterialsReady&&equipmentMaterialsReady;
+  if(banks&&(a.ready&&a.warm>=a.minWarm||a.warm>=a.maxWarm)){
+   a.phase='await-input';a.warmData=data;
+  }
+ }else if(a.phase==='sample'){
+  a.samples.push(data);
+  if(a.samples.length>=a.frames){
+   // One readback after samples; it is deliberately not in measured intervals.
+   a.image=c.toDataURL('image/png');a.glError=gl.getError();
+   a.phase='done';keys={};active=false;
+  }
+ }
+}
+window.sunwardRenderAudit={
+ configure(scene,opt){
+  reset(true);guideOn=guideDepart=false;routeState.active=false;
+  if(expedition.campaign)expedition.campaign.active=false;
+  fieldAction=cacheMotion=fallingCrate=null;progress.bicycle=true;progress.engine=progress.steer=5;progress.unlimited=true;progress.claimed.lumen=true;
+  cfg={...presets[scene.preset]};
+  if(!opt.nativeRange){cfg.view=opt.view;cfg.groundView=opt.groundView;}
+  if(!opt.adaptive)cfg.adaptive=0;
+  presetName=scene.preset;renderScale=groundRenderScale=1;qualityMs=qualityFrames=qualityFast=0;
+  expDay=true;expWeather=!!scene.weather;expedition.clock=scene.day;
+  worldWeather={kind:scene.weather||'Clear',strength:scene.weather ? .75:0,storm:0};cloudEntry=shock=0;weatherScan=Infinity;
+  townSearchKey=lmKey='';nearTown=nearLM=null;campaignMark=null;
+  yaw=scene.yaw;pitch=scene.pitch;roll=0;mode=scene.mode;cockpit=false;viewFocal=mode==='walk'?.90:1.25;groundReveal=1;groundZoom=0;
+  if(mode==='walk'){
+   pos=[scene.x,footGround(scene.x,scene.z)+1.72,scene.z];
+   const [x,z]=scene.park;park={p:[x,ground(x,z)+3,z],yaw};
+   landing={x:park.p[0],y:park.p[1],z:park.p[2],exit:{x:scene.x,z:scene.z}};
+   speed=target=0;
+  }else{
+   let y=flightSurface(scene.x,scene.z)+scene.agl;
+   for(let d=0;d<=700;d+=50)y=Math.max(y,flightSurface(scene.x+Math.sin(yaw)*d,scene.z+Math.cos(yaw)*d)+105);
+   pos=[scene.x,y,scene.z];speed=target=scene.speed;park=null;
+  }
+  airReset();weatherClock=0;windClock=0;
+  const p=mode==='walk'?pos.slice():[pos[0]-Math.sin(yaw)*35,pos[1]+14,pos[2]-Math.cos(yaw)*35];
+  photo={p,yaw,pitch,view:viewFocal};
+  const targetCfg={...cfg};
+  cfg.resolution=cfg.groundResolution=opt.warmResolution;cfg.adaptive=0;
+  auditState={scene,phase:'warm',targetCfg,minWarm:opt.minWarm,maxWarm:opt.maxWarm,frames:opt.frames,warm:0,samples:[],last:null,previous:null,ready:false};
+  keys={};expDistancePos=null;refreshRoute();start();
+  return {scene,config:targetCfg,warmResolution:opt.warmResolution,biome:names[region(scene.x,scene.z)],initial:pos.slice(),renderer:gl.getParameter(gl.RENDERER),vendor:gl.getParameter(gl.VENDOR),
+   adapter:(()=>{const ext=gl.getExtension('WEBGL_debug_renderer_info');return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null})(),contextAttributes:gl.getContextAttributes(),actualDpr:devicePixelRatio};
+ },
+ status(){const a=auditState;return a?{phase:a.phase,warm:a.warm,ready:a.ready,last:a.last,samples:a.samples.length}:null;},
+ begin(){
+  const a=auditState;if(a.phase!=='await-input')throw Error('Not warmed: '+a.phase);
+  cfg.resolution=a.targetCfg.resolution;cfg.groundResolution=a.targetCfg.groundResolution;cfg.adaptive=a.targetCfg.adaptive;
+  renderScale=groundRenderScale=1;qualityMs=qualityFrames=qualityFast=0;
+  if(a.scene.motion){photo=null;keys={};mouse=[0,0];airReset();}
+  a.phase='armed';a.previous=null;return {mode,pos:pos.slice(),riding};
+ },
+ mount(){toggleBike();return {mode,riding,pos:pos.slice(),notice:notice.textContent};},
+ go(){const a=auditState;if(a.phase!=='armed')throw Error('Not armed: '+a.phase);
+  if(a.scene.key){const key=a.scene.key,code=key==='Shift'?'ShiftLeft':'Key'+key.toUpperCase();window.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));}
+  a.phase='sample';return {mode,pos:pos.slice(),riding};},
+ result(){const a=auditState;return {phase:a.phase,ready:a.ready,warm:a.warm,warmData:a.warmData,last:a.last,samples:a.samples,glError:a.glError,image:a.image};}
+};
+"""
+
+def instrument(source,profile_sections=False):
+    marker = "loadLocation();requestAnimationFrame(frame);"
+    assert source.count(marker)==1, "Game entry point changed; review harness anchor"
+    source=source.replace(marker, HOOK + "\n" + marker)
+    marker="function frame(t){requestAnimationFrame(frame);"; assert source.count(marker)==1, "Render loop changed; review harness anchor"
+    source=source.replace(marker,marker+'if(auditState&&["await-input","armed","done"].includes(auditState.phase))return;')
+    marker="}else nextGroundFrame=0;"
+    assert source.count(marker)==1, "Frame gate changed; review harness anchor"
+    source=source.replace(marker,marker+"auditBegin(t);")
+    marker="let dt=Math.min(realDt,.075);"
+    assert source.count(marker)==1, "Simulation dt declaration changed; review harness anchor"
+    source=source.replace(marker,'let dt=auditState&&auditState.phase==="sample"?.05:Math.min(realDt,.075);')
+    marker="drawBloom(w,h,realDt);"
+    assert source.count(marker)==1, "Post render path changed; review harness anchor"
+    source=source.replace(marker,marker+"auditEnd(t,terrainLeaves,camera,scale,frameGround);")
+    if profile_sections:
+        source=source.replace("let auditState=null,auditFrameStart=0","let auditSections={},auditMark=0,auditState=null,auditFrameStart=0")
+        source=source.replace("auditFrameStart=performance.now();","auditFrameStart=performance.now();auditMark=auditFrameStart;auditSections={};")
+        source=source.replace("const now=performance.now(), data={","const now=performance.now(), data={sections:auditSections,")
+        upload=[("flushWorldStreaming(realDt*1000);","stream_upload")] if "flushWorldStreaming(realDt*1000);" in source else [("flushTerrain(realDt*1000);","terrain_upload"),("flushScenery();tick++;","scenery_upload")]
+        anchors=upload+[
+          ("updatePlanarReflection(camera,cf,cr,cu,fog,w,h,t/1000,realDt);","simulation_and_reflection"),
+          ("for(let n of roots)visit(n,true);","selection"),(("terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" if "terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" in source else "updateTerrainSeams(terrainLeaves,grounded);"),"seam"),
+          ("for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);","terrain_draw"),
+          ("drawStations(camera);","towns_stations"),("pruneFlightScenery();","scenery"),
+          ("drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);","clouds"),
+        ]
+        for anchor,key in anchors:
+            assert source.count(anchor)==1, "Profile section changed: "+key
+            source=source.replace(anchor,anchor+f"if(auditState){{auditSections.{key}=performance.now()-auditMark;auditMark=performance.now();}}")
+    return source
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self,*_): pass
+
+def summary(samples):
+    if len(samples)<2:return {}
+    dt=[s["frameMs"] for s in samples if s["frameMs"] and s["frameMs"]>0]
+    med=lambda key: round(statistics.median(s[key] for s in samples),2)
+    return {
+        "renderedIntervals":len(dt), "medianFrameMs":round(statistics.median(dt),2) if dt else None,
+        "p95FrameMs":round(sorted(dt)[math.ceil(len(dt)*.95)-1],2) if dt else None,
+        "medianSubmitMs":med("submitMs"),"medianDraws":med("draws"),
+        "medianSubmittedTriangles":med("triangles"),"medianTerrainLeaves":med("leaves"),
+        "medianMeshBytes":med("meshBytes"),"canvasSizes":sorted({f'{s["width"]}x{s["height"]}' for s in samples}),
+        "allLocalReady":all(s["groundReady"] if s["groundReady"] is not None else s["nearLeaf"] for s in samples),
+        "modeAndRide":sorted({f'{s["mode"]} / bike={s["riding"]}' for s in samples}),
+    }
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root",type=Path,default=Path.cwd());p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--scenes",nargs="*",choices=[s["id"] for s in SCENES],default=[s["id"] for s in SCENES])
+    p.add_argument("--width",type=int,default=480);p.add_argument("--height",type=int,default=270)
+    p.add_argument("--dpr",type=float,default=1)
+    p.add_argument("--min-warm",type=int,default=24);p.add_argument("--max-warm",type=int,default=100);p.add_argument("--warm-resolution",type=float,default=12)
+    p.add_argument("--frames",type=int,default=7);p.add_argument("--timeout",type=int,default=100)
+    p.add_argument("--native-range",action="store_true");p.add_argument("--adaptive",action="store_true")
+    p.add_argument("--view",type=float,default=35);p.add_argument("--ground-view",type=float,default=15)
+    p.add_argument("--hardware",action="store_true",help="Do not force SwiftShader; verify actual adapter in report")
+    p.add_argument("--profile-sections",action="store_true",help="Record CPU submission time by renderer section; not GPU timing")
+    args=p.parse_args();root=args.root.resolve();out=args.output.resolve();out.mkdir(parents=True,exist_ok=True)
+    original=(root/"dist/game.js").read_text(encoding="utf-8");bundle=instrument(original,args.profile_sections)
+    server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Quiet,directory=str(root)))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    results=[]
+    opts=dict(nativeRange=args.native_range,adaptive=args.adaptive,minWarm=args.min_warm,maxWarm=args.max_warm,frames=args.frames,warmResolution=args.warm_resolution,view=args.view,groundView=args.ground_view)
+    meta=dict(bundleSha256=hashlib.sha256(original.encode()).hexdigest(),viewport=[args.width,args.height],dpr=args.dpr,options=opts,
+        hardwareRequested=args.hardware,profileSections=args.profile_sections,timing="Rendered-frame intervals and main-thread submission times. Verify adapter; short streaming samples are not steady-state GPU benchmarks.")
+    try:
+      with sync_playwright() as pw:
+        chrome=os.getenv("SUNWARD_CHROME") or shutil.which("chromium")
+        flags=["--disable-dev-shm-usage"]
+        if not args.hardware:flags += ["--enable-unsafe-swiftshader","--use-angle=swiftshader"]
+        browser=pw.chromium.launch(executable_path=chrome,args=flags)
+        for scene in SCENES:
+          if scene["id"] not in args.scenes:continue
+          rec={"scene":scene,"errors":[],"consoleErrors":[],"failedRequests":[]}
+          page=browser.new_page(viewport={"width":args.width,"height":args.height},device_scale_factor=args.dpr)
+          page.on("pageerror",lambda error:(rec["errors"].append(str(error)),print(scene["id"],"pageerror:",str(error)[:200],flush=True)))
+          page.on("console",lambda m:rec["consoleErrors"].append({"text":m.text,"url":m.location.get("url","")}) if m.type=="error" else None)
+          page.on("requestfailed",lambda req:rec["failedRequests"].append({"url":req.url,"failure":req.failure}))
+          try:
+            page.route("**/dist/game.js",lambda route:route.fulfill(status=200,body=bundle,content_type="application/javascript"))
+            print("Loading",scene["id"],flush=True);page.goto(f"http://127.0.0.1:{server.server_port}/index.html",wait_until="domcontentloaded")
+            page.wait_for_function("!!window.sunwardRenderAudit",timeout=30000)
+            # User gesture unlocks normal game start, ordinary keydown handler is exercised below.
+            page.locator("#start").click(force=True)
+            rec["setup"]=page.evaluate("([s,o])=>sunwardRenderAudit.configure(s,o)",[scene,opts]);print("Warming",scene["id"],rec["setup"]["initial"],flush=True)
+            page.wait_for_function("sunwardRenderAudit.status()?.phase==='await-input'",timeout=args.timeout*1000,polling=250)
+            warm_status=page.evaluate("sunwardRenderAudit.status()")
+            rec["warmStatus"]=warm_status
+            print("Warm status",scene["id"],warm_status,flush=True)
+            # Retain readiness diagnostics even if the process is externally timed out.
+            (out/"render-audit.json").write_text(json.dumps({"meta":meta,"results":results+[{**rec,"pass":False,"partial":True}]},indent=2),encoding="utf-8")
+            page.evaluate("sunwardRenderAudit.begin()")
+            if scene.get("bike"):
+              print("Mounting",scene["id"],flush=True)
+              rec["mount"]=page.evaluate("sunwardRenderAudit.mount()");print("Mounted",rec["mount"],flush=True)
+            rec["start"]=page.evaluate("sunwardRenderAudit.go()");print("Sampling",scene["id"],rec["start"],flush=True)
+            page.wait_for_function("sunwardRenderAudit.status()?.phase==='done'",timeout=args.timeout*1000,polling=250)
+            raw=page.evaluate("sunwardRenderAudit.result()")
+            if raw.get("image") and raw["image"].startswith("data:image/png;"):
+              (out/(scene["id"]+".png")).write_bytes(base64.b64decode(raw.pop("image").split(",",1)[1]))
+            rec.update(raw);rec["summary"]=summary(rec["samples"])
+            localFailures=[r for r in rec["failedRequests"] if r["url"].startswith(f"http://127.0.0.1:{server.server_port}/") and not r["url"].endswith("favicon.ico")]
+            local_console=[e for e in rec["consoleErrors"] if not e["url"].startswith("https://sdk.crazygames.com/")]
+            rec["pass"]=not rec["errors"] and not local_console and not localFailures and rec["glError"]==0 and not any(s["crashed"] or s["tumble"] for s in rec["samples"])
+            if scene.get("bike"):rec["pass"]=rec["pass"] and any(s["riding"] for s in rec["samples"])
+          except Exception as exc:
+            rec["pass"]=False;rec["error"]=str(exc)[:500]
+            try:rec["status"]=page.evaluate("window.sunwardRenderAudit?.status()")
+            except Exception:pass
+          finally:
+            results.append(rec)
+            print(scene["id"],json.dumps({"pass":rec["pass"],"ready":rec.get("ready"),"summary":rec.get("summary"),"error":rec.get("error"),"errors":rec.get("errors"),"failedRequests":rec.get("failedRequests")}),flush=True)
+            (out/"render-audit.json").write_text(json.dumps({"meta":meta,"results":results},indent=2),encoding="utf-8")
+            page.close()
+        browser.close()
+    finally:server.shutdown()
+    print("Report:",out/"render-audit.json",flush=True)
+    if not all(r["pass"] for r in results):raise SystemExit(1)
+if __name__=="__main__":main()

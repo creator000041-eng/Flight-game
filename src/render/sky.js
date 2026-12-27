@@ -95,6 +95,20 @@ float profile=1.-z*z*.60;// Per-fragment grazing fade prevents the nearby slice 
 const cloudProgram=gl.createProgram();gl.attachShader(cloudProgram,shader(gl.VERTEX_SHADER,cloudVS));gl.attachShader(cloudProgram,shader(gl.FRAGMENT_SHADER,cloudFS));gl.linkProgram(cloudProgram);if(!gl.getProgramParameter(cloudProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(cloudProgram));const cloudA=gl.getAttribLocation(cloudProgram,'corner'),cloudU={};for(const n of ['eye','forward','right','up','fog','aspect','focal','level','angle','center','radii','phase','flightSpeed','slice','kind','opacity','fade','rise','dayLight','lightAxis'])cloudU[n]=gl.getUniformLocation(cloudProgram,n);const cloudBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,cloudBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,-1,1,1,-1,1]),gl.STATIC_DRAW);
 // Stable, sparse weather cells. Cloud bases and dimensions vary independently by formation.
 function cloudRandom(x,z,k){let n=Math.imul(x+Math.imul(k,317),374761393)^Math.imul(z-Math.imul(k,911),668265263);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;}
+// Weather cells used to switch from .38 to .82 occupancy and replace the
+// entire cloud type as soon as one noise threshold was crossed. Keep each
+// formation's identity deterministic, and fade additional cloudy-weather
+// formations in/out over a continuous weather interval.
+function cloudWeatherProfile(high,seed,choice,weather){
+ const t=clamp((weather-.56)/.28,0,1),wet=t*t*(3-2*t);
+ // Centre the opacity ramp so the expected coverage matches the old
+ // .38/.82 (low deck) and .52 (high deck) occupancy.
+ const chance=high?.5575:.4175+.44*wet;
+ const u=clamp((chance-seed)/.075,0,1);
+ const presence=u*u*(3-2*u);
+ const kind=high?2:seed>.38?(choice<.64?4:1):choice<.46?0:choice<.64?1:choice<.83?2:choice<.94?3:4;
+ return {kind,presence,wet};
+}
 let cloudLastTime=null;
 function cloudEnvelope(s,camera){
  const dx=camera[0]-s.x,dz=camera[2]-s.z,c=Math.cos(s.angle),sn=Math.sin(s.angle);
@@ -111,13 +125,17 @@ function advanceCloudVeil(previous,target,seconds){
 function drawClouds(camera,cf,cr,cu,fog,aspect,time){
  const elapsed=cloudLastTime===null?.016:Math.max(0,time-cloudLastTime);cloudLastTime=time;
  if(swim||!cfg.clouds||(onGround()&&!cfg.groundClouds)){cloudEntry=0;return;}let cell=22000,range=Math.min(100000,Math.max(35000,(onGround()?cfg.groundView:cfg.view)*1000)),windX=time*7,windZ=time*2.4,ix=Math.floor((camera[0]-windX)/cell),iz=Math.floor((camera[2]-windZ)/cell),nr=Math.ceil((range+17000)/cell),systems=[],cone=Math.hypot(1,aspect)/viewFocal;for(let j=iz-nr;j<=iz+nr;j++)for(let i=ix-nr;i<=ix+nr;i++)for(let high=0;high<2;high++){
-let R=k=>cloudRandom(i,j,k+high*101);let localWeather=!high&&expWeather?noise((i+.5)*cell/28000+expedition.clock*2,(j+.5)*cell/28000-expedition.clock*1.5):0;if(R(0)>(high?.52:localWeather>.70?.82:.38))continue;let x=(i+.12+.76*R(1))*cell+windX,z=(j+.12+.76*R(2))*cell+windZ,choice=R(3),kind=high?2:localWeather>.76?4:localWeather>.66?1:choice<.46?0:choice<.64?1:choice<.83?2:choice<.94?3:4,base,thick,rx,rz,opacity;
+let R=k=>cloudRandom(i,j,k+high*101);let localWeather=!high&&expWeather?noise((i+.5)*cell/28000+expedition.clock*2,(j+.5)*cell/28000-expedition.clock*1.5):0;
+const profile=cloudWeatherProfile(high,R(0),R(3),localWeather);
+if(profile.presence<.006)continue;
+let x=(i+.12+.76*R(1))*cell+windX,z=(j+.12+.76*R(2))*cell+windZ,kind=profile.kind,base,thick,rx,rz,opacity;
 // Cumulus, stratus, cirrus, altocumulus, cumulonimbus.
 if(kind===0){base=950+R(4)*1900;thick=450+R(5)*1400;rx=2200+R(6)*4500;rz=rx*(.65+.35*R(7));opacity=.78;}
 else if(kind===1){base=450+R(4)*1000;thick=100+R(5)*260;rx=7000+R(6)*8000;rz=rx*(.35+.4*R(7));opacity=.43;}
 else if(kind===2){base=7200+R(4)*6000;thick=70+R(5)*220;rx=6500+R(6)*12000;rz=rx*(.10+.24*R(7));opacity=.27+R(10)*.13;}
 else if(kind===3){base=2600+R(4)*3000;thick=250+R(5)*550;rx=3500+R(6)*5500;rz=rx*(.55+.35*R(7));opacity=.48;}
 else{base=1300+R(4)*1200;thick=2000+R(5)*2800;rx=4200+R(6)*4700;rz=rx*(.7+.3*R(7));opacity=.75;}
+opacity*=profile.presence*(high?1:1+.12*profile.wet);
 let dx=x-camera[0],dz=z-camera[2],dy=base+thick*.5-camera[1];
 let dist=Math.hypot(dx,dy,dz),rad=1.32*Math.max(rx,rz)+thick;
 if(dist>range+rad)continue;
@@ -126,12 +144,12 @@ let angle=R(8)*6.283,depth=dx*cf[0]+dy*cf[1]+dz*cf[2];
 if(depth+rad<0 || Math.hypot(dx-cf[0]*depth,dy-cf[1]*depth,dz-cf[2]*depth)>
    Math.max(0,depth)*cone+rad*Math.hypot(1,cone))continue;
 let fade=1-Math.max(0,Math.min(1,(dist-range*.72)/(range*.28+rad)));
-systems.push({x,z,base,thick,rx,rz,kind,opacity,angle,phase:R(9)*200,dist,fade});
+systems.push({x,z,base,thick,rx,rz,kind,opacity,angle,phase:R(9)*200,dist,fade,presence:profile.presence});
 }
 let inside=0;
 for(const s of systems){
  if(Math.abs(camera[1]-(s.base+s.thick*.5))>s.thick*.65)continue;
- inside=Math.max(inside,cloudEnvelope(s,camera));
+ inside=Math.max(inside,cloudEnvelope(s,camera)*s.presence);
 }
 cloudEntry=advanceCloudVeil(cloudEntry,inside,elapsed);
 systems.sort((a,b)=>a.dist-b.dist);let cq=onGround()&&cfg.groundClouds===1?0:cfg.quality;let layers=[];

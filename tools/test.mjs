@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 process.argv.push('--check')
 await import('./build.mjs')
+await import('./build-platform-test.mjs')
 
 const game = readFileSync('dist/game.js','utf8')
 const page = readFileSync('index.html','utf8')
@@ -65,6 +66,16 @@ const distantTile={x:0,z:0,k:'far:0,0',size:480,segments:20,epoch:1}
 const distant=scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:null,kind:'distant'})
 assert.equal(distant.colliders.length,0)
 assert.deepEqual(scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:null,kind:'distant'}).vertices,distant.vertices)
+// Actual worker bounds enclose the whole generated flight tile including
+// foliage beyond tile edges, not merely the tile's nominal footprint.
+const forestTile={x:12,z:16,k:'12,16',size:480,segments:20,epoch:1}
+const forestBounds=scenery({tile:forestTile,cfg,epoch:2,key:forestTile.k,landing:null,kind:'flight'})
+assert.ok(forestBounds.vertices.length&&forestBounds.bounds?.length===6)
+for(let i=0;i<forestBounds.vertices.length;i+=6){
+ const point=[forestBounds.vertices[i]+forestBounds.x0,forestBounds.vertices[i+1],forestBounds.vertices[i+2]+forestBounds.z0]
+ for(let axis=0;axis<3;axis++)assert.ok(point[axis]>=forestBounds.bounds[axis]&&point[axis]<=forestBounds.bounds[axis+3])
+}
+
 // The art profiles vary dimensions within the same topology. Tall redwoods,
 // wind-shaped coast trees and golden aspen each retain their tree budget.
 for(const type of [1,4,17,30,67,69,73,82,90,97,99]){
@@ -116,7 +127,7 @@ console.log('Distant tree silhouette and quality budget checks passed.')
 const vectorSource=readFileSync('src/core/vectors.js','utf8')
 const artContext={}
 runInNewContext(vectorSource.slice(vectorSource.indexOf('function artMaterial')),artContext)
-for(const id of [14,16,18,20,22,24,26]){
+for(const id of [14,16,18,20,22,24,26,30,32,34,36,38,40,42,44,46,48]){
  const c=artContext.artMaterial(id,[.53,.38,.21]);
  for(const gain of [.65,.8,1,1.6]){
   const shaded=artContext.artShade(c,gain)
@@ -224,7 +235,7 @@ console.log('Terrain cavity and foundation contact checks passed.')
 // Exercise the real quadtree presentation branch for split, merge and
 // grounding, not just the interpolation helper.
 const frameSource=readFileSync('src/core/frame.js','utf8')
-const frameLod=frameSource.slice(frameSource.indexOf('let terrainTransitions=0;'),frameSource.indexOf('\nlet roots='))
+const frameLod=frameSource.slice(frameSource.indexOf('let terrainLeaves=[];'),frameSource.indexOf('\nlet roots='))
 const parent={x:0,z:0,size:1920,dist:1000,cx:960,cz:960,k:'0,0,1920'}
 const chunksLod=new Map(),events=[]
 let currentMask=0
@@ -240,7 +251,7 @@ const lodFrameContext={
 }
 chunksLod.set(parent.k,{id:'parent'})
 for(let z=0;z<2;z++)for(let x=0;x<2;x++)chunksLod.set(makeNode(x,z,960).k,{id:'child'})
-runInNewContext(frameLod+';function drawTest(tile){terrainTransitions=0;visit(tile,true)}',lodFrameContext)
+runInNewContext(frameLod+';function drawTest(tile){terrainTransitions=0;terrainLeaves.length=0;visit(tile,true);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask)}',lodFrameContext)
 lodFrameContext.drawTest(parent)
 assert.equal(events.length,5)
 assert.ok(events[0][1]<0&&events.slice(1).every(e=>e[1]===-events[0][1]))
@@ -413,6 +424,15 @@ const riverMesh=hydrology.buildTerrain(-139,46,40,960).water;
 assert.ok(riverMesh.length>0&&riverMesh.some((v,i)=>i%6===5&&v>=2),'River mesh lost packed flow maps');
 const lakeMesh=hydrology.buildTerrain(7,8,40,960).water;
 assert.ok(lakeMesh.length>0&&lakeMesh.every((v,i)=>i%6!==5||v<1),'Lake acquired a false current');
+// Ocean displacement belongs to the renderer. Keep physics at mean sea level
+// and ensure no inland water can trigger the packed ocean tag.
+const seaMesh=hydrology.buildTerrain(-219,93,20,960).vertices
+for(let i=0;i<21*21*6;i+=6){
+  assert.equal(seaMesh[i+1],0)
+  assert.equal(Math.floor(-seaMesh[i+3]),102)
+  assert.ok(Math.abs(-seaMesh[i+3]-102-.055)<1e-5)
+}
+for(const mesh of [riverMesh,lakeMesh])assert.ok(mesh.every((v,i)=>i%6!==3||v>=-1))
 const boundary=-139*960
 function riverSeam(i,segments){
   const {water}=hydrology.buildTerrain(i,46,segments,960)
@@ -501,7 +521,7 @@ runInNewContext(readFileSync('src/render/lights.js','utf8')+`
  assert.ok(haloData[4]>day);
  assert.equal(haloData[0],-144);
  assert.equal(haloData[2],-19);
- const pos=camera,progress={skin:'stock'},air={spool:.5},nozzleSpan=new Map([['stock',3]]);
+ const pos=camera,air={spool:.5},selectedRelicAirframe=()=> 'stock',relicShipExhausts=()=>[-3,3].map(x=>({x,y:.05,r:1.02,back:-9.48}));
  let mode='landed';
  const emit=()=>queueExhaust([1,0,0],[0,1,0],[0,0,1],camera);
  emit();assert.equal(haloCount,50);
@@ -513,5 +533,35 @@ runInNewContext(readFileSync('src/render/lights.js','utf8')+`
 console.log('Runway and engine light placement passed.')
 
 await import('./particles-test.mjs')
+await import('./terrain-materials-test.mjs')
+await import('./terrain-style-test.mjs')
+await import('./terrain-seams-test.mjs')
+await import('./seam-streaming-test.mjs')
+await import('./terrain-biome-test.mjs')
+await import('./scenery-budget-test.mjs')
+await import('./streaming-stutter-test.mjs')
+await import('./resolution-audit-test.mjs')
+await import('./lighting-audit-test.mjs')
+await import('./water-atmosphere-test.mjs')
+await import('./weather-particles-test.mjs')
 
 await import('./lumen-art-test.mjs')
+
+await import('./fleet-test.mjs')
+await import('./equipment-materials-test.mjs')
+
+
+await import('./imported-models-test.mjs')
+
+await import('./dev-yard-test.mjs')
+await import('./dev-review-test.mjs')
+
+await import('./tree-asset-slots-test.mjs')
+
+await import('./hero-tree-test.mjs')
+
+await import('./tree-variety-test.mjs')
+await import('./ground-variety-test.mjs')
+await import('./asset-audit-test.mjs')
+await import('./settlement-variety-test.mjs')
+await import('./landmark-variety-test.mjs')

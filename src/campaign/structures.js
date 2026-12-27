@@ -18,31 +18,69 @@ function stationBlocked(x,z,bottom=-Infinity,pad=.42){
  }
  return false;
 }
+// The same service buildings have local construction styles. Colors and
+// roof profiles change, not their foundations, entrances or clearances.
+function stationArtStyle(s){
+ if(s===stations.mesa||s===stations.bluff)return {wall:[.63,.46,.29],roof:[.46,.25,.16],trim:[.84,.73,.55],door:[.23,.33,.29],rise:.72,canopy:[.45,.32,.18]};
+ if(s.sea||s===stations.delta)return {wall:[.60,.69,.64],roof:[.15,.35,.38],trim:[.72,.82,.75],door:[.16,.35,.40],rise:1.45,canopy:[.11,.38,.40]};
+ if(s.y>1900||s.weather)return {wall:[.37,.42,.44],roof:[.33,.40,.46],trim:[.79,.81,.82],door:[.53,.30,.17],rise:2,canopy:[.31,.40,.45]};
+ if(s.ruins)return {wall:[.57,.51,.40],roof:[.31,.29,.23],trim:[.78,.68,.48],door:[.23,.41,.37],rise:1.05,canopy:[.28,.38,.31]};
+ return {wall:[.47,.33,.22],roof:[.39,.31,.23],trim:[.72,.64,.46],door:[.15,.37,.34],rise:1.75,canopy:[.22,.35,.27]};
+}
+// Distinct boardwalk materials retain the exact graded riding lane.
+function bridgeArt(s){
+ if(s===stations.braid)return {deck:[.48,.40,.30],edge:[.28,.36,.36],joint:[.67,.59,.42],tag:18};
+ if(s===stations.saddle)return {deck:[.49,.49,.43],edge:[.26,.34,.38],joint:[.68,.68,.61],tag:30};
+ if(s===stations.pass)return {deck:[.55,.46,.34],edge:[.33,.29,.23],joint:[.74,.64,.48],tag:26};
+ return {deck:[.51,.34,.19],edge:[.28,.23,.18],joint:[.72,.55,.31],tag:18};
+}
+function ruinArt(s){
+ if(s===stations.reef)return {stone:[.73,.72,.58],base:[.40,.53,.48],trim:[.31,.48,.43],accent:[.70,.61,.39],courses:6};
+ if(s===stations.archive)return {stone:[.69,.49,.31],base:[.41,.32,.24],trim:[.58,.36,.24],accent:[.86,.67,.38],courses:5};
+ return {stone:[.49,.52,.51],base:[.27,.32,.34],trim:[.29,.47,.44],accent:[.74,.62,.35],courses:7};
+}
+function timberCrossing(s,leg){return leg===5||leg===6||s===stations.braid&&leg===9;}
 function makeStation(s,detail,lights=false,submerged=false){
  const arr=[],{block,quad,column}=geometryBuilder(arr);
- const slate=[.12,.18,.21],iron=[.26,.34,.37],ash=[.68,.72,.70],chalk=[.9,.87,.75],
-   rust=[.81,.29,.09],amber=[1,.65,.19],wood=[.44,.28,.17],sea=[.08,.41,.43],glass=[.12,.26,.32];
- const y=s.y;
+ const slate=artMaterial(32,[.12,.18,.21]),iron=artMaterial(30,[.26,.34,.37]),ash=artMaterial(30,[.68,.72,.70]),chalk=[.9,.87,.75],
+   rust=artMaterial(32,[.81,.29,.09]),amber=[1,.65,.19],wood=artMaterial(18,[.44,.28,.17]),sea=artMaterial(32,[.08,.41,.43]),glass=[.12,.26,.32];
+ const y=s.y,style=stationArtStyle(s);
  const box=(x,b,z,w,h,d,c)=>block(x,y+b,z,w,h,d,c);
  const pole=(x,b,z,r,h,c,r2=r)=>column(x,y+b,z,r,h,r2,c,8);
  function house(x,b,z,w,d,roof){
+  const rise=style.rise,wall=artMaterial(18,style.wall),frame=artMaterial(s.sea||s.weather||s.y>1900?48:46,style.trim),rim=frame;
   box(x,b-.9,z,w,1.35,d,iron);
-  box(x,b+.45,z,w,3.7,d,artMaterial(18,wood));
+  box(x,b+.45,z,w,3.7,d,wall);
   for(const side of [-1,1]){
    const a=[x-w-.6,y+b+4,z+side*(d+.6)],c=[x+w+.6,y+b+4,z+side*(d+.6)];
-   quad(a,c,[c[0],y+b+6,z],[a[0],y+b+6,z],artMaterial(16,roof));
+   quad(a,c,[c[0],y+b+4+rise,z],[a[0],y+b+4+rise,z],artMaterial(16,roof));
    const ex=x+side*w;
-   tri(arr,[ex,y+b+4,z-d],[ex,y+b+4,z+d],[ex,y+b+6,z],artMaterial(18,wood));
+   tri(arr,[ex,y+b+4,z-d],[ex,y+b+4,z+d],[ex,y+b+4+rise,z],wall);
    if(detail){
-    box(x+side*w*.58,b+1.55,z-d-.09,w*.23,1.5,.09,slate);
-    for(const k of [-1,1])box(x+side*w*.58+k*w*.105,b+1.68,z-d-.2,w*.092,1.22,.04,artMaterial(24,[.78,.56,.28]));
-    box(x+side*(w-.18),b,z-d-.05,.14,4.12,.13,slate);
+    // The visible front and end elevations get trim, divided glazing,
+    // and a slim fascia. All decorations hug existing wall/roof faces.
+    box(x+side*w*.58,b+1.55,z-d-.09,w*.23,1.5,.09,artRetag(48,slate));
+    for(const k of [-1,1])box(x+side*w*.58+k*w*.105,b+1.68,z-d-.2,w*.092,1.22,.04,artMaterial(24,[.43,.59,.59]));
+    box(x+side*(w-.18),b+.45,z-d-.05,.14,3.6,.05,frame);
+    box(x+side*(w+.03),b+1.7,z,d*.025,1.35,d*.23,frame);
+    box(x+side*(w+.063),b+1.81,z,.018,1.10,d*.19,artMaterial(24,glass));
+    box(x+side*(w+.081),b+1.81,z,.015,1.10,.045,frame);
+    box(x,b+3.9,z+side*(d+.58),w+.58,.13,.035,rim);
+    for(let j=-2;j<=2;j++){
+     const px=x+j*w*.36,rz=z+side*(d+.57);
+     // Seam ribbons sit just above the sloping surface, not in the air.
+     quad([px-.035,y+b+4.02,rz],[px+.035,y+b+4.02,rz],[px+.035,y+b+4+rise+.025,z],[px-.035,y+b+4+rise+.025,z],artShade(artMaterial(16,roof),.73));
+    }
    }
   }
-  box(x,b+.38,z-d-.1,1,2.7,.12,artMaterial(18,sea));
+  box(x,b+.38,z-d-.1,1,2.7,.12,artMaterial(18,style.door));
   box(x,b-.24,z-d-.65,1.45,.7,.55,wood);
   box(x+w*.6,b+4,z+1,.45,2.4,.4,iron);
-  if(detail)for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,[.32,.21,.14]);
+  if(detail){
+   box(x,b+3.12,z-d-.17,1.17,.16,.11,frame);
+   for(const k of [-1,1])box(x+k*1.10,b+.4,z-d-.18,.055,2.72,.04,frame);
+   for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,artShade(artMaterial(46,style.wall),.75));
+  }
  }
  function crate(x,b,z,w){
   box(x,b,z,w,w*1.6,w*.8,rust);
@@ -61,7 +99,7 @@ function makeStation(s,detail,lights=false,submerged=false){
  if(submerged)return arr;
  if(s.rescue){
   // Broken courier plane with a sheared wing, exposed ribs and a trail of debris.
-  box(-34,.15,32,4.8,1.45,1.45,ash);box(-32,1.51,32,1.7,.88,1.25,glass);
+  box(-34,.15,32,4.8,1.45,1.45,ash);box(-32,1.51,32,1.7,.88,1.25,artMaterial(24,glass));
   box(-38,1.5,32,.8,2.2,.18,rust);
   for(const i of [-1,1]){
    const tip=32+(i<0?-2.6:9);
@@ -71,8 +109,8 @@ function makeStation(s,detail,lights=false,submerged=false){
   for(let k=0;k<8;k++)box(-39+k*1.25,.21,30.54,.08,1.3,.09,iron);
   for(let j=0;j<12;j++)box(-29+j*3,-.01,33+Math.sin(j*9)*2,.26,.23,.17,j%3?iron:rust);
   // A-frame bivouac beside the injured courier.
-  for(const i of [-1,1])quad([41+i*3,y,37],[41+i*3,y,43],[41,y+3,43],[41,y+3,37],i<0?rust:amber);
-  tri(arr,[38,y,43],[44,y,43],[41,y+3,43],wood);
+  for(const i of [-1,1])quad([41+i*3,y,37],[41+i*3,y,43],[41,y+3,43],[41,y+3,37],artMaterial(36,i<0?[.81,.29,.09]:amber));
+  tri(arr,[38,y,43],[44,y,43],[41,y+3,43],artMaterial(36,[.44,.28,.17]));
   crate(36,0,36,.82);pole(38,0,36,.16,1.2,ash);
   return arr;
  }
@@ -90,7 +128,7 @@ function makeStation(s,detail,lights=false,submerged=false){
    box(x,3.36,38.6,1.9,.13,.56,iron);
   }
   box(28,.9,40,1.54,.22,1.2,iron);
-  for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,amber);
+  for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,artMaterial(44,amber));
  }
  if(s.strip){
   box(0,-.45,0,runwayHalfLength,.56,18,artMaterial(22,[.20,.23,.24]));
@@ -121,32 +159,33 @@ function makeStation(s,detail,lights=false,submerged=false){
    box(i*20,.11,0,.25,.04,18,amber);
   }
  }
- house(-12,0,44,7,5,s===stations.aspen?sea:rust);
+ house(-12,0,44,7,5,style.roof);
  box(-54,-.2,34,2,2.7,1.5,iron);
- box(-54,.08,32.4,1.9,.58,.16,amber);
- for(let i=-3;i<=3;i++)box(-54+i*.43,.92,32.45,.09,1.2,.08,slate);
+ box(-54,.08,32.4,1.9,.58,.16,artMaterial(48,amber));
+ for(let i=-3;i<=3;i++)box(-54+i*.43,.92,32.45,.09,1.2,.08,artRetag(44,slate));
  // Segmented radio tower with signal cabinet and aerial.
- for(let i=0;i<8;i++)pole(-30,i*2,36,.5-i*.04,2,i%2?chalk:rust,.46-i*.04);
+ for(let i=0;i<8;i++)pole(-30,i*2,36,.5-i*.04,2,i%2?artMaterial(32,chalk):rust,.46-i*.04);
  box(-30,0,36,1.4,2.2,1.3,slate); box(-30,1,34.68,.83,.82,.06,sea);
  for(let k=0;k<3;k++)box(-30,11+k*1.7,36,2.4-k*.55,.13,.12,ash);
  box(-30,16,36,.23,.46,.23,amber);
  // Freight platform, rain canopy, pallet stacks and bicycle rack.
- box(28,-.5,41,7,1.28,4,wood);box(28,5,41,7.6,.28,4.6,sea);
+ box(28,-.5,41,7,1.28,4,wood);box(28,5,41,7.6,.28,4.6,artMaterial(32,style.canopy));
  for(const side of [-1,1]){
   for(const z of [37.3,44.7])box(28+side*6.55,.7,z,.16,4.4,.16,iron);
   crate(28+side*4.3,.8,40,1.31);
  }
  box(28,.7,36.98,7,.23,.09,amber);
+ if(detail)for(const side of [-1,1])box(28,5.05,41+side*4.61,7.55,.16,.045,artMaterial(48,style.trim));
  for(let i=-2;i<=2;i++)box(10+i*.91,0,41,.06,1.1,.55,iron);
  box(10,1,41,2,.12,.62,sea);
  if(detail){
   for(let k=0;k<5;k++)box(24+k*2,.76,36.84,.28,.17,.05,slate);
-  for(let k=0;k<6;k++)box(-31+k*.36,1.32,34.59,.10,.19,.04,k%3?amber:chalk);
+  for(let k=0;k<6;k++)box(-31+k*.36,1.32,34.59,.10,.19,.04,artMaterial(42,k%3?amber:chalk));
  }
  if(s.trail){
   const trailDirt=artMaterial(20,geologyColor(region(s.x,s.z),[.47,.35,.22],.32));
   const [x,b,z]=s.trail.at(-1);
-  house(x,b,z+10,5,4,rust);
+  house(x,b,z+10,5,4,style.roof);
   for(const [i,[a,h,c]] of s.trail.entries()){
    const [sx,sy,sz]=s.signs[i];
    box(sx,sy-.55,sz,.21,2.7,.21,wood);
@@ -155,50 +194,101 @@ function makeStation(s,detail,lights=false,submerged=false){
    if(!i)continue;
    const [px,ph,pz]=s.trail[i-1],dx=a-px,dz=c-pz,len=Math.hypot(dx,dz);
    const v=(t,r,dh)=>[px+t*dx-r*dz/len,y+lerp(ph,h,t)+dh,pz+t*dz+r*dx/len];
-   const planks=detail&&(i===5||i===6||s===stations.braid&&i===9);
-   if(planks)for(const sign of [-1,1]){
-    const edge=sign*2.7;
-    quad(v(0,edge,-1),v(1,edge,-1),v(1,edge,.09),v(0,edge,.09),slate);
-    for(let k=0;k<7;k++){
-     const t=k/7;
-     box(px+t*dx-edge*dz/len,lerp(ph,h,t)-.5,pz+t*dz+edge*dx/len,.11,.7,.11,ash);
+   const planks=timberCrossing(s,i);
+   if(planks){
+    const style=bridgeArt(s),deck=artMaterial(style.tag,style.deck);
+    // Continuous deck in both LODs, with finer plank strips only close up.
+    // Never lift the riding surface or add a collision-free upright railing.
+    for(const sign of [-1,1]){
+     const edge=sign*2.7,inner=sign*2.42;
+     quad(v(0,edge,-.78),v(1,edge,-.78),v(1,edge,.065),v(0,edge,.065),artMaterial(style.tag,style.edge));
+     quad(v(0,inner,.071),v(1,inner,.071),v(1,edge,.071),v(0,edge,.071),artMaterial(style.tag,style.edge));
+     if(detail)for(let k=0;k<7;k++){
+      const t=(k+.5)/7;
+      box(px+t*dx-edge*dz/len,lerp(ph,h,t)-.54,pz+t*dz+edge*dx/len,.10,.60,.10,style.joint);
+     }
     }
-   }
-   const n=planks?Math.ceil(len/1.5):1;
-   for(let j=0;j<n;j++){
-    const start=j/n,end=(j+(planks?.96:1))/n;
-    quad(v(start,-2.7,.07),v(end,-2.7,.07),v(end,2.7,.07),v(start,2.7,.07),
-      planks?artMaterial(18,j%2?wood:[.53,.37,.23]):trailDirt);
-   }
+    const n=detail?Math.ceil(len/1.35):1;
+    for(let j=0;j<n;j++){
+     const start=j/n,end=(j+1)/n;
+     quad(v(start,-2.42,.07),v(end,-2.42,.07),v(end,2.42,.07),v(start,2.42,.07),
+      artShade(deck,detail?.85+.30*hash(i*17+j,s.x):1));
+     if(detail){const seam=Math.min(end,start+.035/len);
+      quad(v(start,-2.42,.077),v(seam,-2.42,.077),v(seam,2.42,.077),v(start,2.42,.077),style.edge);
+     }
+    }
+    for(const t of [.015,.975]){
+     const end=Math.min(1,t+.23/len);
+     quad(v(t,-2.7,.083),v(end,-2.7,.083),v(end,2.7,.083),v(t,2.7,.083),style.joint);
+    }
+   }else quad(v(0,-2.7,.07),v(1,-2.7,.07),v(1,2.7,.07),v(0,2.7,.07),trailDirt);
+
   }
  }
  if(s.ruins){
+  const r=ruinArt(s),stone=artMaterial(26,r.stone),joint=artMaterial(26,r.base);
   for(const x of [-20,20]){
-   for(let j=0;j<5;j++)box(x,j*1.4,-32,1.6-j*.12,1.38,1.6-j*.12,chalk);
-   box(x,7,-32,1.75,.55,1.75,iron);
-   for(let i=0;i<(x<0?3:5);i++)box(x,1+i*.33,-30.54,.5,.12,.15,sea);
+   box(x,0,-32,1.73,.47,1.73,joint);
+   // Distinct courses, weathered masonry and capped corner pillars. The
+   // overall height and footprint match the original solid columns.
+   for(let j=0;j<r.courses;j++){
+    const h=6.53/r.courses,b=.47+j*h,w=1.60-j/r.courses*.49;
+    box(x,b,-32,w,h-.037,w,artShade(stone,.88+.22*hash(x+j,s.z)));
+    box(x,b+h-.037,-32,w-.028,.037,w-.028,joint);
+    if(detail){
+     const side=x<0?1:-1,face=-32+w+.008;
+     box(x+side*w*.28,b+.16,face,.045,h*.58,.014,r.trim);
+     if(j%2===0)box(x,b+h*.60,face,w*.31,.063,.016,r.accent);
+    }
+   }
+   box(x,7,-32,1.75,.55,1.75,joint);
+   if(detail)box(x,7.28,-32,1.74,.13,1.74,r.accent);
   }
-  for(const x of [-3,3])box(x,0,-33,1,5,1.5,chalk);
-  box(0,5,-33,4.2,1.1,1.65,iron);
+  for(const x of [-3,3]){
+   for(let j=0;j<5;j++)box(x,j,-33,1,.963,1.5,artShade(stone,.87+.13*hash(x,j)));
+   if(detail)for(let j=0;j<4;j++)box(x,.58+j*1.1,-31.49,.67,.11,.021,j%2?r.trim:r.accent);
+  }
+  box(0,5,-33,4.2,1.1,1.65,joint);
+  box(0,5.68,-33,4.18,.15,1.65,stone);
+  if(detail)for(let j=-4;j<=4;j++){
+   box(j*.84,5.22,-31.344,.31,.31,.012,j%2?r.accent:r.trim);
+   box(j*.84,5.55,-31.344,.32,.06,.012,r.stone);
+  }
   if(s!==stations.vault){
    box(0,0,-33,2,5,1.15,slate);
-   box(0,1,-31.8,.55,.9,.15,amber);
+   for(const x of [-1.35,0,1.35])box(x,.39,-31.84,.055,4.32,.018,artMaterial(44,r.trim));
+   box(0,1,-31.8,.55,.9,.15,artMaterial(44,amber));
+   if(detail)box(0,2.3,-31.81,1.21,.13,.026,r.accent);
   }
  }
+
  if(s===stations.vault)atlasRoom(box,quad,y,detail);
  if(s.lens)fieldTelescope(box,pole,quad,y,detail);
  return arr;
 }
-let personSite=null,stationMeshes=new Map(),freightMesh=null,signalMesh=null,personMesh=null,canopyMesh=null;
+let personSite=null,stationMeshes=new Map(),freightMeshes=new Map(),signalMesh=null,personMesh=null,canopyMesh=null;
+function freightGeometry(load){
+ const a=[],{block:B}=geometryBuilder(a),ink=artMaterial(30,[.22,.26,.28]),white=[.85,.88,.81];
+ const medicine=load==='Medicine',beacon=load==='Beacon',charts=load==='River charts'||/chart/i.test(load);
+ const body=medicine?[.68,.26,.20]:beacon?[.84,.57,.19]:charts?[.34,.48,.46]:[.40,.50,.47];
+ B(0,-1.62,-.6,1.35,.94,1.67,artMaterial(32,body));
+ for(const z of [-1.9,.72])B(0,-1.66,z,1.42,1.07,.105,ink);
+ for(const side of [-1,1]){
+  B(side*1.34,-1.52,-.6,.045,.14,1.55,ink);
+  B(side*1.34,-.87,-.6,.045,.13,1.55,ink);
+  B(side*1.39,-1.25,-.6,.018,.26,.52,white);
+  if(medicine){
+   B(side*1.411,-1.21,-.6,.012,.16,.38,[.74,.18,.13]);
+   B(side*1.412,-1.29,-.6,.012,.32,.10,[.74,.18,.13]);
+  }else for(let k=0;k<4;k++)B(side*1.411,-1.22,-.96+k*.2,.012,.11,.052,ink);
+ }
+ return a;
+}
 function drawFreight(){
  if(!campaignOn()||!operation().load||operation().load==='Courier')return;
- if(!freightMesh){
-  const a=[],{block}=geometryBuilder(a);
-  block(0,-1.62,-.6,1.35,.94,1.67,[.87,.33,.09]);
-  for(const z of [-1.9,.72])block(0,-1.66,z,1.42,1.07,.105,[.22,.26,.28]);
-  freightMesh=mesh(a);
- }
- draw(freightMesh);
+ const load=operation().load;
+ let m=freightMeshes.get(load);if(!m){m=mesh(freightGeometry(load));freightMeshes.set(load,m);}
+ draw(m);
 }
 function drawStations(camera){
  drawFieldActions(camera);
@@ -229,7 +319,7 @@ function drawStations(camera){
   if(s.strip){
    if(!signalMesh){
     const a=[],{column}=geometryBuilder(a);
-    for(let i=0;i<5;i++)column(0,i*.81,0,.66-i*.08,.81,.58-i*.08,i%2?[.99,.94,.8]:[1,.29,.06]);
+    for(let i=0;i<5;i++)column(0,i*.81,0,.66-i*.08,.81,.58-i*.08,artMaterial(36,i%2?[.99,.94,.8]:[1,.29,.06]));
     signalMesh=mesh(a);
    }
    const angle=Math.atan2(windX,windZ)+.09*Math.sin(routeClock*4),dx=Math.sin(angle),dz=Math.cos(angle);
@@ -249,10 +339,10 @@ function drawStations(camera){
    if(!personMesh){
     const a=[],{block,column}=geometryBuilder(a);
     for(const k of [-1,1]){
-     block(34+k*.17,s.y,36,.13,.84,.15,[.16,.22,.27]);
-     block(34+k*.37,s.y+.88,36,.085,.57,.15,[.88,.34,.12]);
+     block(34+k*.17,s.y,36,.13,.84,.15,artMaterial(36,[.16,.22,.27]));
+     block(34+k*.37,s.y+.88,36,.085,.57,.15,artMaterial(36,[.88,.34,.12]));
     }
-    block(34,s.y+.78,36,.27,.75,.21,[.96,.46,.14]);
+    block(34,s.y+.78,36,.27,.75,.21,artMaterial(36,[.96,.46,.14]));
     column(34,s.y+1.52,36,.21,.39,.25,[.82,.84,.83]);
     block(34,s.y+1.65,35.79,.19,.15,.06,[.08,.18,.22]);
     personMesh=mesh(a);
@@ -269,11 +359,11 @@ function drawStations(camera){
  if(fallingCrate){
   if(!canopyMesh){
    const a=[],{block,column,quad}=geometryBuilder(a);
-   block(0,0,0,1.3,2,1.3,[.85,.31,.1]);
-   column(0,7,0,6,1.8,4,[.96,.54,.14],16);column(0,8.8,0,4,.95,1,[.94,.91,.82],16);
+   block(0,0,0,1.3,2,1.3,artMaterial(32,[.85,.31,.1]));
+   column(0,7,0,6,1.8,4,artMaterial(36,[.96,.54,.14]),16);column(0,8.8,0,4,.95,1,artMaterial(36,[.94,.91,.82]),16);
    for(let i=0;i<8;i++){
     const x=Math.cos(i*Math.PI/4),z=Math.sin(i*Math.PI/4);
-    quad([x,1,z],[6*x,7,6*z],[6*x+.06,7,6*z+.05],[x+.06,1,z+.05],[.5,.49,.42]);
+    quad([x,1,z],[6*x,7,6*z],[6*x+.06,7,6*z+.05],[x+.06,1,z+.05],artMaterial(36,[.5,.49,.42]));
    }
    canopyMesh=mesh(a);
   }

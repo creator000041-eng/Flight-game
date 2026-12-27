@@ -2,6 +2,10 @@
 // structures use absolute depth, converted here to the same station frame.
 const siteStone=[.64,.57,.42],siteDark=[.14,.21,.23],siteGold=[.95,.61,.19],
  siteGreen=[.08,.41,.39],siteWood=[.43,.26,.15],siteSnow=[.89,.91,.85];
+// Site features are initialized in the save/geometry VM as well as the
+// renderer, so keep these surface colors plain here; trim uses existing tags.
+function siteTint(c,f){return c.map(v=>Math.min(.999,v*f));}
+function siteSurface(tag,c){return [tag+c[0],c[1],c[2]];}
 function siteState(s){
  if(s===stations.vault)return routeState.index>33||routeState.index===33&&routeState.step>=3?1:0;
  if(s===stations.bay)return Number(pastStep(25,0))+2*Number(pastStep(32,2));
@@ -15,12 +19,21 @@ function pastStep(index,step){
 function siteBox(s,x,y,z,w,h,d,color,options={}){
  (s.features??=[]).push({x,y,z,w,h,d,color,...options});
 }
+function siteFeatureMaterial(b){
+ const c=b.color;
+ if(artTagOf(c))return c;
+ if(c===siteStone)return artMaterial(26,c);
+ if(c===siteWood)return artMaterial(18,c);
+ if(c===siteDark)return artMaterial(30,c);
+ if(c===siteGreen||b.hide&&!b.trim&&c!==siteGold)return artMaterial(32,c);
+ return c; // Preserve small indicator markers and explicitly assigned tags.
+}
 function drawFeatures(s,box,detail,submerged){
  const state=siteState(s);
  for(const b of s.features){
   if(b.hide&&(b.wet||s===stations.vault))continue; // Draw movable parts separately.
   if(!!b.wet!==submerged||(b.hide&state)||b.trim&&!detail)continue;
-  box(b.x,b.y,b.z,b.w,b.h,b.d,b.color);
+  box(b.x,b.y,b.z,b.w,b.h,b.d,siteFeatureMaterial(b));
  }
 }
 function featureHit(s,x,z,bottom,pad,swimming=false){
@@ -43,7 +56,7 @@ function buildVault(s){
  const add=(...args)=>siteBox(s,...args);
  // Porch, paired shutters and a covered reading room, open after both locks.
  add(0,0,-33,2,5,.48,siteGreen,{hide:1});
- add(0,1.3,-32.44,.42,.85,.1,siteGold,{hide:1});
+ add(0,1.3,-32.44,.42,.85,.1,siteSurface(44,siteGold),{hide:1});
  for(const k of [-1,1]){
   add(k*6,0,-42,.65,6,9,siteStone);
   add(k*4,0,-33,2,5,.75,siteStone);
@@ -56,7 +69,7 @@ function buildVault(s){
  add(0,0,-51,6,6,.7,siteStone);
  add(0,0,-48,1.3,1.1,.75,siteDark);
  add(0,1.1,-48,1.2,.14,.7,siteGold);
- for(let j=-3;j<=3;j++)add(j*.28,1.24,-48,.08,.035,.43,siteGreen,{trim:true});
+ for(let j=-3;j<=3;j++)add(j*.28,1.24,-48,.08,.035,.43,siteSurface(42,siteGreen),{trim:true});
 }
 function buildSalvage(s,offset){
  const b=salvagePoint(s,offset)[1]-s.y-1.3;
@@ -93,14 +106,14 @@ function buildSalvage(s,offset){
  const hardware={hide,trim:true};
  for(const k of [-1,1]){
   add(0,1.06+k*.51,0,.84,.09,.68,siteDark,hardware);
-  add(k*.52,1.38,-.72,.105,.19,.04,siteStone,hardware);
-  add(k*.29,1.73,0,.05,.18,.08,siteDark,hardware);
+  add(k*.52,1.38,-.72,.105,.19,.04,siteSurface(44,siteStone),hardware);
+  add(k*.29,1.73,0,.05,.18,.08,siteSurface(44,siteDark),hardware);
  }
- add(0,1.88,0,.34,.08,.08,siteDark,hardware);
- add(0,.82,-.67,.37,.47,.04,siteDark,hardware);
- add(0,.88,-.72,.3,.34,.02,siteGreen,hardware);
+ add(0,1.88,0,.34,.08,.08,siteSurface(42,siteDark),hardware);
+ add(0,.82,-.67,.37,.47,.04,siteSurface(48,siteDark),hardware);
+ add(0,.88,-.72,.3,.34,.02,siteSurface(24,siteGreen),hardware);
  for(let i=-2;i<=2;i++)add(.103*i,.92,-.75,.024,.12+.12*Math.cos(i),.013,siteSnow,hardware);
- for(let j=0;j<4;j++)add(.15*j-.24,1.35,-.66,.038,.078,.025,j===3?siteGold:siteSnow,hardware);
+ for(let j=0;j<4;j++)add(.15*j-.24,1.35,-.66,.038,.078,.025,siteSurface(42,j===3?siteGold:siteSnow),hardware);
  for(const k of [-1,1])add(k*.52,.43,0,.065,1.34,.69,siteGold,{hide});
 }
 function buildTrailLandmarks(s){
@@ -109,10 +122,11 @@ function buildTrailLandmarks(s){
   const [x,y,z]=s.trail[j];
   // A broad opening across the east-west switchbacks.
   for(const k of [-1,1]){
-   siteBox(s,x,y-4,z+12*k,1.2,10,1.25,pass?siteStone:siteWood);
+   siteBox(s,x,y-4,z+12*k,1.2,10,1.25,pass?siteSurface(26,siteStone):siteSurface(18,siteWood));
+   for(let band=0;band<2;band++)siteBox(s,x,y-.4+band*4.25,z+12*k,1.205,.19,1.255,pass?siteDark:siteGold,{trim:true});
    siteBox(s,x,y+5,z+k*10,1.4,1.3,2.7,siteDark,{overhead:true});
   }
-  siteBox(s,x,y+6,z,1.35,1.45,13.5,pass?siteStone:siteWood,{overhead:true});
+  siteBox(s,x,y+6,z,1.35,1.45,13.5,pass?siteSurface(26,siteStone):siteSurface(18,siteWood),{overhead:true});
  }
  if(!pass){
   for(const k of [-1,1]){
@@ -142,9 +156,9 @@ function drawBalloon(camera){
  if(!sondeMesh){
   const arr=[],{column,block}=geometryBuilder(arr);
   const radii=[1,5,8,9,8.5,6.5,0];
-  for(let i=0;i<6;i++)column(0,-11+i*3.5,0,radii[i],3.5,radii[i+1],i%2?siteSnow:siteGold,14);
-  column(0,-17,0,.15,6,.15,siteDark);
-  block(0,-19,0,1.15,2,1.15,siteGreen);
+  for(let i=0;i<6;i++)column(0,-11+i*3.5,0,radii[i],3.5,radii[i+1],artMaterial(36,i%2?siteSnow:siteGold),14);
+  column(0,-17,0,.15,6,.15,artMaterial(30,siteDark));
+  block(0,-19,0,1.15,2,1.15,artMaterial(32,siteGreen));
   sondeMesh=mesh(arr);
  }
  gl.uniform3fv(u.shipR,[1,0,0]);gl.uniform3fv(u.shipU,[0,1,0]);gl.uniform3fv(u.shipF,[0,0,1]);
@@ -166,14 +180,26 @@ function fieldLandmarks(){
   siteBox(ice,x,-.2,44,.16,3,.16,siteDark);
   siteBox(ice,x+.8,2,44,.76,.72,.07,siteGold,{trim:true});
  }
- for(const s of [stations.peak,stations.cape,stations.summit]){
+ for(const [s,roof,wall,accent] of [
+   [stations.peak,[.65,.68,.68],[.25,.34,.38],[.41,.63,.64]],
+   [stations.cape,[.38,.56,.55],[.22,.41,.43],[.75,.64,.40]],
+   [stations.summit,[.78,.79,.72],[.39,.39,.36],[.65,.39,.23]]
+  ]){
+  // Distinct painted observatory shells, built over exactly the old boxes.
+  // Thin exterior trim is decorative and never participates in collisions.
   for(let j=0;j<7;j++){
    const r=Math.sqrt(49-j*j);
-   siteBox(s,39,4+j,-36,r,1,r,j%2?siteSnow:siteStone);
+   siteBox(s,39,4+j,-36,r,1,r,siteSurface(16,siteTint(roof,j%2?.92:1.04)));
   }
-  siteBox(s,39,-1,-36,7,5,7,siteDark);
-  siteBox(s,39,4,-29,1.1,5,.18,siteGreen);
+  siteBox(s,39,-1,-36,7,5,7,siteSurface(14,wall));
+  siteBox(s,39,4,-29,1.1,5,.18,siteSurface(48,accent));
   siteBox(s,39,7,-27,1,1.7,3,siteDark);
+  for(const side of [-1,1]){
+   siteBox(s,39,3.52,-36+side*7.01,6.97,.24,.025,siteSurface(48,accent),{trim:true});
+   for(const j of [-1,1])siteBox(s,39+j*4,.7,-36+side*7.018,1.32,1.72,.026,siteSurface(48,siteDark),{trim:true});
+   siteBox(s,39+side*7.012,.92,-36,.026,1.47,4.3,siteSurface(24,[.25,.39,.43]),{trim:true});
+   for(let j=-2;j<=2;j++)siteBox(s,39+side*7.04,.92,-36+j*1.65,.022,1.47,.045,siteSurface(48,accent),{trim:true});
+  }
  }
  for(const s of [stations.bay,stations.wreck]){
   // The torn sail breaks the surface directly above the wreck's mast.
@@ -211,7 +237,7 @@ fieldLandmarks();
 // Telescope barrel and brass fittings share a tilted axis. A wide iron
 // collar supports the eyepiece, with the objective pointing uphill.
 function fieldTelescope(box,pole,quad,y,detail){
- const brass=[.84,.53,.18],blue=[.07,.23,.27],rim=[.52,.33,.12];
+ const brass=artMaterial(30,[.84,.53,.18]),blue=artMaterial(32,[.07,.23,.27]),rim=artMaterial(30,[.52,.33,.12]);
  pole(0,-.2,-33,2.95,.6,siteDark,2.7);
  pole(0,.4,-33,1.9,.26,brass,1.65);
  pole(0,.65,-33,1.45,1.5,blue,.76);
@@ -225,7 +251,7 @@ function fieldTelescope(box,pole,quad,y,detail){
  else scopeTube(quad,y,-33,10);
 }
 function scopeTube(quad,y,z,n){
- const brass=[.84,.53,.18],blue=[.07,.23,.27],rim=[.52,.33,.12];
+ const brass=artMaterial(30,[.84,.53,.18]),blue=artMaterial(32,[.07,.23,.27]),rim=artMaterial(30,[.52,.33,.12]);
  function end(t,r,j){
   const a=2*Math.PI*j/n,u=Math.sin(a)*r;
   return [Math.cos(a)*r,y+3.55+.6*t+.8*u,z-.8*t+.6*u];
@@ -233,12 +259,12 @@ function scopeTube(quad,y,z,n){
  function band(t,v,r,q,color){
   for(let j=0;j<n;j++){
    const f=.73+.27*Math.sin(Math.PI*(j+.5)/n);
-   quad(end(t,r,j),end(t,r,j+1),end(v,q,j+1),end(v,q,j),color.map(c=>c*f));
+   quad(end(t,r,j),end(t,r,j+1),end(v,q,j+1),end(v,q,j),artShade(color,f));
   }
  }
- band(-3,-2,.25,.25,siteDark);
+ band(-3,-2,.25,.25,artMaterial(30,siteDark));
  band(-3,-3,.25,0,brass);
- band(-3.01,-3.01,.17,0,[.06,.14,.18]);
+ band(-3.01,-3.01,.17,0,artMaterial(24,[.06,.14,.18]));
  band(-2,-1.4,.25,.77,brass);
  band(-1.4,2.8,.77,1.06,blue);
  for(const t of [-1.4,-1.15,.28,.6,2.53]){
@@ -249,16 +275,16 @@ function scopeTube(quad,y,z,n){
  }
  band(2.8,3.18,1.12,1.12,brass);
  band(3.18,3.18,1.12,.95,rim);
- band(3.16,3.16,.96,0,[.2,.57,.63]);
+ band(3.16,3.16,.96,0,artMaterial(24,[.2,.57,.63]));
 }
 function drawScopeBase(box){
  for(let j=0;j<24;j++){
   const a=j*Math.PI/12;
   box(2.42*Math.sin(a),.4,-33+2.42*Math.cos(a),.06,.045,.06,j%6?siteStone:siteGold);
  }
- box(0,.56,-31.12,.64,.6,.14,siteDark);
- box(0,.66,-30.97,.5,.37,.03,siteGreen);
- for(let j=-3;j<=3;j++)box(.12*j,.77,-30.92,.024,j===0?.24:.12,.025,siteGold);
+ box(0,.56,-31.12,.64,.6,.14,artMaterial(48,siteDark));
+ box(0,.66,-30.97,.5,.37,.03,artMaterial(24,siteGreen));
+ for(let j=-3;j<=3;j++)box(.12*j,.77,-30.92,.024,j===0?.24:.12,.025,artMaterial(42,siteGold));
 }
 
 // The five bearings on the back wall point to the tide chart. The design
@@ -268,8 +294,8 @@ function atlasRoom(box,quad,y,detail){
  box(0,.22,-50.18,4,4.58,.18,siteDark);
  box(0,.41,-49.98,3.75,4.19,.04,lapis);
  for(const k of [-1,1]){
-  box(k*3.7,.38,-49.91,.055,4.22,.04,gold);
-  box(0,2.48+k*2.08,-49.91,3.72,.085,.04,gold);
+  box(k*3.7,.38,-49.91,.055,4.22,.04,artMaterial(44,gold));
+  box(0,2.48+k*2.08,-49.91,3.72,.085,.04,artMaterial(44,gold));
   for(let j=0;j<3;j++)box(k*(2.4+j*.34),1.88+j*.23,-49.87,.058,1.25-j*.46,.04,bone);
  }
  function vertex(a,r,z=-49.84){return [r*Math.sin(a),y+2.55+r*Math.cos(a),z]}
@@ -290,9 +316,9 @@ function atlasRoom(box,quad,y,detail){
  }
  for(const k of [-1,1]){
   box(0,.15+k*.09,-48,1.38,.1,.83,siteStone);
-  box(k*.96,.26,-47.25,.085,.76,.025,gold);
+  box(k*.96,.26,-47.25,.085,.76,.025,artMaterial(44,gold));
   box(k*1.08,1.24,-48,.08,.13,.69,bone);
  }
  box(0,.46,-47.24,.61,.38,.035,lapis);
- for(let i=-2;i<=2;i++)box(i*.17,.57,-47.19,.04,i%2?.23:.15,.025,gold);
+ for(let i=-2;i<=2;i++)box(i*.17,.57,-47.19,.04,i%2?.23:.15,.025,artMaterial(42,gold));
 }

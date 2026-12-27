@@ -51,7 +51,8 @@ function fieldPart(camera,id,p,turn=0,tilt=0,size=1,spin=0){
 }
 function partGeometry(id){
  const arr=[],{block:B,column:C,quad}=geometryBuilder(arr);
- const ink=siteDark,gold=siteGold,white=siteSnow,teal=siteGreen,red=[.87,.22,.07],paper=[.92,.81,.57];
+ const ink=artMaterial(44,siteDark),gold=artMaterial(44,siteGold),white=siteSnow,teal=artMaterial(32,siteGreen),red=artMaterial(32,[.87,.22,.07]),paper=[.92,.81,.57];
+ const button=c=>artRetag(42,c),frame=c=>artRetag(48,c);
  switch(id){
  case 'scope':scopeTube(quad,-3.55,0,20);break;
  case 'shutter':
@@ -61,51 +62,71 @@ function partGeometry(id){
  case 'salvage':{
   const s=stations.bay,base=salvagePoint(s,0)[1];
   for(const b of s.features)if(b.wet&&b.hide===1)
-   B(b.x,b.y+s.y-base,b.z-170,b.w,b.h,b.d,b.color);
+   B(b.x,b.y+s.y-base,b.z-170,b.w,b.h,b.d,siteFeatureMaterial(b));
   break;
  }
  case 'lever':
-  B(0,0,0,.055,.52,.055,ink);B(0,.41,0,.27,.15,.09,red);
-  for(const k of [-1,1])B(k*.24,.42,0,.025,.13,.1,white);
+  B(0,0,0,.055,.52,.055,ink);B(0,.41,0,.27,.15,.09,button(red));
+  for(const k of [-1,1])B(k*.24,.42,0,.025,.13,.1,button(white));
   break;
  case 'needle':
   B(0,-.09,0,.032,.49,.04,white);B(0,.34,0,.063,.09,.043,red);break;
  case 'needleBase':
-  B(0,-.22,0,.29,.28,.33,ink);B(0,0,0,.27,.09,.31,gold);break;
+  B(0,-.22,0,.29,.28,.33,ink);B(0,0,0,.27,.09,.31,button(gold));break;
  case 'dial':
   C(0,0,0,.46,.08,.46,gold,24);C(0,.08,0,.4,.04,.4,ink,24);
   for(let j=0;j<12;j++)B(.32*Math.cos(j*Math.PI/6),.12,.32*Math.sin(j*Math.PI/6),.023,.03,.023,white);
-  B(0,.15,.14,.04,.045,.21,red);B(0,.15,-.14,.04,.045,.15,white);
+  B(0,.15,.14,.04,.045,.21,button(red));B(0,.15,-.14,.04,.045,.15,button(white));
   break;
  case 'page':
   B(.28,0,0,.28,.035,.35,paper);
   for(let i=-3;i<=3;i++)B(.26,.036,i*.075,.19-(i%3)*.02,.009,.009,i===-3?red:teal);
   break;
  case 'tray':
-  B(0,-.1,0,.65,.1,.60,ink);B(0,-.09,-.435,.52,.055,.012,gold);break;
+  B(0,-.1,0,.65,.1,.60,ink);B(0,-.09,-.435,.52,.055,.012,gold);
+  for(const k of [-1,1])B(k*.59,-.018,0,.025,.021,.52,teal);
+  for(const k of [-1,1])B(k*.45,0,-.51,.075,.018,.045,button(white));
+  break;
  case 'glass':
-  C(0,0,0,.33,.11,.33,gold,20);C(0,.11,0,.29,.12,.21,[.16,.62,.72],20);
+  C(0,0,0,.33,.11,.33,gold,20);C(0,.11,0,.29,.12,.21,artMaterial(24,[.16,.62,.72]),20);
   C(.1,.23,.07,.055,.01,.045,white,10);break;
  case 'motor':
   C(0,0,0,.26,.53,.26,teal,12);
   for(let j=0;j<4;j++)C(0,j*.12,0,.31,.045,.31,ink,12);
   C(0,.53,0,.08,.2,.08,gold);break;
  case 'radio':case 'battery':case 'kit':
-  B(0,0,0,.39,.51,.22,id==='kit'?red:teal);
+  const shell=id==='kit'?[.76,.21,.14]:id==='battery'?[.57,.44,.22]:[.18,.36,.38];
+  B(0,0,0,.39,.51,.22,artMaterial(32,shell));
+  for(const k of [-1,1]){
+   B(k*.352,0,0,.036,.51,.23,ink);
+   B(0,.055,k*.223,.345,.045,.012,ink);
+   B(0,.457,k*.223,.345,.035,.012,id==='kit'?frame(white):ink);
+  }
   for(const k of [-1,1])B(k*.15,.51,0,.035,.11,.035,ink);
-  B(0,.62,0,.19,.05,.035,ink);
+  B(0,.62,0,.19,.05,.035,button(ink));
   for(const k of [-1,1]){
    if(id==='kit'){
     B(0,.26,k*.23,.15,.085,.014,white);B(0,.15,k*.23,.043,.3,.014,white);
    }else{
     B(0,.23,k*.23,.29,.2,.015,ink);
-    for(let j=0;j<5;j++)B(j*.09-.2,.26,k*.25,.022,.1,.014,j<3?gold:white);
+    for(let j=0;j<5;j++)B(j*.09-.2,.26,k*.25,.022,.1,.014,button(j<3?gold:white));
    }
   }
-  if(id==='radio')C(.31,.5,0,.023,.52,.012,ink);
+  if(id==='radio'){
+   C(.31,.5,0,.023,.52,.012,ink);
+   B(-.16,.31,-.254,.12,.105,.016,artMaterial(24,[.21,.57,.58]));
+   for(let j=0;j<4;j++)B(.11+j*.043,.29,-.254,.013,.126,.014,button(white));
+   C(-.26,.52,0,.055,.045,.055,button(gold),10);
+  }else if(id==='battery'){
+   for(const k of [-1,1])C(k*.25,.51,0,.06,.035,.06,button(k<0?red:white),10);
+   for(let j=0;j<5;j++)B(.08*j-.16,.33,-.254,.024,.035,.012,button(j<3?gold:ink));
+  }else{
+   for(const k of [-1,1])B(k*.29,.17,-.254,.037,.24,.012,frame(white));
+   B(0,.34,-.254,.16,.038,.012,button(gold));
+  }
   break;
  case 'flag':
-  B(.45,0,0,.45,.42,.028,red);B(.21,0,0,.09,.425,.032,white);
+  B(.45,0,0,.45,.42,.028,artMaterial(36,[.87,.22,.07]));B(.21,0,0,.09,.425,.032,artMaterial(36,white));
   B(.88,.1,0,.16,.23,.025,gold);break;
  case 'dish':
   for(let k=-4;k<=4;k++)B(k*1.2,.1*k*k,0,.6,.27,3-.12*k*k,k%2?white:teal);
@@ -114,11 +135,14 @@ function partGeometry(id){
   C(0,0,0,.34,.13,.32,ink);C(0,.13,0,.23,.38,.23,red);
   C(0,.51,0,.23,.16,.16,gold);C(0,.67,0,.18,.05,.18,ink);break;
  case 'recorder':
-  B(0,0,0,.48,.44,.27,teal);B(0,.02,-.27,.44,.39,.022,ink);
-  for(let j=0;j<5;j++)B(.09*j-.18,.03,-.3,.026,.05,.02,j===4?red:white);
+  B(0,0,0,.48,.44,.27,artMaterial(32,[.22,.41,.40]));B(0,.02,-.27,.44,.39,.022,ink);
+  for(const k of [-1,1]){B(k*.43,.015,0,.045,.42,.28,gold);B(k*.18,.435,0,.065,.043,.11,ink);}
+  B(0,.235,-.295,.37,.145,.014,artMaterial(24,[.18,.37,.35]));
+  for(let i=-5;i<=5;i++)B(i*.061,.255,-.312,.012,.025+.065*Math.abs(Math.sin(i*2.1)),.011,white);
+  for(let j=0;j<5;j++)B(.09*j-.18,.03,-.3,.026,.05,.02,button(j===4?red:white));
   break;
  case 'spool':
-  C(0,0,0,.14,.04,.14,white,16);B(0,.04,0,.024,.014,.115,ink);
+  C(0,0,0,.14,.04,.14,button(white),16);B(0,.04,0,.024,.014,.115,ink);
   C(0,.054,0,.043,.014,.043,gold);break;
  case 'vane':
   B(0,0,0,.82,.075,.62,ink);B(0,.075,-.4,.81,.03,.11,gold);

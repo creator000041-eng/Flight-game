@@ -55,3 +55,24 @@ Omit mission numbers to check all 27 Stage 2 and 3 scenarios, including a walk-i
 Run `python tools/browser-lighting.py` from the root to capture day, dusk, night and flight views. The default output directory is `/tmp/lighting`. Set `SUNWARD_SHOTS`, `SUNWARD_PAGE`, `SUNWARD_PRESET` or `SUNWARD_VIEW` to choose the directory, entry page, preset or individual view.
 
 The main shader uses camera-relative face normals for sun, sky fill and rim lighting when standard derivatives are available. Without them it uses a simpler tint. Distance fog uses radial range and a low-altitude layer. In `render/lights.js`, one depth-tested additive point batch draws halos before clouds. Its depth projection must match the scene. Window panes with green above 2 encode warm indoor light. Keep other materials below that threshold.
+
+## Blender resource imports
+
+Drop self-contained static GLB files in `assets/models/` and double-click
+`Import-Models.cmd` on Windows (or run
+`node tools/build.mjs --import-models --standalone --dev-tools`). Only the optional importer
+requires Python, Pillow and NumPy. See [the model resource workflow](../assets/models/README.md)
+for the limits, labeled Lumen test yard and asset credit. Open the separate
+`dist/Sunward-Dev.html` and click **DEV MENU → Warp to test asset yard (on foot)**.
+If you only want to open the developer game using already compiled models,
+double-click `Open-Dev.cmd` (Windows). It requires Node, not Python.
+The normal player bundle and saves do not contain the developer tools.
+
+The developer yard shows all 56 gameplay tree variations across 14 families,
+with selectable near, flight, distant and closest LODs. The listed
+`tree-*.glb` names bind only the matching world family; optional `-near` and
+`-flight` suffixes choose independent detail models. See the model README.
+
+## Visual review
+
+In the local developer build, select a scenic viewpoint under **DEV MENU → VISUAL REVIEW**, then click **Warp to review scene**. Six ground/flight starts cover Lumen, South Gorge, Sandstone, Salt House and Starwatch. Use Escape to pick another view. Let the scenery settle before comparing the rolling FPS, 95th-percentile frame interval, actual canvas resolution, effective render scale and ground frame cap. All measurements use actual active game frames. Do not compare software WebGL FPS to a hardware GPU. Developer saves remain separate.

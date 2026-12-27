@@ -1,6 +1,13 @@
 {
   "main": [
     "render/webgl",
+    "render/imported-models-atlas-data",
+    "render/terrain-materials-data",
+    "render/terrain-materials-texture",
+    "render/object-materials-data",
+    "render/object-materials-texture",
+    "render/equipment-materials-data",
+    "render/equipment-materials-texture",
     "render/sky",
     "core/controls",
     "world/biomes",
@@ -11,6 +18,9 @@
     "world/terrain",
     "core/vectors",
     "@terrain",
+    "render/terrain-seams",
+    "@seams",
+    "render/seam-streaming",
     "render/streaming",
     "render/reflections",
     "render/bloom",
@@ -21,6 +31,10 @@
     "game/walking",
     "audio/music",
     "core/session",
+    "world/imported-models-data",
+    "render/hero-models-data",
+    "render/imported-models-texture",
+    "world/imported-models",
     "world/trees",
     "world/details",
     "render/scenery",
@@ -38,6 +52,7 @@
     "game/diving",
     "ui/map",
     "game/photo",
+    "render/weather-particles",
     "render/effects",
     "@sound",
     "audio/mixer",
@@ -89,8 +104,14 @@
     "workers/context",
     "world/ground",
     "workers/helpers",
+    "world/imported-models-data",
+    "world/imported-models",
     "world/trees",
     "world/details",
     "workers/scenery"
+  ],
+  "seams": [
+    "render/terrain-seams",
+    "workers/seams"
   ]
 }

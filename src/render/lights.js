@@ -1,7 +1,12 @@
+// Keep the same bounded shadow direction used by the fragment shader.
+// Its elevation is clamped only for projection stability, not illumination.
+function boundedSunDirection(phase){
+ const angle=(phase-.25)*Math.PI*2;
+ return norm([Math.cos(angle),Math.max(.16,Math.sin(angle)),.084]);
+}
 function updateBeams(camera,f,up){
  const parked=mode==='walk'&&park;
- const angle=((expDay?expedition.clock:.5)-.25)*Math.PI*2;
- gl.uniform3fv(u.sunDir,norm([Math.cos(angle),Math.max(.16,Math.sin(angle)),.084]));
+ gl.uniform3fv(u.sunDir,boundedSunDirection(expDay?expedition.clock:.5));
  const p0=parked?park.p:pos;
  gl.uniform4f(u.shipShade,p0[0]-camera[0],p0[2]-camera[2],p0[1]-camera[1],onGround()||mode==='landing'?.39:0);
  const shadowBike=riding?null:onGround()&&!swim?bicycleSite(townAt(pos[0],pos[2],100)):null;
@@ -50,11 +55,11 @@ function queueRunwayLights(s,camera,d){
 }
 function queueExhaust(right,up,forward,camera){
  if(mode!=='flight'&&mode!=='takeoff'&&mode!=='landing')return;
- const span=nozzleSpan.get(progress.skin)??3;
  const gain=.29+.45*air.spool;
- for(const side of [-1,1]){
-  const at=i=>pos[i]-camera[i]+side*span*right[i]+.05*up[i]-9.47*forward[i];
-  queueHalo(at(0),at(1),at(2),4.8,.13*gain,.72*gain,gain);
+ for(const outlet of relicShipExhausts(selectedRelicAirframe())){
+  const at=i=>pos[i]-camera[i]+outlet.x*right[i]+outlet.y*up[i]+(outlet.back-.025)*forward[i];
+  const power=gain*Math.min(1,outlet.r);
+  queueHalo(at(0),at(1),at(2),4.8*outlet.r,.13*power,.72*power,power);
  }
 }
 function makeHaloPass(){

@@ -15,12 +15,12 @@ function bikeTube(a,p,q,r,c){
 let bikeFork,bikeCrank;
 function buildBike(){
  let a=[];
- const paint=[.21,.235,.245],bronze=[.49,.395,.295],ink=[.065,.085,.105],rubber=[.034,.041,.052],alloy=[.64,.71,.75],ivory=[.49,.52,.51];
+ const paint=artMaterial(32,[.21,.235,.245]),bronze=artMaterial(30,[.49,.395,.295]),ink=artMaterial(32,[.065,.085,.105]),rubber=artMaterial(34,[.034,.041,.052]),alloy=artMaterial(30,[.64,.71,.75]),ivory=artMaterial(32,[.49,.52,.51]);
  const tube=(p,q,r,c)=>bikeTube(a,p,q,r,c);
  const box=(x,y,z,w,h,d,c)=>geometryBuilder(a).block(x,y-h,z,w,h*2,d,c);
  function ring(x,r,width,col,n=40){
   const stride=width<.01?2:1, sides=8/stride;
-  const band=Array.from({length:sides},(_,j)=>col.map(v=>v*(.88+.12*rimUnit[j*stride][0])));
+  const band=Array.from({length:sides},(_,j)=>artShade(col,.88+.12*rimUnit[j*stride][0]));
   let first,prev;
   for(let i=0;i<=n;i++){
    let next=first;
@@ -50,7 +50,7 @@ function buildBike(){
   tube(hub,[d*.045,.36,-.12],.017,ink);
   tube(hub,[d*.047,.69,-.325],.016,paint);
   tube([d*.047,.69,-.325],seat,.017,paint);
-  tube([d*.054,1.02,-.385],[d*.009,1.015,-.14],.039,ink);
+  tube([d*.054,1.02,-.385],[d*.009,1.015,-.14],.039,rubber);
   tube([d*.056,1,-.37],[d*.016,.987,-.22],.009,bronze);
   tube([.089,.36+d*.086,-.12],[.089,.34+d*.047,-.65],.006,alloy);
  }
@@ -87,9 +87,9 @@ function buildBike(){
  }
  tube([-.11,0,0],[.11,0,0],.022,ink);
  bikeCrank=mesh(a);a=[];
- ring(0,.304,.036,rubber,56);ring(0,.273,.018,ink,48);
+ ring(0,.304,.036,rubber,56);ring(0,.273,.018,rubber,48);
  for(let d of [-1,1]){
-  ring(.028*d,.289,.005,[.15,.155,.16],48);
+  ring(.028*d,.289,.005,artMaterial(34,[.15,.155,.16]),48);
   ring(.016*d,.267,.003,alloy);
   for(let i=0;i<14;i++){
    let t=(i*2+(d>0?1:0))*Math.PI/14;
@@ -104,7 +104,7 @@ function buildBike(){
  }
  for(let i=0;i<48;i++){
   let t=i*Math.PI/24,y=.338*Math.cos(t),z=.338*Math.sin(t);
-  tube([-.014,y,z],[.014,y,z],.004,[.08,.09,.10]);
+  tube([-.014,y,z],[.014,y,z],.004,artMaterial(34,[.08,.09,.10]));
  }
  box(0,.236,0,.009,.013,.038,bronze);
  bikeWheel=mesh(a);

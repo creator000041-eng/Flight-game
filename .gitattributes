@@ -1,2 +1,4 @@
-# Auto detect text files and perform LF normalization
+# Keep JavaScript build inputs and generated bundles consistent across platforms.
 * text=auto
+*.js text eol=lf
+*.mjs text eol=lf
