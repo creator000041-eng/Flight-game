@@ -6,7 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Script } from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { CURRENT_CAPTURE as spec, framesPerShot } from './capture-spec.mjs';
+import { CURRENT_CAPTURE as spec, batchFrames } from './capture-spec.mjs';
+import { validatePlan } from './reel-plan.mjs';
 
 const DIR=path.dirname(fileURLToPath(import.meta.url));
 const REPO=path.resolve(DIR,'../..');
@@ -17,7 +18,8 @@ function replaceOnce(source,anchor,replacement){
  if(source.split(anchor).length!==2)throw Error('Capture integration needs updating for this game version: '+anchor.slice(0,100));
  return source.replace(anchor,()=>replacement);
 }
-export async function assembleCapture(){
+export async function assembleCapture(plan){
+ validatePlan(plan);
  // The normal standalone build writes dist/game.js. Run it in a disposable
  // directory so even users with uncommitted source work keep their repo intact.
  const staging=await fs.mkdtemp(path.join(os.tmpdir(),'Sunward-ReelBuild-'));
@@ -28,7 +30,9 @@ export async function assembleCapture(){
   const built=spawnSync(process.execPath,[path.join(staging,'tools/build.mjs'),'--standalone'],{cwd:staging,encoding:'utf8',timeout:120000,windowsHide:true,maxBuffer:4*1024*1024});
   if(built.error||built.status!==0)throw Error('Standalone build failed: '+(built.error?.message||built.stderr||built.stdout||built.status));
   let page=await fs.readFile(path.join(staging,'dist/Sunward.html'),'utf8');
-  const constants=`const CAP_W=${spec.width},CAP_H=${spec.height},CAP_FPS=${spec.fps},CAP_LEN=${framesPerShot(spec)},CAP_BITRATE=${spec.bitrate},CAP_SCENES=${spec.reels*spec.shotsPerReel};\n`;
+  // Embed validated JSON as data. Escape markup delimiters as defense in depth.
+  const json=JSON.stringify(plan).replace(/</g,'\\u003c').replace(/>/g,'\\u003e');
+  const constants=`const CAP_W=${spec.width},CAP_H=${spec.height},CAP_FPS=${spec.fps},CAP_TOTAL=${batchFrames(spec)},CAP_BITRATE=${spec.bitrate};\nconst CAP_PLAN=${json};\n`;
   const harness=constants+(await fs.readFile(path.join(DIR,'assets/capture-harness.js'),'utf8')).replace(/\r\n/g,'\n');
   if(/<\/script/i.test(harness))throw Error('Unsafe inline capture script');
   page=replaceOnce(page,'const dimensions=renderDimensions(innerWidth,innerHeight,devicePixelRatio,frameGround,cfg,frameGround?groundRenderScale:renderScale,resolutionLimits);','const dimensions={w:CAP_W,h:CAP_H,scale:1};');

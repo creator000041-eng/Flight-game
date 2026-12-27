@@ -2,41 +2,36 @@
 // Capture constants are injected from capture-spec.mjs by assemble.mjs.
 let capState='preview',capScene=0,capIndex=0,capWarm=0,capWarmTarget=90,capEncoder=null,capChunks=[],capError='',capURL='',capEncoded=0,capT0=0;
 const capPanel=document.getElementById('recorder'),capLabel=document.getElementById('captureStatus');
-// Film three 8-second reels, with two deliberate shots in each.
-// Paths use the real game height field; camera looks point at the aircraft and scenery.
-function filmPose(x,z,alt,yaw,roll,side=11,behind=45,above=14,ahead=25,focal=.95){
-  const p=[x,alt,z],dx=Math.sin(yaw),dz=Math.cos(yaw),rx=dz,rz=-dx;
-  return {p,yaw,roll,cam:[x-dx*behind+rx*side,alt+above,z-dz*behind+rz*side],look:[x+dx*ahead,alt+4,z+dz*ahead],focal};
+// Flatten the data-only shot list into frame-indexed camera moves. The plan
+// can change locations, length, framing, time of day and camera movement
+// without changing the game or the renderer executable.
+const capLerp=(a,b,u)=>a+(b-a)*u;
+const capEase=u=>u*u*(3-2*u);
+function capTerrain(x,z){
+ const y=height(x,z);
+ if(!Number.isFinite(y))throw Error('Terrain sample unavailable at planned camera position');
+ return Math.max(0,y);
 }
-function flyLine(x,z,heading,dist,u,clearance,roll,opts={}){
-  let xx=x+Math.sin(heading)*dist*u,zz=z+Math.cos(heading)*dist*u;
-  // Vertical profiles are smooth across the scripted route.
-  let yy=opts.level??Math.max(0,height(xx,zz))+clearance;
-  return filmPose(xx,zz,yy,heading,roll,opts.side??11,opts.behind??45,opts.above??14,opts.ahead??25,opts.focal??.95);
+function capPose(shot,u){
+ const x=capLerp(shot.from[0],shot.to[0],u),z=capLerp(shot.from[2],shot.to[2],u);
+ const terrain=capTerrain(x,z),alt=capLerp(shot.from[1],shot.to[1],u);
+ const y=shot.altitudeMode==='clearance'?terrain+alt:Math.max(alt,terrain+15);
+ const yaw=Math.atan2(shot.to[0]-shot.from[0],shot.to[2]-shot.from[2]),dx=Math.sin(yaw),dz=Math.cos(yaw),rx=dz,rz=-dx;
+ const v=capEase(u),c0=shot.cameraFrom,c1=shot.cameraTo;
+ const param=key=>capLerp(c0[key],c1[key],v);
+ const side=param('side'),behind=param('behind'),above=param('above'),ahead=param('ahead'),lookSide=param('lookSide');
+ const cx=x-dx*behind+rx*side,cz=z-dz*behind+rz*side;
+ const cy=Math.max(y+above,capTerrain(cx,cz)+5);
+ const look=[x+dx*ahead+rx*lookSide,y+param('lookHeight'),z+dz*ahead+rz*lookSide];
+ return {p:[x,y,z],yaw,roll:shot.roll*Math.sin(u*Math.PI),cam:[cx,cy,cz],look,focal:param('focal')};
 }
-const capScenes=[
- {label:'01 · Dawn over Lumen',clock:.30,pose:u=>{
-  const x=6530+550*u,z=7850+38*u,p=[x,300+18*u,z],yaw=Math.PI/2-.07;
-  return {p,yaw,roll:.07*Math.sin(u*3),cam:[x-47,p[1]+12,z+12],look:[x+35,p[1]+12,z-20],focal:.94};
- }},
- {label:'02 · Climb into the mountains',clock:.31,pose:u=>{
-  return flyLine(8180,8070,1.51,770,u,0,-.16*Math.sin(u*Math.PI),{level:550+330*u,side:-12,behind:43,above:12,ahead:22,focal:.94});
- }},
- {label:'03 · Skim the lake',clock:.47,pose:u=>{
-  return flyLine(7400,7815,-Math.PI/2,1080,u,0,.12*Math.sin(u*5),{level:245,side:4,behind:27,above:8,ahead:20,focal:.79});
- }},
- {label:'04 · Canyon acceleration',clock:.52,pose:u=>{
-  const x=-39000+1300*u,z=21400+220*u;
-  return filmPose(x,z,1430+190*u,1.4,.17*Math.sin(u*3),-9,30,9,20,.81);
- }},
- {label:'05 · Karst towers',clock:.45,pose:u=>{
-  return flyLine(158650,175200,1.12,900,u,0,.08*Math.sin(u*3),{level:455,side:11,behind:42,above:13,ahead:22,focal:.88});
- }},
- {label:'06 · Above the glacial cirque',clock:.38,pose:u=>{
-  return flyLine(83000,-21600,1.46,1000,u,0,-.09*Math.sin(u*3),{level:9600,side:-9,behind:54,above:21,ahead:25,focal:.92});
- }}
-];
-if(capScenes.length!==CAP_SCENES)throw Error('Capture shot count does not match the current format');
+let capOffset=0,capNumber=0;
+const capScenes=CAP_PLAN.reels.flatMap(reel=>reel.shots.map(shot=>{
+ const frames=shot.seconds*CAP_FPS,firstFrame=capOffset;
+ capOffset+=frames;capNumber++;
+ return {...shot,label:String(capNumber).padStart(2,'0')+' · '+shot.label,frames,firstFrame};
+}));
+if(capOffset!==CAP_TOTAL)throw Error('Capture plan does not match the expected batch frame count');
 const captureToken=new URLSearchParams(location.search).get('job')||'';
 let lastReport=0,warmTime=0;
 function capStatus(s){
@@ -49,12 +44,14 @@ function capStatus(s){
 function capChoose(i){capState='preview';capScene=i;capIndex=0;capWarm=0;capStatus('Preview: '+capScenes[i].label);document.querySelector('#captureDownload').hidden=true}
 function captureBeforeFrame(){
  if(capState==='done'||capState==='finishing'||capState==='error')return;
- const s=capScenes[capScene],u=capState==='record'?capIndex/(CAP_LEN-1):0,v=s.pose(u);
+ try{
+ const s=capScenes[capScene],u=capState==='record'?capIndex/(s.frames-1):0,v=capPose(s,u);
  photo={p:v.cam.slice(),yaw:0,pitch:0,view:v.focal};
  let dx=v.look[0]-v.cam[0],dy=v.look[1]-v.cam[1],dz=v.look[2]-v.cam[2];
  photo.yaw=Math.atan2(dx,dz);photo.pitch=Math.atan2(dy,Math.hypot(dx,dz));
- pos=v.p.slice();yaw=v.yaw;roll=v.roll;pitch=.01;speed=capScene===2||capScene===3?320:130;target=speed;viewFocal=v.focal;mode='flight';cockpit=false;keys={};
+ pos=v.p.slice();yaw=v.yaw;roll=v.roll;pitch=.01;speed=s.speed;target=speed;viewFocal=v.focal;mode='flight';cockpit=false;keys={};
  expedition.clock=s.clock;expDay=true;expWeather=false;
+ }catch(e){capState='error';active=false;capStatus('Capture error: '+e.message)}
 }
 function captureAfterFrame(){
  if(capState==='warm'){
@@ -66,12 +63,12 @@ function captureAfterFrame(){
  if(capState!=='record'||!capEncoder)return;
  if(capEncoder.encodeQueueSize>4)return;
  try{
-  const n=capScene*CAP_LEN+capIndex,ts=Math.round(n*1000000/CAP_FPS),duration=Math.round((n+1)*1000000/CAP_FPS)-ts;
+  const scene=capScenes[capScene],n=scene.firstFrame+capIndex,ts=Math.round(n*1000000/CAP_FPS),duration=Math.round((n+1)*1000000/CAP_FPS)-ts;
   const frame=new VideoFrame(c,{timestamp:ts,duration});
   capEncoder.encode(frame,{keyFrame:n%CAP_FPS===0||capIndex===0});frame.close();
   capIndex++;
-  capStatus('Capturing '+capScenes[capScene].label+' · '+(n+1)+' / '+CAP_LEN*capScenes.length+' frames');
-  if(capIndex>=CAP_LEN){
+  capStatus('Capturing '+capScenes[capScene].label+' · '+(n+1)+' / '+CAP_TOTAL+' frames');
+  if(capIndex>=scene.frames){
    if(capScene===capScenes.length-1){capState='finishing';capFinish();}
    else{capScene++;capIndex=0;capWarm=0;capWarmTarget=90;capState='warm'}
   }
@@ -86,7 +83,7 @@ function str(id,s){return eb(id,new TextEncoder().encode(s))}
 function flt(id,v){let b=new Uint8Array(8);new DataView(b.buffer).setFloat64(0,v,false);return eb(id,b)}
 function webmFromChunks(chunks){
  const header=eb(0x1a45dfa3,bytes(num(0x4286,1),num(0x42f7,1),num(0x42f2,4),num(0x42f3,8),str(0x4282,'webm'),num(0x4287,4),num(0x4285,2)));
- const info=eb(0x1549a966,bytes(num(0x2ad7b1,1000000),flt(0x4489,CAP_LEN*capScenes.length*1000/CAP_FPS),str(0x4d80,'Sunward Capture'),str(0x5741,'Sunward Capture')));
+ const info=eb(0x1549a966,bytes(num(0x2ad7b1,1000000),flt(0x4489,CAP_TOTAL*1000/CAP_FPS),str(0x4d80,'Sunward Capture'),str(0x5741,'Sunward Capture')));
  const track=eb(0x1654ae6b,eb(0xae,bytes(num(0xd7,1),num(0x73c5,1),num(0x83,1),str(0x86,'V_VP8'),num(0x23e383,Math.round(1e9/CAP_FPS)),eb(0xe0,bytes(num(0xb0,CAP_W),num(0xba,CAP_H))))));
  let clusters=[],blocks=[],base=0;
  function close(){if(blocks.length)clusters.push(eb(0x1f43b675,bytes(num(0xe7,base),...blocks)));blocks=[]}
@@ -98,7 +95,7 @@ function webmFromChunks(chunks){
 }
 async function capFinish(){
  try{await capEncoder.flush();capEncoder.close();
- if(capChunks.length!==CAP_LEN*capScenes.length)throw Error('Expected '+CAP_LEN*capScenes.length+' frames, got '+capChunks.length);
+ if(capChunks.length!==CAP_TOTAL)throw Error('Expected '+CAP_TOTAL+' frames, got '+capChunks.length);
  let blob=webmFromChunks(capChunks);capStatus('Uploading local capture · '+(blob.size/1048576).toFixed(1)+' MB');active=false;
  const reply=await fetch('/upload',{method:'POST',headers:{'X-Capture-Token':captureToken,'Content-Type':'video/webm'},body:blob});if(!reply.ok)throw Error('Local save failed: '+reply.status);capState='done';capStatus('Complete · '+capChunks.length+' frames saved to this computer');
  }catch(e){capState='error';capStatus('Export failed: '+e.message)}
@@ -111,7 +108,7 @@ async function startCapture(){
   if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('VP8 encoder unavailable.');
   capChunks=[];capIndex=0;capScene=0;capWarm=0;capWarmTarget=90;capState='warm';
   capEncoder=new VideoEncoder({output(ch){let data=new Uint8Array(ch.byteLength);ch.copyTo(data);capChunks.push({ts:ch.timestamp,key:ch.type==='key',data})},error(e){capState='error';capStatus('Encoder: '+e.message)}});
-  capEncoder.configure(config);document.querySelector('#captureDownload').hidden=true;capStatus('Preparing 3-reel batch…');active=true;
+  capEncoder.configure(config);document.querySelector('#captureDownload').hidden=true;capStatus('Preparing planned 3-reel batch…');active=true;
  }catch(e){capState='error';capStatus('Capture unavailable: '+e.message)}
 }
 // Initialize the separate portrait preview and hide the player HUD.

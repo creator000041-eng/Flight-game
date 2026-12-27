@@ -12,6 +12,7 @@ import { Transform } from 'node:stream';
 import { assembleCapture } from './assemble.mjs';
 import { raiseCaptureWindow } from './focus-window.mjs';
 import { CURRENT_CAPTURE as current, captureVersion, framesPerReel, batchFrames, batchSeconds } from './capture-spec.mjs';
+import { readPlan, loadLatestPlan, plannedEdits, plannedAss } from './reel-plan.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url)), ASSETS=path.join(ROOT,'assets'), OUTPUT=path.join(ROOT,'output');
 const REELS=[
@@ -21,7 +22,6 @@ const REELS=[
 ];
 const MAX_BYTES=384*1024*1024,MAX_CAPTURE_MS=20*60*1000;
 const nameFor=reel=>reel.title+'.mp4';
-const legacyNameFor=reel=>'Sunward-'+reel.slug+'.mp4';
 const rawName='Raw Gameplay.webm';
 const legacyRawName='Sunward-Raw-1080p30.webm';
 
@@ -113,19 +113,27 @@ async function checkVideo(ffmpeg,file,spec,duration,frameCount,requireAudio=fals
  }
  await execFile(ffmpeg,['-hide_banner','-v','error','-i',file,'-f','null','-']);
 }
-export async function renderReels(ffmpeg,raw,output,logger=console.log,spec=current){
+export async function renderReels(ffmpeg,raw,output,logger=console.log,spec=current,plan=null){
  const fps=spec.fps,seconds=spec.secondsPerReel,frameCount=framesPerReel(spec);
- if(REELS.length!==spec.reels)throw Error('Reel count mismatch');
+ const reels=spec.version>=3?plannedEdits(plan):REELS;
+ if(reels.length!==spec.reels)throw Error('Reel count mismatch');
  await checkVideo(ffmpeg,raw,spec,batchSeconds(spec),batchFrames(spec));
  const nvenc=await hasNvenc(ffmpeg);
  logger('Encoder: '+(nvenc?'NVIDIA NVENC':'CPU libx264 (fallback)'));
- let files=[];
- for(let i=0;i<REELS.length;i++){
-  const reel=REELS[i],start=i*frameCount,end=start+frameCount,target=path.join(output,nameFor(reel));
+ let files=[],captionDir=ASSETS;
+ try{
+ if(spec.version>=3){
+  captionDir=await fsp.mkdtemp(path.join(os.tmpdir(),'Sunward-ReelCaptions-'));
+  const template=await fsp.readFile(path.join(ASSETS,'01-Cinematic.ass'),'utf8');
+  for(let i=0;i<reels.length;i++)await fsp.writeFile(path.join(captionDir,'reel-'+i+'.ass'),plannedAss(template,reels[i].captions));
+ }
+ for(let i=0;i<reels.length;i++){
+  const reel=reels[i],start=i*frameCount,end=start+frameCount,target=path.join(output,nameFor(reel));
+  if(exists(target))throw Error('Finished reel already exists: '+target);
   const partial=target+'.part.mp4';
   // Each video frame comes from a separate rendered source sample. Reset
   // timestamps to an exact frame timebase; never synthesize or interpolate frames.
-  const captions=reel.slug+(spec.version===1?'':'-long')+'.ass';
+  const captions=spec.version>=3?'reel-'+i+'.ass':reel.slug+(spec.version===1?'':'-long')+'.ass';
   const video=`[0:v]trim=start_frame=${start}:end_frame=${end},settb=expr=1/${fps},setpts=N,fps=${fps},setsar=1,eq=contrast=1.025:saturation=1.035,ass=${captions}[v]`;
   // Preserve the original instrumental tracks, with short crossfades between
   // repeats instead of abrupt 8-second music cuts in the new 20-second edit.
@@ -138,14 +146,15 @@ export async function renderReels(ffmpeg,raw,output,logger=console.log,spec=curr
   const tail=['-c:a','aac','-b:a','192k','-ar','48000','-t',String(seconds),'-movflags','+faststart',partial];
   logger('Editing '+reel.title);
   if(nvenc){
-   try{await execFile(ffmpeg,[...args,'-c:v','h264_nvenc','-preset','p4','-rc','vbr','-cq','19','-b:v','0',...tail],{cwd:ASSETS})}
-   catch(e){logger('NVENC unavailable for this clip; exporting using CPU.');await execFile(ffmpeg,[...args,'-c:v','libx264','-preset','fast','-crf','19',...tail],{cwd:ASSETS})}
-  }else await execFile(ffmpeg,[...args,'-c:v','libx264','-preset','fast','-crf','19',...tail],{cwd:ASSETS});
+   try{await execFile(ffmpeg,[...args,'-c:v','h264_nvenc','-preset','p4','-rc','vbr','-cq','19','-b:v','0',...tail],{cwd:captionDir})}
+   catch(e){logger('NVENC unavailable for this clip; exporting using CPU.');await execFile(ffmpeg,[...args,'-c:v','libx264','-preset','fast','-crf','19',...tail],{cwd:captionDir})}
+  }else await execFile(ffmpeg,[...args,'-c:v','libx264','-preset','fast','-crf','19',...tail],{cwd:captionDir});
   await checkVideo(ffmpeg,partial,spec,seconds,frameCount,true);
   await fsp.rename(partial,target);files.push(target);
   logger('Verified '+path.basename(target));
  }
  return files;
+ }finally{if(captionDir!==ASSETS)await fsp.rm(captionDir,{recursive:true,force:true});}
 }
 function respond(res,status,body,type='text/plain; charset=utf-8'){res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(body)}
 export async function createCaptureServer({raw,html,token,logger=console.log}){
@@ -194,8 +203,12 @@ async function main(){
  const checking=process.argv.includes('--check');
  const info=toolInfo();
  console.log('Sunward Local Reels\nNode '+info.node+'\nBrowser: '+(info.chrome||'Chrome or Edge not found')+'\nFFmpeg: '+(info.ffmpeg||(info.ffmpegFound?'Found '+info.ffmpegFound+' but missing ASS subtitle filter':'Not found (PATH, local bin, or WinGet links)')));
+ console.log('Loading '+(process.argv.includes('--local-plan')?'local':'latest GitHub')+' creative plan…');
+ const plan=process.argv.includes('--local-plan')?await readPlan():await loadLatestPlan();
+ console.log('PLAN: '+plan.id+' — '+plan.concept);
+ for(const r of plan.reels)console.log('  '+r.title+' ('+r.shots.length+' shots)');
  console.log('Preparing private capture page from the current checkout…');
- const html=await assembleCapture();
+ const html=await assembleCapture(plan);
  console.log('CAPTURE_BUILD_OK');
  if(checking){console.log('RECORD_READY='+Boolean(info.chrome)+'; MP4_READY='+Boolean(info.ffmpeg));return}
  if(!info.chrome)throw Error('Install Google Chrome or Microsoft Edge from its official website.');
@@ -207,9 +220,10 @@ async function main(){
  // New directory for every run; never overwrite existing reels.
  const job=await createBatchFolder(OUTPUT),sourceDir=path.join(job,'Source');
  await fsp.mkdir(sourceDir);
+ await fsp.writeFile(path.join(sourceDir,'Reel Plan.json'),JSON.stringify(plan,null,2)+'\n');
  const statusFile=path.join(OUTPUT,'last-run.json'),logFile=path.join(sourceDir,'Recording Log.txt');
- writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,captureVersion:current.version,updated:new Date().toISOString(),...extra},null,2));
- const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) 0[1-6]|prepar|complete|error|verified|encoder|editing|upload|recorder window/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
+ writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,captureVersion:current.version,planId:plan.id,updated:new Date().toISOString(),...extra},null,2));
+ const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) \d{2}|prepar|complete|error|verified|encoder|editing|upload|recorder window/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
    if(!/Capturing|Preparing shot/.test(s)||Date.now()-(logger.last||0)>5000){console.log(s);logger.last=Date.now()}
  }};
   await writeState('recording');
@@ -233,7 +247,7 @@ async function main(){
    return;
   }
   await writeState('editing',{raw});
-  const files=await renderReels(info.ffmpeg,raw,job,logger);
+  const files=await renderReels(info.ffmpeg,raw,job,logger,current,plan);
   await writeState('complete',{files,raw});
   console.log('SUCCESS: verified '+files.length+' MP4s in '+job);
  }catch(e){if(writeState)await writeState('failed',{error:e.message});throw e}
@@ -247,9 +261,9 @@ async function finishExisting(){
  if(!relative||relative.startsWith('..')||path.isAbsolute(relative))throw Error('Invalid job directory');
  const raw=[path.join(job,'Source',rawName),path.join(job,legacyRawName)].find(exists);
  if(!raw)throw Error('No completed raw capture in latest job');
- if(REELS.some(r=>exists(path.join(job,nameFor(r)))||exists(path.join(job,legacyNameFor(r)))))throw Error('Existing finished MP4s present; keep them and run a fresh batch instead of overwriting.');
+ if((await fsp.readdir(job)).some(f=>/\.mp4$/i.test(f)&&!f.endsWith('.part.mp4')))throw Error('Existing finished MP4s present; keep them and run a fresh batch instead of overwriting.');
  const lock=path.join(OUTPUT,'capture.lock');let fd;
- try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const spec=captureVersion(state.captureVersion);const files=await renderReels(info.ffmpeg,raw,job,console.log,spec);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,captureVersion:spec.version,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
+ try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const spec=captureVersion(state.captureVersion);const plan=spec.version>=3?await readPlan(path.join(job,'Source','Reel Plan.json')):null;const files=await renderReels(info.ffmpeg,raw,job,console.log,spec,plan);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,captureVersion:spec.version,planId:plan?.id,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
  finally{if(fd!==undefined){fs.closeSync(fd);await fsp.rm(lock,{force:true})}}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
