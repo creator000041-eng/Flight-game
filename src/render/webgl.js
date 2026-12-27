@@ -72,7 +72,8 @@ uniform vec4 shipLamp,cycleLamp;
 uniform vec4 treeShade[8];
 uniform vec4 shipShade,bikeShade;
 uniform vec3 sunDir;
-uniform sampler2D planarTexture,importedModelAtlas;
+uniform sampler2D planarTexture,importedModelAtlas,terrainMaterials;
+uniform float terrainMaterialsReady;
 uniform vec4 planarInfo;
 uniform vec3 planarOffset,planarForward,planarRight,planarUp;
 uniform vec3 shipBeam,cycleBeam;
@@ -120,6 +121,37 @@ float tn(vec2 q,float cell,float span){float period=span/cell;vec2 p=q/cell,i=fl
  }
  // Preserve contrast up to half a cell per pixel, then retire that octave.
  float terrainBand(float cell,float footprint){return 1.-smoothstep(cell*.14,cell*.50,footprint);}
+// Biome colors (including vertex-baked snow cover) already blend smoothly
+// across the world. Prefer stone on slopes, and retain cold bright snow.
+vec4 terrainPhotoWeights(vec3 color,float steep){
+ float grass=smoothstep(.012,.105,color.g-color.r)*(1.-steep);
+ float sand=smoothstep(.055,.23,color.r-color.b)*(1.-grass)*(1.-steep);
+ float snow=smoothstep(.44,.76,min(color.r,min(color.g,color.b)))*
+  smoothstep(-.035,.035,color.b-color.r)*(1.-.65*steep);
+ vec4 w=vec4(max(steep,1.-max(grass,sand))*(1.-snow),grass*(1.-snow),sand*(1.-snow),snow);
+ return w/max(.001,dot(w,vec4(1.)));
+}
+// Three periodic, scale-separated projections. Never fract the UV before
+// sampling: hardware derivatives and repeat mipmaps remain valid on seams.
+vec4 terrainPhotoProjection(vec3 q,vec3 w,float scale,vec2 offset){
+ vec4 value=vec4(0.);
+ if(w.x>0.)value+=w.x*texture2D(terrainMaterials,q.zy/scale+offset+vec2(.27,.13));
+ if(w.y>0.)value+=w.y*texture2D(terrainMaterials,q.xz/scale+offset);
+ if(w.z>0.)value+=w.z*texture2D(terrainMaterials,q.xy/scale+offset+vec2(.61,.39));
+ return value;
+}
+float terrainPhotoDetail(vec3 q,vec3 w,vec4 material,float footprint){
+ // Close, airborne, distant. Blend only two projected frequencies at a
+ // time; all four material channels share each texture lookup.
+ float nearBlend=.82*(1.-smoothstep(.018,.24,footprint));
+ float farBlend=smoothstep(.55,4.5,footprint);
+ float midBlend=max(0.,1.-nearBlend-farBlend);
+ vec4 value=vec4(0.);
+ if(nearBlend>.001)value+=nearBlend*terrainPhotoProjection(q,w,4.,vec2(.17,.53));
+ if(midBlend>.001)value+=midBlend*terrainPhotoProjection(vec3(-q.z,q.y,q.x),w.zyx,32.,vec2(.38,.07));
+ if(farBlend>.001)value+=farBlend*terrainPhotoProjection(q,w,256.,vec2(.73,.31));
+ return dot(value-vec4(128./255.),material)*(1.-smoothstep(24.,75.,footprint));
+}
 // Surface gradient in world space: reconstruct a small normal perturbation
 // from screen derivatives of the *existing* procedural height samples.
 // The determinant handles reversed screen winding; cap slopes at silhouettes.
@@ -252,7 +284,19 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
    if(fieldFade>.001)field=(terrainProjected(texPos+vec3(48.,61.,92.),16.,8192.,terrainWeights)-.5)*fieldFade;
    float relief=macro*.22+regional*.28+mid*.29+field*.28;
    float occlusion=0.;
-   if(groundTextures>1.5){
+   if(terrainMaterialsReady>.5&&dot(terrainWeights,vec3(1.))>.5){
+    vec4 material=terrainPhotoWeights(baseColor,steep);
+    float realDetail=terrainPhotoDetail(materialPos,terrainWeights,material,footprint);
+    // Neutral luminance modulation preserves authored geology and biome
+    // tints. Replace the costly fine noise octaves instead of stacking them.
+    float contrast=dot(material,vec4(1.40,1.03,.94,.48));
+    relief+=realDetail*contrast;
+    if(groundTextures>1.5){
+     occlusion=cavityAO(realDetail)*.09*(1.-material.a*.72);
+     ${derivatives?`bumpWeight=terrainBumpFade(rangeM,footprint)*coverage;
+     if(bumpWeight>.001)bumpHeight=field*.12+realDetail*mix(.065,.24,material.r);`:''}
+    }
+   }else if(groundTextures>1.5){
     occlusion=cavityAO(field/max(.001,fieldFade))*.065*fieldFade*(.35+.65*rock);
     ${derivatives?`bumpWeight=terrainBumpFade(rangeM,footprint)*coverage;
     // Rock has stronger relief than sand or soil.
@@ -644,4 +688,4 @@ if(runwayLight>.5){
    volumeLight=volumeInscatter(rangeM,f,alignment,sunY,sunlit,weatherHaze,cloudVeil,lowLayer,transmission)*(qualityFX>1.5?.42:.25);
   }
  }
- gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995))+volumeLight,fragmentAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['importedModelAtlas','planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);
+ gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995))+volumeLight,fragmentAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['terrainMaterials','terrainMaterialsReady','importedModelAtlas','planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);

@@ -3,6 +3,8 @@
     "render/webgl",
     "render/imported-models-atlas-data",
     "render/imported-models-texture",
+    "render/terrain-materials-data",
+    "render/terrain-materials-texture",
     "render/sky",
     "core/controls",
     "world/biomes",
