@@ -14,6 +14,7 @@ from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parent.parent
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--compare-base')
+parser.add_argument('--compare-bounds',action='store_true')
 args=parser.parse_args()
 def extract(bundle,name):
     prefix=f'const {name}='
@@ -25,7 +26,7 @@ base=extract(subprocess.check_output(['git','show',args.compare_base+':dist/game
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('SUNWARD_CHROME') or shutil.which('chromium'),args=['--disable-dev-shm-usage'])
     page=browser.new_page()
-    data=page.evaluate(r"""async ({source,terrain,base,paired})=>{
+    data=page.evaluate(r"""async ({source,terrain,base,paired,compareBounds})=>{
  const build=new Function(terrain+'\nreturn buildTerrain')();
  const fixtures=[];
  for(const [x,z] of [[8000,8550],[7200,7730],[3650,-19500],[-133800,44500],[-209800,89500],[-220000,-160000]]){
@@ -54,9 +55,9 @@ with sync_playwright() as pw:
     const {result:r,ms}=await send(f);
     timing[f.kind==='ground'?'ground':'flight']+=ms;
     if(r.epoch!==f.epoch||!(r.vertices instanceof Float32Array)||!r.vertices.every(Number.isFinite))throw Error('invalid scenery response');
-    if(label==='after'&&f.kind==='ground'&&r.vertices.length&&!r.bounds)throw Error('missing ground bounds');
+    if((compareBounds||label==='after'&&f.kind==='ground')&&r.vertices.length&&!r.bounds)throw Error('missing ground bounds');
     if(r.bounds){const b=r.bounds;for(let k=0;k<r.vertices.length;k+=6){const x=r.x0+r.vertices[k],y=r.vertices[k+1],z=r.z0+r.vertices[k+2];if(x<b[0]||x>b[3]||y<b[1]||y>b[4]||z<b[2]||z>b[5])throw Error('invalid scenery bounds');}}
-    const rec={bytes:new Uint32Array(r.vertices.buffer,r.vertices.byteOffset,r.vertices.length),metadata:JSON.stringify([r.colliders,r.heroTrees,f.kind==='ground'?null:r.bounds,r.x0,r.z0])};
+    const rec={bytes:new Uint32Array(r.vertices.buffer,r.vertices.byteOffset,r.vertices.length),metadata:JSON.stringify([r.colliders,r.heroTrees,(compareBounds||f.kind!=='ground')?r.bounds:null,r.x0,r.z0])};
     if(expected&&(!same(rec.bytes,expected[i].bytes)||rec.metadata!==expected[i].metadata))throw Error('worker result differs at '+i);
     if(!expected)records.push(rec);
     totalVertices+=r.vertices.length/6;totalColliders+=r.colliders.length;i++;
@@ -75,6 +76,6 @@ with sync_playwright() as pw:
  for(const [key,x] of Object.entries(traces))if(x.length)results[key]={ground:median(x.map(t=>t.ground)),flight:median(x.map(t=>t.flight)),total:median(x.map(t=>t.ground+t.flight))};
  if(vertices<10000||colliders<10)throw Error('empty fixtures');
  return {fixtures:fixtures.length,vertices,colliders,paired,medianRoundTripMs:results};
-}""",{'source':source,'terrain':terrain,'base':base,'paired':bool(args.compare_base)})
+}""",{'source':source,'terrain':terrain,'base':base,'paired':bool(args.compare_base),'compareBounds':args.compare_bounds})
     browser.close()
     print(json.dumps(data,indent=2))

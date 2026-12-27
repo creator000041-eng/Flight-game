@@ -6,6 +6,7 @@ import vm from 'node:vm';
 
 // Exact worker output, including colliders and water exclusions, with real
 // procedural biomes and hydrology (not the forced dry-flat asset fixtures).
+const compareBounds=process.argv.includes('--compare-bounds');
 const base=process.argv.find(a=>a.startsWith('--compare-base='))?.split('=')[1];
 const paths=JSON.parse(fs.readFileSync('src/manifest.json','utf8')).scenery;
 function context(old=false){
@@ -39,18 +40,19 @@ dryFootprint=(...a)=>{probeCounts.foot++;return realFoot(...a)};
 `;
 function instrument(c){vm.runInContext(instrumentation,c);}
 function output(c,timing){
- const h=createHash('sha256');let vertices=0,colliders=0,nonempty=0;
+ const h=createHash('sha256'),hBounds=createHash('sha256');let vertices=0,colliders=0,nonempty=0;
  for(const f of fixtures){
   const t=timing&&performance.now(),cpu=timing&&process.cpuUsage();
   c.onmessage({data:f});let r=c.reply;
   if(timing){const d=process.cpuUsage(cpu),kind=f.kind==='ground'?'ground':'flight';timing[kind].cpu+=(d.user+d.system)/1000;timing[kind].wall+=performance.now()-t;}
   assert.ok(r&&!r.error,r?.error);assert.ok(r.vertices.every(Number.isFinite));
   h.update(Buffer.from(r.vertices.buffer,r.vertices.byteOffset,r.vertices.byteLength));
+  if(compareBounds){assert.equal(!!r.bounds,!!r.vertices.length);hBounds.update(JSON.stringify(r.bounds));}
   h.update(JSON.stringify([r.colliders,r.heroTrees,f.kind==='ground'?null:r.bounds,r.x0,r.z0]));
-  if(f.kind==='ground'&&r.bounds){const b=r.bounds;for(let i=0;i<r.vertices.length;i+=6){const x=r.vertices[i]+r.x0,y=r.vertices[i+1],z=r.vertices[i+2]+r.z0;assert.ok(x>=b[0]&&x<=b[3]&&y>=b[1]&&y<=b[4]&&z>=b[2]&&z<=b[5]);}}
+  if(r.bounds){const b=r.bounds;for(let i=0;i<r.vertices.length;i+=6){const x=r.vertices[i]+r.x0,y=r.vertices[i+1],z=r.vertices[i+2]+r.z0;assert.ok(x>=b[0]&&x<=b[3]&&y>=b[1]&&y<=b[4]&&z>=b[2]&&z<=b[5]);}}
   vertices+=r.vertices.length/6;colliders+=r.colliders.length;nonempty+=+!!r.vertices.length;
  }
- return {hash:h.digest('hex'),vertices,colliders,nonempty};
+ return {hash:h.digest('hex'),vertices,colliders,nonempty,...(compareBounds?{boundsHash:hBounds.digest('hex')}: {})};
 }
 instrument(current);
 if(previous)instrument(previous);

@@ -25,6 +25,15 @@ const res=vm.runInContext(sources.join('\n')+`
  const a=new Float32Array([-2,10,3,.4,.3,.2,7,22,-6,.7,.3,.2,5,19,9,.4,.8,.1]);
  assert.deepEqual(sceneBounds(a,480,-480),[478,10,-486,487,22,-471]);
  assert.equal(sceneBounds(new Float32Array(),0,0),null);
+ // Invalid XYZ cannot be used for culling; packed material data is not XYZ.
+ for(const bad of [NaN,Infinity,-Infinity])for(const axis of [0,1,2]){
+  const v=a.slice();v[6+axis]=bad;assert.equal(sceneBounds(v,480,-480),null);
+ }
+ assert.equal(sceneBounds(a,Infinity,0),null);
+ assert.equal(sceneBounds(new Float32Array(5),0,0),null);
+ const zero=new Float32Array([0,-0,0,NaN,0,0,0,0,0,0,0,0]);
+ assert.ok(sceneBounds(zero,0,0).every(v=>v===0));
+
  // Compare grid projections in a steep aerial view with the old ground-plane
  // wedge. Check a dense sample of corners/centers, never reject a box with
  // even one point on-screen; frustum planes conservatively accept overlap.

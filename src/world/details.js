@@ -58,4 +58,4 @@ else if([6,22,26].includes(k)&&chance<.28){cone(x,y,z,1.4+h*.05,2.8+h*.10,[.38,.
 else if(chance<.22){let col=geologyColor(k,palettes[k],.52).map(v=>v*.78);rock(x,y,z,2+h*.22,h*.35,col,k)}
 else if([5,13,17,1,22,24,32,34,46,47,59,63].includes(k)&&chance<.55){scrub(x,y,z,2.1,3.8,k)}
 }
-for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}return {vertices:new Float32Array(arr),x0,z0,colliders:[]}}
+for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}const vertices=new Float32Array(arr);return {vertices,x0,z0,colliders:[],bounds:sceneBounds(vertices,x0,z0)}}

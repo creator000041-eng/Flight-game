@@ -1,11 +1,18 @@
 // Exact uploaded XYZ bounds, shared by scenery generation and hero meshes.
 function sceneBounds(v,x0,z0){
- if(!v.length)return null;
+ if(!v.length||v.length%6)return null;
  let x=Infinity,y=Infinity,z=Infinity,X=-Infinity,Y=-Infinity,Z=-Infinity;
+ // Bounds of the uploaded Float32 coordinates, not the pre-rounding
+ // geometry. Scalar comparisons avoid six min/max calls per vertex.
+ // Bad coordinates must not permit an otherwise visible mesh to be culled.
  for(let i=0;i<v.length;i+=6){
-  x=Math.min(x,v[i]);X=Math.max(X,v[i]);y=Math.min(y,v[i+1]);Y=Math.max(Y,v[i+1]);z=Math.min(z,v[i+2]);Z=Math.max(Z,v[i+2]);
+  const a=v[i],b=v[i+1],c=v[i+2];
+  if(!(a>=x)){if(a!==a)return null;x=a;}if(a>X)X=a;
+  if(!(b>=y)){if(b!==b)return null;y=b;}if(b>Y)Y=b;
+  if(!(c>=z)){if(c!==c)return null;z=c;}if(c>Z)Z=c;
  }
- return [x+x0,y,z+z0,X+x0,Y,Z+z0];
+ const bounds=[x+x0,y,z+z0,X+x0,Y,Z+z0];
+ return bounds.every(Number.isFinite)?bounds:null;
 }
 const coverStyles=[
  {grass:[.24,.42,.16],width:1,height:1,bend:1,flowers:[[.83,.68,.30],[.63,.40,.72]],shrub:[.22,.36,.16]}, // default
