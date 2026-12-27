@@ -1,151 +1,145 @@
 {
   "version": 3,
-  "id": "batch-08-flight-to-bike",
-  "concept": "One fast scenic flight, a clean downhill trail, and a readable bike jump and landing.",
+  "id": "batch-09-arctic-fjord-dive",
+  "concept": "A fast descent between snowy fjord walls, then a low escape over the water.",
   "reels": [
     {
-      "title": "Not Just a Flight Game",
-      "music": "cinematic",
+      "title": "How Late Can I Pull Up",
+      "music": "speed",
       "shots": [
         {
-          "label": "Glide over the green valley",
+          "label": "Already diving into the Arctic fjord",
           "seconds": 2,
           "mode": "flight",
           "from": [
-            6300,
-            150,
-            7670
+            186200,
+            390,
+            53600
           ],
           "to": [
-            6740,
-            127,
-            7800
+            185846,
+            165,
+            53954
           ],
-          "altitudeMode": "clearance",
-          "hour": 15.1,
-          "endHour": 15.1,
+          "altitudeMode": "absolute",
+          "hour": 17.25,
+          "endHour": 17.25,
           "heading": 0,
           "weather": "Clear",
           "weatherStrength": 0,
-          "roll": 0.1,
-          "speed": 225,
+          "roll": 0,
+          "speed": 250,
           "cameraFrom": {
-            "side": 6,
-            "behind": 40,
-            "above": 11,
-            "ahead": 8,
+            "side": 5,
+            "behind": 38,
+            "above": 20,
+            "ahead": 6,
             "lookSide": 0,
-            "lookHeight": -4,
-            "focal": 0.82
+            "lookHeight": -14,
+            "focal": 0.75
           },
           "cameraTo": {
             "side": 4,
-            "behind": 35,
+            "behind": 38,
+            "above": 18,
+            "ahead": 8,
+            "lookSide": 0,
+            "lookHeight": -12,
+            "focal": 0.75
+          },
+          "action": "none"
+        },
+        {
+          "label": "Close in on the blue water",
+          "seconds": 2,
+          "mode": "flight",
+          "from": [
+            185846,
+            165,
+            53954
+          ],
+          "to": [
+            185493,
+            19,
+            54307
+          ],
+          "altitudeMode": "absolute",
+          "hour": 17.25,
+          "endHour": 17.25,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 250,
+          "cameraFrom": {
+            "side": 4,
+            "behind": 38,
+            "above": 18,
+            "ahead": 8,
+            "lookSide": 0,
+            "lookHeight": -12,
+            "focal": 0.75
+          },
+          "cameraTo": {
+            "side": 3,
+            "behind": 37,
+            "above": 7,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": 0,
+            "focal": 0.75
+          },
+          "action": "none"
+        },
+        {
+          "label": "Pull up and skim past the snowy cliffs",
+          "seconds": 3,
+          "mode": "flight",
+          "from": [
+            185493,
+            19,
+            54307
+          ],
+          "to": [
+            184963,
+            27,
+            54837
+          ],
+          "altitudeMode": "absolute",
+          "hour": 17.25,
+          "endHour": 17.25,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 250,
+          "cameraFrom": {
+            "side": 3,
+            "behind": 37,
+            "above": 7,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": 0,
+            "focal": 0.75
+          },
+          "cameraTo": {
+            "side": 4,
+            "behind": 39,
             "above": 9,
-            "ahead": 8,
+            "ahead": 12,
             "lookSide": 0,
-            "lookHeight": -3,
-            "focal": 0.85
+            "lookHeight": 2,
+            "focal": 0.77
           },
           "action": "none"
-        },
-        {
-          "label": "Downhill approach on the Aspen trail",
-          "seconds": 4,
-          "mode": "bike",
-          "from": [
-            -180926,
-            0,
-            -124549
-          ],
-          "to": [
-            -180954,
-            0,
-            -124512
-          ],
-          "altitudeMode": "ground",
-          "hour": 13.7,
-          "endHour": 13.7,
-          "heading": 0,
-          "weather": "Clear",
-          "weatherStrength": 0,
-          "roll": 0,
-          "speed": 0,
-          "cameraFrom": {
-            "side": 0,
-            "behind": 0.15,
-            "above": 0.1,
-            "ahead": 10,
-            "lookSide": 0,
-            "lookHeight": -2.6,
-            "focal": 0.82
-          },
-          "cameraTo": {
-            "side": 0,
-            "behind": 0.15,
-            "above": 0.13,
-            "ahead": 10,
-            "lookSide": 0,
-            "lookHeight": -2.8,
-            "focal": 0.82
-          },
-          "action": "none"
-        },
-        {
-          "label": "Clean takeoff and landing on the next leg",
-          "seconds": 4,
-          "mode": "bike",
-          "from": [
-            -180954,
-            0,
-            -124512
-          ],
-          "to": [
-            -180993,
-            0,
-            -124472
-          ],
-          "altitudeMode": "ground",
-          "hour": 13.7,
-          "endHour": 13.7,
-          "heading": 0,
-          "weather": "Clear",
-          "weatherStrength": 0,
-          "roll": 0,
-          "speed": 0,
-          "cameraFrom": {
-            "side": 0,
-            "behind": 0.16,
-            "above": 0.08,
-            "ahead": 8,
-            "lookSide": 0,
-            "lookHeight": -4.0,
-            "focal": 0.8
-          },
-          "cameraTo": {
-            "side": 0,
-            "behind": 0.16,
-            "above": 0.1,
-            "ahead": 10,
-            "lookSide": 0,
-            "lookHeight": -2.8,
-            "focal": 0.8
-          },
-          "action": "bike-jump"
         }
       ],
       "captions": [
         {
           "start": 0,
-          "end": 1.95,
+          "end": 2.9,
           "style": "Hook",
-          "text": "I made a flight game."
-        },
-        {
-          "start": 2,
-          "end": 4.25,
-          "style": "Hook",
-          "text": "Then I added this."
+          "text": "How late can I pull up?"
         }
       ]
     }
