@@ -17,6 +17,7 @@
     "world/terrain",
     "core/vectors",
     "@terrain",
+    "render/terrain-seams",
     "render/streaming",
     "render/reflections",
     "render/bloom",

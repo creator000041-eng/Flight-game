@@ -225,7 +225,7 @@ console.log('Terrain cavity and foundation contact checks passed.')
 // Exercise the real quadtree presentation branch for split, merge and
 // grounding, not just the interpolation helper.
 const frameSource=readFileSync('src/core/frame.js','utf8')
-const frameLod=frameSource.slice(frameSource.indexOf('let terrainTransitions=0;'),frameSource.indexOf('\nlet roots='))
+const frameLod=frameSource.slice(frameSource.indexOf('const terrainLeaves=[];'),frameSource.indexOf('\nlet roots='))
 const parent={x:0,z:0,size:1920,dist:1000,cx:960,cz:960,k:'0,0,1920'}
 const chunksLod=new Map(),events=[]
 let currentMask=0
@@ -241,7 +241,7 @@ const lodFrameContext={
 }
 chunksLod.set(parent.k,{id:'parent'})
 for(let z=0;z<2;z++)for(let x=0;x<2;x++)chunksLod.set(makeNode(x,z,960).k,{id:'child'})
-runInNewContext(frameLod+';function drawTest(tile){terrainTransitions=0;visit(tile,true)}',lodFrameContext)
+runInNewContext(frameLod+';function drawTest(tile){terrainTransitions=0;terrainLeaves.length=0;visit(tile,true);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask)}',lodFrameContext)
 lodFrameContext.drawTest(parent)
 assert.equal(events.length,5)
 assert.ok(events[0][1]<0&&events.slice(1).every(e=>e[1]===-events[0][1]))
@@ -525,6 +525,7 @@ console.log('Runway and engine light placement passed.')
 await import('./particles-test.mjs')
 await import('./terrain-materials-test.mjs')
 await import('./terrain-style-test.mjs')
+await import('./terrain-seams-test.mjs')
 await import('./weather-particles-test.mjs')
 
 await import('./lumen-art-test.mjs')
