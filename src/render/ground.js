@@ -118,7 +118,7 @@ function groundHeroPlan(leaves,nearRange,sceneTime){
   if(!m){
    const a=[];
    if(!emitPackedTree(a,heroModelMeshes[t.id],0,t.y,0,t.height,t.phase,t.shade,.005,t.width))continue;
-   m=mesh(new Float32Array(a));m.x0=t.x;m.z0=t.z;m.local=true;
+   const vertices=new Float32Array(a);m=mesh(vertices);m.x0=t.x;m.z0=t.z;m.local=true;m.bounds=sceneBounds(vertices,t.x,t.z);
    groundHeroMeshes.set(t.key,m);
   }
   keep.add(t.key);
@@ -129,23 +129,32 @@ function groundHeroPlan(leaves,nearRange,sceneTime){
  for(const list of byTile.values())list.sort((a,b)=>a.first-b.first);
  return byTile;
 }
-function drawHeroTile(g,heroes){
- if(!heroes||!heroes.length){draw(g);return {triangles:g.n/3,draws:1};}
+// Missing metadata is conservatively visible. A replacement hero may
+// extend outside the original lower-detail tile, so consider both.
+function groundTileVisible(g,heroes,camera,planes){
+ if(!planes||detailBoundsVisible(g.bounds,camera,planes))return true;
+ return !!heroes?.some(t=>detailBoundsVisible(t.mesh.bounds,camera,planes));
+}
+function drawHeroTile(g,heroes,submit=true){
+ if(!heroes||!heroes.length){if(submit)draw(g);return {triangles:g.n/3,draws:1};}
  let first=0,triangles=0,draws=0;
  for(const t of heroes){
   if(t.first<first)continue;
-  if(t.first>first){draw(g,first,t.first-first);triangles+=(t.first-first)/3;draws++;}
-  draw(t.mesh);triangles+=t.mesh.n/3;draws++;
+  if(t.first>first){if(submit)draw(g,first,t.first-first);triangles+=(t.first-first)/3;draws++;}
+  if(submit)draw(t.mesh);triangles+=t.mesh.n/3;draws++;
   first=t.first+t.count;
  }
- if(first<g.n){draw(g,first,g.n-first);triangles+=(g.n-first)/3;draws++;}
+ if(first<g.n){if(submit)draw(g,first,g.n-first);triangles+=(g.n-first)/3;draws++;}
  return {triangles,draws};
 }
-function drawGroundScenery(leaves){const sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);const heroPlan=groundHeroPlan(leaves,nearRange,sceneTime);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){if(sceneWorkAvailable()&&requestScene("ground",key,tile,m))made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)for(let p of g.colliders)if(Math.abs(p.x-pos[0])<nearRange&&Math.abs(p.z-pos[2])<nearRange)groundColliders.push(p);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
+function drawGroundScenery(leaves,camera,cf,cr,cu,aspect){const planes=cf?detailFrustum(cf,cr,cu,aspect,viewFocal):null,sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);const heroPlan=groundHeroPlan(leaves,nearRange,sceneTime);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){if(sceneWorkAvailable()&&requestScene("ground",key,tile,m))made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)for(let p of g.colliders)if(Math.abs(p.x-pos[0])<nearRange&&Math.abs(p.z-pos[2])<nearRange)groundColliders.push(p);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
  const fraction=fade*Math.min(1,(sceneTime-g.revealStart)/650);
- if(fraction<1)gl.uniform1f(u.sceneryReveal,fraction);
- const usage=drawHeroTile(g,heroPlan.get(key));
- if(fraction<1)gl.uniform1f(u.sceneryReveal,1);triangles+=usage.triangles;draws+=usage.draws;}}}if(tick%5===2)pruneSceneryCache(groundScenery,tick,[12,32,80][cfg.groundDetail]*1048576,100,m=>gl.deleteBuffer(m.b),2,6);}
+ const heroes=heroPlan.get(key),submit=groundTileVisible(g,heroes,camera,planes);
+ // Keep the virtual budget and reveal/collider/streaming state exactly
+ // as before. Looking away only suppresses GPU submissions.
+ if(submit&&fraction<1)gl.uniform1f(u.sceneryReveal,fraction);
+ const usage=drawHeroTile(g,heroes,submit);
+ if(submit&&fraction<1)gl.uniform1f(u.sceneryReveal,1);triangles+=usage.triangles;draws+=usage.draws;}}}if(tick%5===2)pruneSceneryCache(groundScenery,tick,[12,32,80][cfg.groundDetail]*1048576,100,m=>gl.deleteBuffer(m.b),2,6);}
 
 function nearbyFeatureText(){let k=region(pos[0],pos[2]),f=localFeature(pos[0],pos[2],k);if(f)return f.kind===1?" · OASIS":" · WETLAND POOL";if(waterAt(pos[0],pos[2],k)>.1)return " · RIVERBANK";return "";}
 // Flight motion cues.

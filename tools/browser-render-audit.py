@@ -54,7 +54,7 @@ SCENES = [
 # Lives in the temporary intercepted script only. The production frame, draw
 # routines, WebGL shaders, streaming workers and physics are the actual game.
 HOOK = r"""
-let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0,auditTownPatches=0,auditWildlifeDraws=0,auditWildlifeTriangles=0;
+let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0,auditTownPatches=0,auditWildlifeDraws=0,auditWildlifeTriangles=0,auditGroundDraws=0,auditGroundTriangles=0,auditGroundCpu=0,auditVirtualGroundDraws=0,auditVirtualGroundTriangles=0;
 const auditTownGeometry=townGeometry;
 townGeometry=function(...args){if(auditState&&args[1])auditTownBuilds++;return auditTownGeometry(...args);};
 if(typeof refreshTownFootingMesh==='function'){
@@ -73,9 +73,13 @@ for(const name of ['drawElements','drawArrays']){
 }
 const auditWildlife=drawWildlife;
 drawWildlife=function(...args){const before=auditDraws,triangles=auditTriangles;const result=auditWildlife(...args);auditWildlifeDraws=auditDraws-before;auditWildlifeTriangles=auditTriangles-triangles;return result;};
+const auditHeroTile=drawHeroTile;
+drawHeroTile=function(...args){const result=auditHeroTile(...args);auditVirtualGroundDraws+=result.draws;auditVirtualGroundTriangles+=result.triangles;return result;};
+const auditGroundScenery=drawGroundScenery;
+drawGroundScenery=function(...args){const before=auditDraws,triangles=auditTriangles,time=performance.now();const result=auditGroundScenery(...args);auditGroundDraws=auditDraws-before;auditGroundTriangles=auditTriangles-triangles;auditGroundCpu=performance.now()-time;return result;};
 function auditBegin(t){
  if(!auditState||auditState.phase==='done')return;
- auditFrameStart=performance.now();auditDraws=auditTriangles=auditOther=0;
+ auditFrameStart=performance.now();auditDraws=auditTriangles=auditOther=auditGroundDraws=auditGroundTriangles=auditGroundCpu=auditVirtualGroundDraws=auditVirtualGroundTriangles=0;
  expedition.clock=auditState.scene.day;weatherScan=Infinity;mouse=[0,0];
 }
 function auditEnd(t,terrainLeaves,camera,scale,frameGround){
@@ -86,6 +90,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   nearLeaf:terrainLeaves.some(({m})=>m.size<=960&&Math.hypot(m.x0+m.size*.5-pos[0],m.z0+m.size*.5-pos[2])<1700),
   leaves:terrainLeaves.length,chunks:chunks.size,pending:pending.size,sceneryPending:scenePending.size,
   groundLeaves:groundLeaves.size,groundMeshes:groundScenery.size,detailMeshes:detailCache.size,
+  groundSceneryDraws:{draws:auditGroundDraws,triangles:auditGroundTriangles,virtualDraws:auditVirtualGroundDraws,virtualTriangles:auditVirtualGroundTriangles,cpu:auditGroundCpu},
   wildlife:{land:wildlifeSeen.size,groups:wildlifeGroups.length,flocks:birdFlocks.size,draws:auditWildlifeDraws,triangles:auditWildlifeTriangles},
   terrainMaterialsReady,objectMaterialsReady,equipmentMaterialsReady,
   width:c.width,height:c.height,scale,draws:auditDraws,triangles:auditTriangles,otherVertices:auditOther,

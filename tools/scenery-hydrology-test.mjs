@@ -46,7 +46,8 @@ function output(c,timing){
   if(timing){const d=process.cpuUsage(cpu),kind=f.kind==='ground'?'ground':'flight';timing[kind].cpu+=(d.user+d.system)/1000;timing[kind].wall+=performance.now()-t;}
   assert.ok(r&&!r.error,r?.error);assert.ok(r.vertices.every(Number.isFinite));
   h.update(Buffer.from(r.vertices.buffer,r.vertices.byteOffset,r.vertices.byteLength));
-  h.update(JSON.stringify([r.colliders,r.heroTrees,r.bounds,r.x0,r.z0]));
+  h.update(JSON.stringify([r.colliders,r.heroTrees,f.kind==='ground'?null:r.bounds,r.x0,r.z0]));
+  if(f.kind==='ground'&&r.bounds){const b=r.bounds;for(let i=0;i<r.vertices.length;i+=6){const x=r.vertices[i]+r.x0,y=r.vertices[i+1],z=r.vertices[i+2]+r.z0;assert.ok(x>=b[0]&&x<=b[3]&&y>=b[1]&&y<=b[4]&&z>=b[2]&&z<=b[5]);}}
   vertices+=r.vertices.length/6;colliders+=r.colliders.length;nonempty+=+!!r.vertices.length;
  }
  return {hash:h.digest('hex'),vertices,colliders,nonempty};

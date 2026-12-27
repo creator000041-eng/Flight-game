@@ -54,7 +54,9 @@ with sync_playwright() as pw:
     const {result:r,ms}=await send(f);
     timing[f.kind==='ground'?'ground':'flight']+=ms;
     if(r.epoch!==f.epoch||!(r.vertices instanceof Float32Array)||!r.vertices.every(Number.isFinite))throw Error('invalid scenery response');
-    const rec={bytes:new Uint32Array(r.vertices.buffer,r.vertices.byteOffset,r.vertices.length),metadata:JSON.stringify([r.colliders,r.heroTrees,r.bounds,r.x0,r.z0])};
+    if(label==='after'&&f.kind==='ground'&&r.vertices.length&&!r.bounds)throw Error('missing ground bounds');
+    if(r.bounds){const b=r.bounds;for(let k=0;k<r.vertices.length;k+=6){const x=r.x0+r.vertices[k],y=r.vertices[k+1],z=r.z0+r.vertices[k+2];if(x<b[0]||x>b[3]||y<b[1]||y>b[4]||z<b[2]||z>b[5])throw Error('invalid scenery bounds');}}
+    const rec={bytes:new Uint32Array(r.vertices.buffer,r.vertices.byteOffset,r.vertices.length),metadata:JSON.stringify([r.colliders,r.heroTrees,f.kind==='ground'?null:r.bounds,r.x0,r.z0])};
     if(expected&&(!same(rec.bytes,expected[i].bytes)||rec.metadata!==expected[i].metadata))throw Error('worker result differs at '+i);
     if(!expected)records.push(rec);
     totalVertices+=r.vertices.length/6;totalColliders+=r.colliders.length;i++;

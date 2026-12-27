@@ -4,12 +4,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 const read=p=>fs.readFileSync(p,'utf8')
-const scenery=read('src/render/scenery.js'),stream=read('src/render/ground-streaming.js'),worker=read('src/workers/scenery.js')
+const scenery=read('src/render/scenery.js'),stream=read('src/render/ground-streaming.js'),ground=read('src/world/ground.js')
 const sources=[scenery.slice(0,scenery.indexOf('function drawDetails(')),
  stream.slice(stream.indexOf('function sceneWorkAvailable('),stream.indexOf('let fallbackTick=')),
  stream.slice(stream.indexOf('function flightSceneStillUseful('),stream.indexOf('function flushScenery(')),
  stream.slice(stream.indexOf('function pruneSceneryCache('),stream.indexOf('function pruneFlightScenery(')),
- worker.slice(worker.indexOf('function sceneBounds('),worker.indexOf('onmessage='))]
+ ground.slice(ground.indexOf('function sceneBounds('),ground.indexOf('const coverStyles='))]
 const ctx=vm.createContext({assert,DETAIL:480})
 const res=vm.runInContext(sources.join('\n')+`
  const settings={quality:1,density:2,near:2.4,far:1,cutoff:5000,off:10000};

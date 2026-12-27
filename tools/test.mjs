@@ -576,3 +576,5 @@ await import('./landmark-variety-test.mjs')
 await import('./hud-refresh-test.mjs')
 
 await import('./wildlife-frustum-test.mjs')
+
+await import('./ground-frustum-test.mjs')

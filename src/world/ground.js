@@ -1,3 +1,12 @@
+// Exact uploaded XYZ bounds, shared by scenery generation and hero meshes.
+function sceneBounds(v,x0,z0){
+ if(!v.length)return null;
+ let x=Infinity,y=Infinity,z=Infinity,X=-Infinity,Y=-Infinity,Z=-Infinity;
+ for(let i=0;i<v.length;i+=6){
+  x=Math.min(x,v[i]);X=Math.max(X,v[i]);y=Math.min(y,v[i+1]);Y=Math.max(Y,v[i+1]);z=Math.min(z,v[i+2]);Z=Math.max(Z,v[i+2]);
+ }
+ return [x+x0,y,z+z0,X+x0,Y,Z+z0];
+}
 const coverStyles=[
  {grass:[.24,.42,.16],width:1,height:1,bend:1,flowers:[[.83,.68,.30],[.63,.40,.72]],shrub:[.22,.36,.16]}, // default
  {grass:[.16,.35,.18],width:1.30,height:.86,bend:1.18,flowers:[[.78,.80,.69],[.57,.64,.32]],shrub:[.16,.33,.17]}, // forest fern/moss
@@ -132,4 +141,4 @@ if(f&&f.water<.30&&f.d<.96&&r<.7&&dryFootprint(x,z,2,k)){if(f.kind===2){if(r<.24
 let a=meshHeight(m,x+2,z)-meshHeight(m,x-2,z),b=meshHeight(m,x,z+2)-meshHeight(m,x,z-2),slope=Math.hypot(a,b)/4;
 if(slope>.65&&slope<2.0&&r<.13&&cfg.groundPlants&&waterAt(x,z,k)<.06){let R=.5+r*7;lump(x,y-.10,z,R,R*.7,R*.65,[.43,.40,.35],Math.floor(r*1e6),5);colliders.push({x,z,r:R*1.05,rock:R,rz:R*.65,rise:R*.7-.10});}
 }}
-for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}return {vertices:new Float32Array(arr),x0,z0,colliders,heroTrees};}
+for(let i=0;i<arr.length;i+=6){arr[i]-=x0;arr[i+2]-=z0}const vertices=new Float32Array(arr);return {vertices,x0,z0,colliders,heroTrees,bounds:sceneBounds(vertices,x0,z0)};}
