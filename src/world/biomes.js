@@ -36,7 +36,30 @@ function region(x,z){return biomeMix(x,z,true);}
 // Shared geological coordinates computed once even at biome boundaries.
 function geo(x,z){let X=x+18000*(noise(x/44000+13,z/44000-7)-.5)+2900*(noise(x/9700-8,z/9700+21)-.5),Z=z+18000*(noise(x/44000-37,z/44000+19)-.5)+2900*(noise(x/9700+41,z/9700-14)-.5);let broad=noise(x/38000+71,z/38000-11),n=noise(X/12600,Z/12600),m=noise(X/2200+9,Z/2200-5),d=noise(X/360,Z/360);return {x,z,X,Z,broad,n,m,d}}
 // Irregular, independently sized and offset circular geological features, without repeating sine grids.
-function radial(X,Z,scale,tag){let i=Math.floor(X/scale),j=Math.floor(Z/scale),best=10,variant=.5;for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){let a=i+dx,b=j+dz,px=(a+.13+.74*hash(a+tag,b-71))*scale,pz=(b+.13+.74*hash(a-34,b+tag))*scale,rad=scale*(.25+.29*hash(a+tag+12,b+94)),r=Math.hypot(X-px,Z-pz)/rad;if(r<best){best=r;variant=hash(a+92,b-tag)}}return [best,variant]}
+// The feature center, radius and variant depend only on the integer
+// geological cell, scale and tag. Reuse the latest 3x3 neighborhood per
+// tag; the warped sample still evaluates every exact original distance.
+const radialNeighborhoods=new Map();
+function radial(X,Z,scale,tag){
+ const i=Math.floor(X/scale),j=Math.floor(Z/scale);
+ let neighborhood=radialNeighborhoods.get(tag);
+ if(!neighborhood||neighborhood.i!==i||neighborhood.j!==j||neighborhood.scale!==scale){
+  const sites=[];
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+   const a=i+dx,b=j+dz;
+   sites.push([(a+.13+.74*hash(a+tag,b-71))*scale,(b+.13+.74*hash(a-34,b+tag))*scale,scale*(.25+.29*hash(a+tag+12,b+94)),hash(a+92,b-tag)]);
+  }
+  neighborhood={i,j,scale,sites};
+  if(!radialNeighborhoods.has(tag)&&radialNeighborhoods.size>=64)radialNeighborhoods.delete(radialNeighborhoods.keys().next().value);
+  radialNeighborhoods.set(tag,neighborhood);
+ }
+ let best=10,variant=.5;
+ for(const s of neighborhood.sites){
+  const r=Math.hypot(X-s[0],Z-s[1])/s[2];
+  if(r<best){best=r;variant=s[3];}
+ }
+ return [best,variant];
+}
 function channel(X,Z,scale,tag){return Math.abs(noise(X/scale+tag,Z/scale-tag)-.5)*2}
 const highRelief=new Set([0,2,3,8,10,11,14,20,27,28,29,36,38,39,41,44,45,50,53,55,56,65,74,79,80,83,85,86,88,89,92,93,96,98,99,101,102,103]);
 const coastalRelief=new Set([4,11,23,40,43,51,57,75,77,81,91,100,103]);

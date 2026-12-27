@@ -27,6 +27,8 @@ from playwright.sync_api import sync_playwright
 SCENES = [
     dict(id="lumen-fast", preset="Balanced", mode="flight", x=6080, z=8000,
          agl=380, yaw=math.pi/2, pitch=-.06, speed=420, day=.5, motion=True, key="Shift"),
+    dict(id="karst-fast", preset="Balanced", mode="flight", x=193000, z=-681000,
+         agl=550, yaw=.68, pitch=-.05, speed=420, day=.5, motion=True, key="Shift"),
     dict(id="lumen-reflection", preset="High", mode="flight", x=6420, z=7700,
          agl=140, yaw=math.pi/2, pitch=-.35, speed=130, day=.5, motion=False),
     dict(id="sandstone-high", preset="Balanced", mode="flight", x=-39210, z=21434,
@@ -177,11 +179,14 @@ def instrument(source,profile_sections=False):
         source=source.replace("auditFrameStart=performance.now();","auditFrameStart=performance.now();auditMark=auditFrameStart;auditSections={};")
         source=source.replace("const now=performance.now(), data={","const now=performance.now(), data={sections:auditSections,")
         upload=[("flushWorldStreaming(realDt*1000);","stream_upload")] if "flushWorldStreaming(realDt*1000);" in source else [("flushTerrain(realDt*1000);","terrain_upload"),("flushScenery();tick++;","scenery_upload")]
+        reflection="updatePlanarReflection(camera,cf,cr,cu,fog,w,h,t/1000,realDt);"
+        assert source.count(reflection)==1, "Reflection profile marker changed"
+        source=source.replace(reflection,"if(auditState){auditSections.simulation=performance.now()-auditMark;auditMark=performance.now();}"+reflection)
         anchors=upload+[
-          ("updatePlanarReflection(camera,cf,cr,cu,fog,w,h,t/1000,realDt);","simulation_and_reflection"),
+          (reflection,"reflection"),
           ("for(let n of roots)visit(n,true);","selection"),(("terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" if "terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" in source else "updateTerrainSeams(terrainLeaves,grounded);"),"seam"),
           ("for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);","terrain_draw"),
-          ("drawStations(camera);","towns_stations"),("pruneFlightScenery();","scenery"),
+          ("drawStations(camera);","towns_stations"),("drawWildlife(t);","wildlife"),("pruneFlightScenery();","scenery"),
           ("drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);","clouds"),
         ]
         for anchor,key in anchors:
