@@ -38,18 +38,19 @@ for(let i=0;i<300;i++)tuneResolution(1000/60,true,60);
 assert.ok(groundRenderScale>.6);
 console.log('Resolution size and adaptive checks:',compare);
 `,ctx);
-const gate=frame.slice(frame.indexOf('if(active){\n const interval'),frame.indexOf('let realDt='));
+const gate=frame.slice(frame.indexOf('if(frameGround&&active){\n'),frame.indexOf('let realDt='));
 assert.ok(gate.includes('nextGroundFrame'));
-const simulate=new Function('t','last','targetFps','nextGroundFrame','active',gate.replace('return;','return null;')+'return nextGroundFrame;');
-function pace(refresh,target){
+const simulate=new Function('t','last','targetFps','nextGroundFrame','active','frameGround',gate.replace('return;','return null;')+'return nextGroundFrame;');
+function pace(refresh,target,ground=true){
  let count=0,last=0,next=0;
  for(let i=1;i<=refresh*5;i++){
-  const t=i*1000/refresh,n=simulate(t,last,target,next,true);
+  const t=i*1000/refresh,n=simulate(t,last,target,next,true,ground);
   if(n!==null){count++;last=t;next=n;}
  }
  return count/5;
 }
-for(const [r,t] of [[60,120],[144,120],[240,120],[60,30],[120,30],[144,60],[240,60]]){
+for(const [r,t] of [[60,30],[120,30],[144,60],[240,60]]){
  assert.ok(Math.abs(pace(r,t)-Math.min(r,t))<=1,`${r}/${t} ${pace(r,t)}`);
 }
-console.log('Refresh pacing checks:',[60,120,144,240].map(r=>({refresh:r,flight:pace(r,120),walk:pace(r,60)})));
+for(const r of [60,120,144,165,240])assert.equal(pace(r,120,false),r,'native flight cadence');
+console.log('Refresh pacing checks:',[60,120,144,165,240].map(r=>({refresh:r,flight:pace(r,120,false),walk:pace(r,60)})));

@@ -139,7 +139,7 @@ window.sunwardRenderAudit={
 };
 """
 
-def instrument(source):
+def instrument(source,profile_sections=False):
     marker = "loadLocation();requestAnimationFrame(frame);"
     assert source.count(marker)==1, "Game entry point changed; review harness anchor"
     source=source.replace(marker, HOOK + "\n" + marker)
@@ -153,7 +153,23 @@ def instrument(source):
     source=source.replace(marker,'let dt=auditState&&auditState.phase==="sample"?.05:Math.min(realDt,.075);')
     marker="drawBloom(w,h,realDt);"
     assert source.count(marker)==1, "Post render path changed; review harness anchor"
-    return source.replace(marker,marker+"auditEnd(t,terrainLeaves,camera,scale,frameGround);")
+    source=source.replace(marker,marker+"auditEnd(t,terrainLeaves,camera,scale,frameGround);")
+    if profile_sections:
+        source=source.replace("let auditState=null,auditFrameStart=0","let auditSections={},auditMark=0,auditState=null,auditFrameStart=0")
+        source=source.replace("auditFrameStart=performance.now();","auditFrameStart=performance.now();auditMark=auditFrameStart;auditSections={};")
+        source=source.replace("const now=performance.now(), data={","const now=performance.now(), data={sections:auditSections,")
+        upload=[("flushWorldStreaming(realDt*1000);","stream_upload")] if "flushWorldStreaming(realDt*1000);" in source else [("flushTerrain(realDt*1000);","terrain_upload"),("flushScenery();tick++;","scenery_upload")]
+        anchors=upload+[
+          ("updatePlanarReflection(camera,cf,cr,cu,fog,w,h,t/1000,realDt);","simulation_and_reflection"),
+          ("for(let n of roots)visit(n,true);","selection"),("updateTerrainSeams(terrainLeaves,grounded);","seam"),
+          ("for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);","terrain_draw"),
+          ("drawStations(camera);","towns_stations"),("pruneFlightScenery();","scenery"),
+          ("drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);","clouds"),
+        ]
+        for anchor,key in anchors:
+            assert source.count(anchor)==1, "Profile section changed: "+key
+            source=source.replace(anchor,anchor+f"if(auditState){{auditSections.{key}=performance.now()-auditMark;auditMark=performance.now();}}")
+    return source
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*_): pass
@@ -183,14 +199,15 @@ def main():
     p.add_argument("--native-range",action="store_true");p.add_argument("--adaptive",action="store_true")
     p.add_argument("--view",type=float,default=35);p.add_argument("--ground-view",type=float,default=15)
     p.add_argument("--hardware",action="store_true",help="Do not force SwiftShader; verify actual adapter in report")
+    p.add_argument("--profile-sections",action="store_true",help="Record CPU submission time by renderer section; not GPU timing")
     args=p.parse_args();root=args.root.resolve();out=args.output.resolve();out.mkdir(parents=True,exist_ok=True)
-    original=(root/"dist/game.js").read_text(encoding="utf-8");bundle=instrument(original)
+    original=(root/"dist/game.js").read_text(encoding="utf-8");bundle=instrument(original,args.profile_sections)
     server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Quiet,directory=str(root)))
     threading.Thread(target=server.serve_forever,daemon=True).start()
     results=[]
     opts=dict(nativeRange=args.native_range,adaptive=args.adaptive,minWarm=args.min_warm,maxWarm=args.max_warm,frames=args.frames,warmResolution=args.warm_resolution,view=args.view,groundView=args.ground_view)
     meta=dict(bundleSha256=hashlib.sha256(original.encode()).hexdigest(),viewport=[args.width,args.height],dpr=args.dpr,options=opts,
-        hardwareRequested=args.hardware,timing="Rendered-frame intervals and main-thread submission times. Verify adapter; short streaming samples are not steady-state GPU benchmarks.")
+        hardwareRequested=args.hardware,profileSections=args.profile_sections,timing="Rendered-frame intervals and main-thread submission times. Verify adapter; short streaming samples are not steady-state GPU benchmarks.")
     try:
       with sync_playwright() as pw:
         chrome=os.getenv("SUNWARD_CHROME") or shutil.which("chromium")

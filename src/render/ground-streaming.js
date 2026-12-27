@@ -13,33 +13,39 @@ function flightSceneStillUseful(d,center,settings,kmh,scale){
  const outer=forestDetailRadius(radius,settings.quality,settings.density,tail);
  return Math.hypot(d.x0+DETAIL*.5-center[0],d.z0+DETAIL*.5-center[2])<=outer+DETAIL*2;
 }
-function flushScenery(){
- const d=sceneDone.shift();if(!d||d.epoch!==sceneEpoch)return;
- if(d.kind!=='ground'&&!flightSceneStillUseful(d,photo?photo.p:pos,cfg,photo||onGround()?0:speed*3.6,currentLodScale()))return;
- const cache=d.kind==='ground'?groundScenery:detailCache;
- if(!cache.has(d.key))cache.set(d.key,uploadScene(d));
+function flushScenery(batch=null){
+ while(sceneDone.length){
+  const d=sceneDone[0];
+  if(d.epoch!==sceneEpoch||d.kind!=='ground'&&!flightSceneStillUseful(d,photo?photo.p:pos,cfg,photo||onGround()?0:speed*3.6,currentLodScale())){sceneDone.shift();continue;}
+  const cache=d.kind==='ground'?groundScenery:detailCache;
+  if(cache.has(d.key)){sceneDone.shift();continue;}
+  const bytes=d.vertices.byteLength;
+  if(!canStreamUpload(batch,bytes))return;
+  sceneDone.shift();cache.set(d.key,uploadScene(d));spendStreamUpload(batch,bytes);
+  return;
+ }
 }
 // Byte pressure evicts only old, nonvisible geometry. Keep every mesh
 // used in the last two frames so terrain/trees and colliders cannot vanish
 // merely because the active view temporarily exceeds its cache target.
-function pruneSceneryCache(cache,now,limit,maxAge,remove,protect=2){
+function pruneSceneryCache(cache,now,limit,maxAge,remove,protect=2,maxRemove=Infinity){
  let bytes=0,removed=0;
  for(const [k,m] of cache){
-  if(now-m.used>maxAge){remove(m);cache.delete(k);removed++;}
+  if(now-m.used>maxAge&&removed<maxRemove){remove(m);cache.delete(k);removed++;}
   else bytes+=m.n*24;
  }
- if(bytes>limit){
+ if(bytes>limit&&removed<maxRemove){
   const candidates=[...cache].filter(([_,m])=>now-m.used>protect).sort((a,b)=>a[1].used-b[1].used);
   for(const [k,m] of candidates){
    remove(m);cache.delete(k);bytes-=m.n*24;removed++;
-   if(bytes<=limit)break;
+   if(bytes<=limit||removed>=maxRemove)break;
   }
  }
  return {bytes,removed};
 }
 function pruneFlightScenery(){
- if(tick%30!==0)return;
- pruneSceneryCache(detailCache,tick,[12,40,92][cfg.quality]*1048576,240,m=>gl.deleteBuffer(m.b));
+ if(tick%5!==0)return;
+ pruneSceneryCache(detailCache,tick,[12,40,92][cfg.quality]*1048576,240,m=>gl.deleteBuffer(m.b),2,6);
 }
 const groundHeroMeshes=new Map();
 function clearHeroTrees(){for(const m of groundHeroMeshes.values())gl.deleteBuffer(m.b);groundHeroMeshes.clear();}

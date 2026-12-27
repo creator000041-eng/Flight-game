@@ -83,3 +83,6 @@ See [docs/RENDERING_AUDIT.md](docs/RENDERING_AUDIT.md) for the December 26 rende
 ## Current milestone
 
 Stage 1 covers First Flight and Beyond the Valley (14 missions, 37 checkpoints/steps, 48 bike posts exercised by the current test). Stage 2 is implemented on development with 34 missions, 101 steps and 84 posts across the full campaign. Stage 3 content is implemented on development with 40 missions, 122 steps and 108 posts in total; full campaign playthrough, difficulty balancing and release validation are still outstanding. The full recovered campaign outline, implementation inventory, future-stage boundaries and known risks are in PROJECT_HANDOFF.md. Use the actual checked-out source as the authority if this historical handoff and code disagree.
+
+## Motion-stutter follow-up
+See [docs/STREAMING_STUTTER.md](docs/STREAMING_STUTTER.md) for the post-audit performance fix and measurements. Flight uses native display cadence (avoid a non-divisor hard FPS cap on high-refresh displays); preserve the configured ground frame cap. Use the shared worker-upload budget, gradual airborne topology switches and bounded cache reclamation. Do not silently reduce configured geometry or weaken ground/runway collision refinement to fix stutter. Actual device performance and residual synchronous seam/settlement peaks still need validation.

@@ -2271,10 +2271,59 @@ function clearTerrain(){terrainSeamLayout="";if(!begun)prepareValley();epoch++;p
 function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let styleB=null;if(data.styleNormals){styleB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,styleB);gl.bufferData(gl.ARRAY_BUFFER,data.styleNormals,gl.STATIC_DRAW);}let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let size=data.vertices[segments*6],air=size>=SIZE,sourceBytes=data.vertices.byteLength+(data.styleNormals?.byteLength||0),bytes=sourceBytes*(air?2:1)+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,ib,baseIB:ib,baseN:data.indices.length,runwayProtected:air&&size<=SIZE&&runwayTile(data.x0+size*.5,data.z0+size*.5,size),baseVertices:air?data.vertices:null,baseNormals:air?data.styleNormals:null,serial:++terrainMeshSerial,styleB,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size,reflectionSamples:waterPlaneSamples(data,segments)};}
 function makeWorker(){try{workerURL=URL.createObjectURL(new Blob([WORKER_CODE],{type:'text/javascript'}));worker=new Worker(workerURL);worker.onmessage=e=>{let d=e.data;if(d.epoch!==epoch)return;if(d.error){worker.terminate();worker=null;pending.clear();return}finished.push(d)};worker.onerror=()=>{worker.terminate();worker=null;pending.clear()};}catch(e){worker=null;}}
 makeWorker();
+// Texture/buffer creation on the render thread is bounded across BOTH
+// streaming queues. Previously four terrain meshes and one large scenery
+// mesh could arrive together even when a frame was already overloaded.
 function terrainUploadBudget(ms){
- return ms>45?{count:1,time:1}:ms>24?{count:2,time:1.5}:{count:4,time:2.5};
+ return ms>45?{count:1,time:1,bytes:384*1024}:ms>24?{count:2,time:1.5,bytes:768*1024}:{count:4,time:2.5,bytes:1536*1024};
 }
-function flushTerrain(ms=16){const budget=terrainUploadBudget(ms);let start=performance.now(),n=0;while(finished.length&&n<budget.count&&(n===0||performance.now()-start<budget.time)){let d=finished.shift();if(d.epoch!==epoch)continue;pending.delete(d.key);if(chunks.has(d.key))continue;chunks.set(d.key,uploadTerrain(d));n++;}}
+function beginStreamBatch(ms){
+ return {...terrainUploadBudget(ms),start:performance.now(),uploaded:0,uploadedBytes:0};
+}
+function canStreamUpload(batch,bytes){
+ if(!batch)return true;
+ // A single oversize mesh must make progress. Never stack another upload
+ // on top of it, or continue once the shared CPU time allowance expires.
+ return batch.uploaded<batch.count&&(batch.uploaded===0||
+  batch.uploadedBytes+bytes<=batch.bytes&&performance.now()-batch.start<batch.time);
+}
+function spendStreamUpload(batch,bytes){
+ if(batch){batch.uploaded++;batch.uploadedBytes+=bytes;}
+}
+function flushTerrain(ms=16,batch=beginStreamBatch(ms)){
+ while(finished.length){
+  const d=finished[0];
+  if(d.epoch!==epoch){finished.shift();continue;}
+  if(chunks.has(d.key)){finished.shift();pending.delete(d.key);continue;}
+  const bytes=d.vertices.byteLength+d.indices.byteLength+(d.styleNormals?.byteLength||0)+(d.water?.byteLength||0);
+  if(!canStreamUpload(batch,bytes))break;
+  finished.shift();pending.delete(d.key);
+  chunks.set(d.key,uploadTerrain(d));spendStreamUpload(batch,bytes);
+ }
+}
+function flushWorldStreaming(ms){
+ const batch=beginStreamBatch(ms);
+ // Alternate the first slot so terrain cannot starve scenery/colliders
+ // and a large scenery tile cannot stall terrain streaming indefinitely.
+ if(tick%2===0){flushTerrain(ms,batch);flushScenery(batch);}
+ else{flushScenery(batch);flushTerrain(ms,batch);}
+ return batch;
+}
+function pruneTerrainCache(now,budget,maxRemove=6){
+ let removed=0;
+ for(const [key,m] of chunks){
+  if(removed>=maxRemove)break;
+  if(now-m.used>480){freeMesh(m);chunks.delete(key);removed++;}
+ }
+ if(meshBytes>budget&&removed<maxRemove){
+  const old=[...chunks].filter(([_,m])=>now-m.used>2).sort((a,b)=>a[1].used-b[1].used);
+  for(const [key,m] of old){
+   if(removed>=maxRemove||meshBytes<=budget)break;
+   freeMesh(m);chunks.delete(key);removed++;
+  }
+ }
+ return removed;
+}
 // Sparse deterministic settlement sites. Shared by main renderer and scenery worker.
 
 
@@ -3979,33 +4028,39 @@ function flightSceneStillUseful(d,center,settings,kmh,scale){
  const outer=forestDetailRadius(radius,settings.quality,settings.density,tail);
  return Math.hypot(d.x0+DETAIL*.5-center[0],d.z0+DETAIL*.5-center[2])<=outer+DETAIL*2;
 }
-function flushScenery(){
- const d=sceneDone.shift();if(!d||d.epoch!==sceneEpoch)return;
- if(d.kind!=='ground'&&!flightSceneStillUseful(d,photo?photo.p:pos,cfg,photo||onGround()?0:speed*3.6,currentLodScale()))return;
- const cache=d.kind==='ground'?groundScenery:detailCache;
- if(!cache.has(d.key))cache.set(d.key,uploadScene(d));
+function flushScenery(batch=null){
+ while(sceneDone.length){
+  const d=sceneDone[0];
+  if(d.epoch!==sceneEpoch||d.kind!=='ground'&&!flightSceneStillUseful(d,photo?photo.p:pos,cfg,photo||onGround()?0:speed*3.6,currentLodScale())){sceneDone.shift();continue;}
+  const cache=d.kind==='ground'?groundScenery:detailCache;
+  if(cache.has(d.key)){sceneDone.shift();continue;}
+  const bytes=d.vertices.byteLength;
+  if(!canStreamUpload(batch,bytes))return;
+  sceneDone.shift();cache.set(d.key,uploadScene(d));spendStreamUpload(batch,bytes);
+  return;
+ }
 }
 // Byte pressure evicts only old, nonvisible geometry. Keep every mesh
 // used in the last two frames so terrain/trees and colliders cannot vanish
 // merely because the active view temporarily exceeds its cache target.
-function pruneSceneryCache(cache,now,limit,maxAge,remove,protect=2){
+function pruneSceneryCache(cache,now,limit,maxAge,remove,protect=2,maxRemove=Infinity){
  let bytes=0,removed=0;
  for(const [k,m] of cache){
-  if(now-m.used>maxAge){remove(m);cache.delete(k);removed++;}
+  if(now-m.used>maxAge&&removed<maxRemove){remove(m);cache.delete(k);removed++;}
   else bytes+=m.n*24;
  }
- if(bytes>limit){
+ if(bytes>limit&&removed<maxRemove){
   const candidates=[...cache].filter(([_,m])=>now-m.used>protect).sort((a,b)=>a[1].used-b[1].used);
   for(const [k,m] of candidates){
    remove(m);cache.delete(k);bytes-=m.n*24;removed++;
-   if(bytes<=limit)break;
+   if(bytes<=limit||removed>=maxRemove)break;
   }
  }
  return {bytes,removed};
 }
 function pruneFlightScenery(){
- if(tick%30!==0)return;
- pruneSceneryCache(detailCache,tick,[12,40,92][cfg.quality]*1048576,240,m=>gl.deleteBuffer(m.b));
+ if(tick%5!==0)return;
+ pruneSceneryCache(detailCache,tick,[12,40,92][cfg.quality]*1048576,240,m=>gl.deleteBuffer(m.b),2,6);
 }
 const groundHeroMeshes=new Map();
 function clearHeroTrees(){for(const m of groundHeroMeshes.values())gl.deleteBuffer(m.b);groundHeroMeshes.clear();}
@@ -4293,7 +4348,7 @@ function drawGroundScenery(leaves){const sceneTime=performance.now(),nearRange=M
  const fraction=fade*Math.min(1,(sceneTime-g.revealStart)/650);
  if(fraction<1)gl.uniform1f(u.sceneryReveal,fraction);
  const usage=drawHeroTile(g,heroPlan.get(key));
- if(fraction<1)gl.uniform1f(u.sceneryReveal,1);triangles+=usage.triangles;draws+=usage.draws;}}}if(tick%45===0)pruneSceneryCache(groundScenery,tick,[12,32,80][cfg.groundDetail]*1048576,100,m=>gl.deleteBuffer(m.b));}
+ if(fraction<1)gl.uniform1f(u.sceneryReveal,1);triangles+=usage.triangles;draws+=usage.draws;}}}if(tick%5===2)pruneSceneryCache(groundScenery,tick,[12,32,80][cfg.groundDetail]*1048576,100,m=>gl.deleteBuffer(m.b),2,6);}
 
 function nearbyFeatureText(){let k=region(pos[0],pos[2]),f=localFeature(pos[0],pos[2],k);if(f)return f.kind===1?" · OASIS":" · WETLAND POOL";if(waterAt(pos[0],pos[2],k)>.1)return " · RIVERBANK";return "";}
 // Flight motion cues.
@@ -8389,12 +8444,14 @@ function tuneResolution(ms,ground,target){
  if(ground)groundRenderScale=next;else renderScale=next;
 }
 function frame(t){requestAnimationFrame(frame);if(document.hidden===true)return;if(gl.isContextLost&&gl.isContextLost())return;if(!begun&&!active&&worker&&!crashed){warmup();return;}
- if(chunks.size>0)cgTerrainReady();let frameGround=onGround();let targetFps=frameGround?cfg.groundFps:120;if(!active&&last&&t-last<(expUI?500:180))return;if(active){
+ if(chunks.size>0)cgTerrainReady();let frameGround=onGround();let targetFps=frameGround?cfg.groundFps:120;if(!active&&last&&t-last<(expUI?500:180))return;if(frameGround&&active){
+ // Flight follows native vsync. A fixed 120 Hz cap on 144/165 Hz
+ // displays skipped refreshes unevenly and made moving views judder.
  const interval=1000/targetFps;
  if(last&&t+.6<nextGroundFrame)return;
  // Preserve fractional frame time when refresh and target rates are not multiples.
  nextGroundFrame=(last&&nextGroundFrame&&t-nextGroundFrame<interval?nextGroundFrame:t)+interval;
-}else nextGroundFrame=0;let realDt=last?Math.max(.001,(t-last)/1000):.016;let dt=Math.min(realDt,.075);last=t;fps=fps*.97+.03/realDt;flushTerrain(realDt*1000);flushScenery();tick++;tuneResolution(realDt*1000,frameGround,targetFps);tuneMaterialFiltering(frameGround);const dimensions=renderDimensions(innerWidth,innerHeight,devicePixelRatio,frameGround,cfg,frameGround?groundRenderScale:renderScale,resolutionLimits);if(c.width!==dimensions.w||c.height!==dimensions.h){c.width=dimensions.w;c.height=dimensions.h;gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)}let w=Math.max(1,gl.drawingBufferWidth),h=Math.max(1,gl.drawingBufferHeight),scale=Math.min(dimensions.scale,w/Math.max(1,innerWidth*(devicePixelRatio||1)),h/Math.max(1,innerHeight*(devicePixelRatio||1)));if(active&&!photo&&mode==="flight"){
+}else nextGroundFrame=0;let realDt=last?Math.max(.001,(t-last)/1000):.016;let dt=Math.min(realDt,.075);last=t;fps=fps*.97+.03/realDt;flushWorldStreaming(realDt*1000);tick++;tuneResolution(realDt*1000,frameGround,targetFps);tuneMaterialFiltering(frameGround);const dimensions=renderDimensions(innerWidth,innerHeight,devicePixelRatio,frameGround,cfg,frameGround?groundRenderScale:renderScale,resolutionLimits);if(c.width!==dimensions.w||c.height!==dimensions.h){c.width=dimensions.w;c.height=dimensions.h;gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)}let w=Math.max(1,gl.drawingBufferWidth),h=Math.max(1,gl.drawingBufferHeight),scale=Math.min(dimensions.scale,w/Math.max(1,innerWidth*(devicePixelRatio||1)),h/Math.max(1,innerHeight*(devicePixelRatio||1)));if(active&&!photo&&mode==="flight"){
 airAdvance(dt);}if(active&&mode==="landing"){let l=landing;l.t+=dt;let t=l.t,old=pos.slice();if(t<l.brakeTime){let q=clamp(t/l.brakeTime,0,1),travel=l.brakeTime*brakeIntegral(q);pos[0]=l.start[0]+l.vx*travel;pos[2]=l.start[2]+l.vz*travel;pos[1]=l.start[1]+l.vy*travel+l.brakeLift*easeLanding(0,1,q);pitch=lerp(l.initialPitch,l.profile.tilt,easeLanding(0,.38,q))*(1-easeLanding(.52,1,q));roll=lerp(l.initialRoll,0,easeLanding(0,.8,q));yaw=l.heading;}else if(t<l.alignEnd){let liftEnd=l.brakeTime+l.liftTime,u=easeLanding(liftEnd,l.alignEnd,t);pos[0]=lerp(l.stopX,l.x,u);pos[2]=lerp(l.stopZ,l.z,u);pos[1]=lerp(l.stopY,l.clearance,easeLanding(l.brakeTime,liftEnd,t));yaw=l.heading;pitch=0;roll=0;}else{if(l.finalY===null){let finalY=l.y;for(let dx of [-7,0,7])for(let dz of [-7,0,7])finalY=Math.max(finalY,ground(l.x+dx,l.z+dz)+3);l.finalY=finalY;l.descent=Math.max(3.8,Math.min(16,Math.sqrt(Math.max(0,l.clearance-finalY))*.28))/(1+(routeState.index>=14?.12:0));}let v=easeLanding(l.alignEnd,l.alignEnd+l.descent,t);pos[0]=l.x;pos[2]=l.z;pos[1]=lerp(l.clearance,l.finalY,v);pitch=roll=0;if(v>=1){pos[1]=l.finalY;audioImpact('ship',Math.hypot(l.vy,(l.clearance-l.finalY)/l.descent));mode="landed" ;if(!guideOn||townDist(LUMEN)>3600)msg("LANDED · READY TO EXPLORE")}}if(mode==="landing"&&t<l.alignEnd)pos[1]=Math.max(pos[1],flightSurface(pos[0],pos[2])+7);let moved=Math.hypot(pos[0]-old[0],pos[1]-old[1],pos[2]-old[2]);distance+=moved;speed=mode==="landed"?0:moved/Math.max(.001,dt);}if(active&&mode==="takeoff"){// Match the outgoing velocity at the end of the vertical launch.
  const old=pos.slice(),t=launch.t=launch.t+dt>5-1e-8?5:launch.t+dt,u=smooth(0,2.6,t),q=clamp((t-2.2)/2.8,0,1);
  const v=q*q*(3-2*q),tail=2.8*q*q*(q-1)*85;
@@ -8469,12 +8526,19 @@ function visit(tile,checked=false){
  }
  if(!complete)split=false;
  const canBlend=complete&&!grounded&&!runway&&tile.size>SIZE&&transitionBudget>0&&active;
- if(canBlend){
-  const transitioning=mix>0&&mix<1,changed=split?mix<1:mix>0;
-  if(changed&&terrainTransitions<transitionBudget){
-   mix=terrainLodMix(mix,split,realDt);terrainTransitions++;
-  }else if(changed&&transitioning)mix=split?1:0;
- }else mix=split?1:0;
+ const changed=split?mix<1:mix>0;
+ // A slow frame used to disable blending and commit EVERY newly ready
+ // quadtree split/merge immediately. That could rebuild/upload dozens of
+ // seam meshes in that same already-slow frame. Preserve the current valid
+ // coverage and allow only a bounded number of airborne topology changes.
+ // Ground/landing and runway refinement stay immediate and collision-safe.
+ if(complete&&!grounded&&!runway&&tile.size>SIZE&&active&&changed){
+  const maxChanges=transitionBudget>=5?2:1;
+  if(terrainTransitions<maxChanges){
+   mix=canBlend?terrainLodMix(mix,split,realDt):split?1:0;
+   terrainTransitions++;
+  }
+ }else if(!complete||grounded||runway||!active||tile.size<=SIZE)mix=split?1:0;
  m.lodMix=mix;m.split=split;
  if(complete&&mix>0&&mix<1){
   // Complementary pixel masks avoid double-depth surfaces and keep water
@@ -8494,7 +8558,10 @@ function visit(tile,checked=false){
 let roots=[],rx=Math.floor(lodX/root),rz=Math.floor(lodZ/root),viewDistance=(onGround()?cfg.groundView:cfg.view)*1000,rradius=Math.ceil(viewDistance/root);for(let z=rz-rradius;z<=rz+rradius;z++)for(let x=rx-rradius;x<=rx+rradius;x++){let n=node(x,z,root);if(n.dist<=viewDistance+root*.5&&visible(n))roots.push(n)}roots.sort((a,b)=>a.dist-b.dist);
 // Coarse coverage first, but give near refinements a chance every few frames.
 updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);updateTerrainSeams(terrainLeaves,grounded);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible);}
-if(tick%90===0){for(let [k,m] of chunks)if(tick-m.used>480){freeMesh(m);chunks.delete(k)}let budget=[48,96,160][cfg.quality]*1024*1024;if(meshBytes>budget){let old=[...chunks].filter(([k,m])=>tick-m.used>2).sort((a,b)=>a[1].used-b[1].used);for(let [k,m] of old){freeMesh(m);chunks.delete(k);if(meshBytes<=budget)break}}}
+// Reclaim a few old GPU buffers at a time, rather than deleting an
+// entire cache in one frame. Keep the active leaf and reflection buffers.
+if(tick%8===4||meshBytes>[48,96,160][cfg.quality]*1048576)
+ pruneTerrainCache(tick,[48,96,160][cfg.quality]*1048576);
 if(tick%4===1){scanTowns(t);scanRelics(t);}if(!swim){drawTowns(t,grounded);drawRelics(grounded);drawLandmarks(t,grounded);}
 drawStations(camera);drawWildlife(t);drawSeaFloor();drawBicycle();if(tick%8===1){updateTownHUD();let relic=nearestRelic();if(relic&&relic.d<20000+0*8000){let el=document.querySelector("#shipProgress");if(el)el.textContent+="\nCOSMETIC SIGNAL · "+SKINS[relic.r.type].name.toUpperCase()+"\n"+headingText(relic.r)+" · "+(relic.d>=1000?(relic.d/1000).toFixed(1)+" KM":Math.round(relic.d)+" M")+(mode==='walk'&&!swim&&relic.d<=3.5?"\n"+keyLabel(bindings.loot.find(Boolean))+" · COLLECT FINISH":"");}}if(!swim&&(!onGround()||cfg.groundPlants>0))drawDetails(camera,cf,cr,cu,w/h,realDt);pruneFlightScenery();if(!swim){if(mode==="walk"&&park){let saved=pos;pos=park.p;drawShip([Math.cos(park.yaw),0,-Math.sin(park.yaw)],[0,1,0],[Math.sin(park.yaw),0,Math.cos(park.yaw)],camera);pos=saved}else if(!cockpit||mode!=="flight"||photo)drawShip(rr,uu,f,camera);drawLandingGear(camera);}drawHalos(cf,cr,cu,w,h);drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);drawMotion(dt);drawExpFX(t,dt,cf,cr,cu);drawBloom(w,h,realDt);if(shot){shot=false;saveScreenshot();}if(tick%8===1){expHUD();if(mode==='walk'&&!swim&&!tumble&&!progress.bicycle){let b=bicycleSite(townAt(pos[0],pos[2]));if(b&&Math.hypot(b.x-pos[0],b.z-pos[2])<3)msg(keyLabel(bindings.bike.find(Boolean))+' · DISCOVER LOST BICYCLE');}}flightDisplay(t);aimAt(camera,cf,cr,cu,w/h);if(tick%8===1||mode==="flight"&&tick%3===1)updateNotice(flightError||flightWarning()||(performance.now()<messageUntil?groundMessage:!$('guide').hidden?'':riding||swim||tumble||campaignOn()&&mode==="walk"?'':mode==="walk"?`${progress.bicycle?"ON FOOT · "+keyLabel(bindings.bike.find(Boolean))+" SUMMON BIKE":"ON FOOT"} · SHIP ${Math.round(Math.hypot(pos[0]-park.p[0],pos[2]-park.p[2]))} M · ${keyLabel(bindings.board.find(Boolean))} BOARD${nearbyFeatureText()}`:mode==="landed"?(groundReady()?`LANDED · ${keyLabel(bindings.board.find(Boolean))} EXIT · ${keyLabel(bindings.land.find(Boolean))} TAKE OFF`:"LANDED · LOADING LOCAL TERRAIN"):mode==="landing"?(landing.t<landing.brakeTime?"LANDING · RETRO BRAKING":landing.t<landing.alignEnd?"LANDING · SITE ALIGNMENT":"LANDING · CONTROLLED DESCENT"):flash>0?'TERRAIN WARNING':''),t)}updateQuickGuide();loadLocation();requestAnimationFrame(frame);
 })();

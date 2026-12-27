@@ -145,7 +145,7 @@ function drawGroundScenery(leaves){const sceneTime=performance.now(),nearRange=M
  const fraction=fade*Math.min(1,(sceneTime-g.revealStart)/650);
  if(fraction<1)gl.uniform1f(u.sceneryReveal,fraction);
  const usage=drawHeroTile(g,heroPlan.get(key));
- if(fraction<1)gl.uniform1f(u.sceneryReveal,1);triangles+=usage.triangles;draws+=usage.draws;}}}if(tick%45===0)pruneSceneryCache(groundScenery,tick,[12,32,80][cfg.groundDetail]*1048576,100,m=>gl.deleteBuffer(m.b));}
+ if(fraction<1)gl.uniform1f(u.sceneryReveal,1);triangles+=usage.triangles;draws+=usage.draws;}}}if(tick%5===2)pruneSceneryCache(groundScenery,tick,[12,32,80][cfg.groundDetail]*1048576,100,m=>gl.deleteBuffer(m.b),2,6);}
 
 function nearbyFeatureText(){let k=region(pos[0],pos[2]),f=localFeature(pos[0],pos[2],k);if(f)return f.kind===1?" · OASIS":" · WETLAND POOL";if(waterAt(pos[0],pos[2],k)>.1)return " · RIVERBANK";return "";}
 // Flight motion cues.

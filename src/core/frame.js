@@ -1,10 +1,12 @@
 function frame(t){requestAnimationFrame(frame);if(document.hidden===true)return;if(gl.isContextLost&&gl.isContextLost())return;if(!begun&&!active&&worker&&!crashed){warmup();return;}
- if(chunks.size>0)cgTerrainReady();let frameGround=onGround();let targetFps=frameGround?cfg.groundFps:120;if(!active&&last&&t-last<(expUI?500:180))return;if(active){
+ if(chunks.size>0)cgTerrainReady();let frameGround=onGround();let targetFps=frameGround?cfg.groundFps:120;if(!active&&last&&t-last<(expUI?500:180))return;if(frameGround&&active){
+ // Flight follows native vsync. A fixed 120 Hz cap on 144/165 Hz
+ // displays skipped refreshes unevenly and made moving views judder.
  const interval=1000/targetFps;
  if(last&&t+.6<nextGroundFrame)return;
  // Preserve fractional frame time when refresh and target rates are not multiples.
  nextGroundFrame=(last&&nextGroundFrame&&t-nextGroundFrame<interval?nextGroundFrame:t)+interval;
-}else nextGroundFrame=0;let realDt=last?Math.max(.001,(t-last)/1000):.016;let dt=Math.min(realDt,.075);last=t;fps=fps*.97+.03/realDt;flushTerrain(realDt*1000);flushScenery();tick++;tuneResolution(realDt*1000,frameGround,targetFps);tuneMaterialFiltering(frameGround);const dimensions=renderDimensions(innerWidth,innerHeight,devicePixelRatio,frameGround,cfg,frameGround?groundRenderScale:renderScale,resolutionLimits);if(c.width!==dimensions.w||c.height!==dimensions.h){c.width=dimensions.w;c.height=dimensions.h;gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)}let w=Math.max(1,gl.drawingBufferWidth),h=Math.max(1,gl.drawingBufferHeight),scale=Math.min(dimensions.scale,w/Math.max(1,innerWidth*(devicePixelRatio||1)),h/Math.max(1,innerHeight*(devicePixelRatio||1)));if(active&&!photo&&mode==="flight"){
+}else nextGroundFrame=0;let realDt=last?Math.max(.001,(t-last)/1000):.016;let dt=Math.min(realDt,.075);last=t;fps=fps*.97+.03/realDt;flushWorldStreaming(realDt*1000);tick++;tuneResolution(realDt*1000,frameGround,targetFps);tuneMaterialFiltering(frameGround);const dimensions=renderDimensions(innerWidth,innerHeight,devicePixelRatio,frameGround,cfg,frameGround?groundRenderScale:renderScale,resolutionLimits);if(c.width!==dimensions.w||c.height!==dimensions.h){c.width=dimensions.w;c.height=dimensions.h;gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)}let w=Math.max(1,gl.drawingBufferWidth),h=Math.max(1,gl.drawingBufferHeight),scale=Math.min(dimensions.scale,w/Math.max(1,innerWidth*(devicePixelRatio||1)),h/Math.max(1,innerHeight*(devicePixelRatio||1)));if(active&&!photo&&mode==="flight"){
 airAdvance(dt);}if(active&&mode==="landing"){let l=landing;l.t+=dt;let t=l.t,old=pos.slice();if(t<l.brakeTime){let q=clamp(t/l.brakeTime,0,1),travel=l.brakeTime*brakeIntegral(q);pos[0]=l.start[0]+l.vx*travel;pos[2]=l.start[2]+l.vz*travel;pos[1]=l.start[1]+l.vy*travel+l.brakeLift*easeLanding(0,1,q);pitch=lerp(l.initialPitch,l.profile.tilt,easeLanding(0,.38,q))*(1-easeLanding(.52,1,q));roll=lerp(l.initialRoll,0,easeLanding(0,.8,q));yaw=l.heading;}else if(t<l.alignEnd){let liftEnd=l.brakeTime+l.liftTime,u=easeLanding(liftEnd,l.alignEnd,t);pos[0]=lerp(l.stopX,l.x,u);pos[2]=lerp(l.stopZ,l.z,u);pos[1]=lerp(l.stopY,l.clearance,easeLanding(l.brakeTime,liftEnd,t));yaw=l.heading;pitch=0;roll=0;}else{if(l.finalY===null){let finalY=l.y;for(let dx of [-7,0,7])for(let dz of [-7,0,7])finalY=Math.max(finalY,ground(l.x+dx,l.z+dz)+3);l.finalY=finalY;l.descent=Math.max(3.8,Math.min(16,Math.sqrt(Math.max(0,l.clearance-finalY))*.28))/(1+(routeState.index>=14?.12:0));}let v=easeLanding(l.alignEnd,l.alignEnd+l.descent,t);pos[0]=l.x;pos[2]=l.z;pos[1]=lerp(l.clearance,l.finalY,v);pitch=roll=0;if(v>=1){pos[1]=l.finalY;audioImpact('ship',Math.hypot(l.vy,(l.clearance-l.finalY)/l.descent));mode="landed" ;if(!guideOn||townDist(LUMEN)>3600)msg("LANDED · READY TO EXPLORE")}}if(mode==="landing"&&t<l.alignEnd)pos[1]=Math.max(pos[1],flightSurface(pos[0],pos[2])+7);let moved=Math.hypot(pos[0]-old[0],pos[1]-old[1],pos[2]-old[2]);distance+=moved;speed=mode==="landed"?0:moved/Math.max(.001,dt);}if(active&&mode==="takeoff"){// Match the outgoing velocity at the end of the vertical launch.
  const old=pos.slice(),t=launch.t=launch.t+dt>5-1e-8?5:launch.t+dt,u=smooth(0,2.6,t),q=clamp((t-2.2)/2.8,0,1);
  const v=q*q*(3-2*q),tail=2.8*q*q*(q-1)*85;
@@ -79,12 +81,19 @@ function visit(tile,checked=false){
  }
  if(!complete)split=false;
  const canBlend=complete&&!grounded&&!runway&&tile.size>SIZE&&transitionBudget>0&&active;
- if(canBlend){
-  const transitioning=mix>0&&mix<1,changed=split?mix<1:mix>0;
-  if(changed&&terrainTransitions<transitionBudget){
-   mix=terrainLodMix(mix,split,realDt);terrainTransitions++;
-  }else if(changed&&transitioning)mix=split?1:0;
- }else mix=split?1:0;
+ const changed=split?mix<1:mix>0;
+ // A slow frame used to disable blending and commit EVERY newly ready
+ // quadtree split/merge immediately. That could rebuild/upload dozens of
+ // seam meshes in that same already-slow frame. Preserve the current valid
+ // coverage and allow only a bounded number of airborne topology changes.
+ // Ground/landing and runway refinement stay immediate and collision-safe.
+ if(complete&&!grounded&&!runway&&tile.size>SIZE&&active&&changed){
+  const maxChanges=transitionBudget>=5?2:1;
+  if(terrainTransitions<maxChanges){
+   mix=canBlend?terrainLodMix(mix,split,realDt):split?1:0;
+   terrainTransitions++;
+  }
+ }else if(!complete||grounded||runway||!active||tile.size<=SIZE)mix=split?1:0;
  m.lodMix=mix;m.split=split;
  if(complete&&mix>0&&mix<1){
   // Complementary pixel masks avoid double-depth surfaces and keep water
@@ -104,6 +113,9 @@ function visit(tile,checked=false){
 let roots=[],rx=Math.floor(lodX/root),rz=Math.floor(lodZ/root),viewDistance=(onGround()?cfg.groundView:cfg.view)*1000,rradius=Math.ceil(viewDistance/root);for(let z=rz-rradius;z<=rz+rradius;z++)for(let x=rx-rradius;x<=rx+rradius;x++){let n=node(x,z,root);if(n.dist<=viewDistance+root*.5&&visible(n))roots.push(n)}roots.sort((a,b)=>a.dist-b.dist);
 // Coarse coverage first, but give near refinements a chance every few frames.
 updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);updateTerrainSeams(terrainLeaves,grounded);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible);}
-if(tick%90===0){for(let [k,m] of chunks)if(tick-m.used>480){freeMesh(m);chunks.delete(k)}let budget=[48,96,160][cfg.quality]*1024*1024;if(meshBytes>budget){let old=[...chunks].filter(([k,m])=>tick-m.used>2).sort((a,b)=>a[1].used-b[1].used);for(let [k,m] of old){freeMesh(m);chunks.delete(k);if(meshBytes<=budget)break}}}
+// Reclaim a few old GPU buffers at a time, rather than deleting an
+// entire cache in one frame. Keep the active leaf and reflection buffers.
+if(tick%8===4||meshBytes>[48,96,160][cfg.quality]*1048576)
+ pruneTerrainCache(tick,[48,96,160][cfg.quality]*1048576);
 if(tick%4===1){scanTowns(t);scanRelics(t);}if(!swim){drawTowns(t,grounded);drawRelics(grounded);drawLandmarks(t,grounded);}
 drawStations(camera);drawWildlife(t);drawSeaFloor();drawBicycle();if(tick%8===1){updateTownHUD();let relic=nearestRelic();if(relic&&relic.d<20000+0*8000){let el=document.querySelector("#shipProgress");if(el)el.textContent+="\nCOSMETIC SIGNAL · "+SKINS[relic.r.type].name.toUpperCase()+"\n"+headingText(relic.r)+" · "+(relic.d>=1000?(relic.d/1000).toFixed(1)+" KM":Math.round(relic.d)+" M")+(mode==='walk'&&!swim&&relic.d<=3.5?"\n"+keyLabel(bindings.loot.find(Boolean))+" · COLLECT FINISH":"");}}if(!swim&&(!onGround()||cfg.groundPlants>0))drawDetails(camera,cf,cr,cu,w/h,realDt);pruneFlightScenery();if(!swim){if(mode==="walk"&&park){let saved=pos;pos=park.p;drawShip([Math.cos(park.yaw),0,-Math.sin(park.yaw)],[0,1,0],[Math.sin(park.yaw),0,Math.cos(park.yaw)],camera);pos=saved}else if(!cockpit||mode!=="flight"||photo)drawShip(rr,uu,f,camera);drawLandingGear(camera);}drawHalos(cf,cr,cu,w,h);drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);drawMotion(dt);drawExpFX(t,dt,cf,cr,cu);drawBloom(w,h,realDt);if(shot){shot=false;saveScreenshot();}if(tick%8===1){expHUD();if(mode==='walk'&&!swim&&!tumble&&!progress.bicycle){let b=bicycleSite(townAt(pos[0],pos[2]));if(b&&Math.hypot(b.x-pos[0],b.z-pos[2])<3)msg(keyLabel(bindings.bike.find(Boolean))+' · DISCOVER LOST BICYCLE');}}flightDisplay(t);aimAt(camera,cf,cr,cu,w/h);if(tick%8===1||mode==="flight"&&tick%3===1)updateNotice(flightError||flightWarning()||(performance.now()<messageUntil?groundMessage:!$('guide').hidden?'':riding||swim||tumble||campaignOn()&&mode==="walk"?'':mode==="walk"?`${progress.bicycle?"ON FOOT · "+keyLabel(bindings.bike.find(Boolean))+" SUMMON BIKE":"ON FOOT"} · SHIP ${Math.round(Math.hypot(pos[0]-park.p[0],pos[2]-park.p[2]))} M · ${keyLabel(bindings.board.find(Boolean))} BOARD${nearbyFeatureText()}`:mode==="landed"?(groundReady()?`LANDED · ${keyLabel(bindings.board.find(Boolean))} EXIT · ${keyLabel(bindings.land.find(Boolean))} TAKE OFF`:"LANDED · LOADING LOCAL TERRAIN"):mode==="landing"?(landing.t<landing.brakeTime?"LANDING · RETRO BRAKING":landing.t<landing.alignEnd?"LANDING · SITE ALIGNMENT":"LANDING · CONTROLLED DESCENT"):flash>0?'TERRAIN WARNING':''),t)}updateQuickGuide();loadLocation();requestAnimationFrame(frame);
