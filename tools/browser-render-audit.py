@@ -70,6 +70,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   groundLeaves:groundLeaves.size,groundMeshes:groundScenery.size,detailMeshes:detailCache.size,
   terrainMaterialsReady,objectMaterialsReady,equipmentMaterialsReady,
   width:c.width,height:c.height,scale,draws:auditDraws,triangles:auditTriangles,otherVertices:auditOther,
+  siteSurvey:typeof siteSurveyStats!=='undefined'?{...siteSurveyStats,pending:!!siteSurveyPending}:null,
   siteCache:typeof siteMeshStats!=='undefined'?{...siteMeshStats,bytes:siteMeshBytes,entries:siteMeshCache.size,lumenActive:townMeshes.has('lumen')}:null,
   meshBytes,seamStats:typeof seamStats!=='undefined'?{...seamStats}:null,frameMs:a.previous===null?null:t-a.previous,submitMs:now-auditFrameStart,
   lighting:worldLight,day:expedition.clock,weather:worldWeather.kind,

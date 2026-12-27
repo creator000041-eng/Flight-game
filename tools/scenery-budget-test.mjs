@@ -65,6 +65,7 @@ const res=vm.runInContext(sources.join('\n')+`
 
  // Pending requests must not transfer GL buffer references from render
  // selection records. A duplicate should not consume a per-frame slot.
+ let siteSurveyPending=null;
  const posts=[],scenePending=new Map(),sceneDone=[],sceneWorker={postMessage(v){posts.push(v);assert.deepEqual(Object.keys(v.tile),['x','z']);}};
  const sceneEpoch=1,tick=8,importedModelAtlasReady=false,landing=null;
  let cfg=settings,fallbackTick=-1;
@@ -75,6 +76,12 @@ const res=vm.runInContext(sources.join('\n')+`
  assert.equal(sceneWorkAvailable(),false);
  assert.equal(requestScene('flight','d',{x:4,z:2},null),false);
  assert.equal(posts.length,3);
+ scenePending.clear();siteSurveyPending={token:1};
+ assert.ok(requestScene('flight','e',{x:5,z:2},null));
+ assert.ok(requestScene('flight','f',{x:6,z:2},null));
+ assert.equal(sceneWorkAvailable(),false);
+ assert.equal(requestScene('flight','g',{x:7,z:2},null),false);
+ siteSurveyPending=null;assert.equal(sceneWorkAvailable(),true);
  ({downVisible,oldMisses,downChecked,falseRejects,oldCacheMiB:oldBytes/1048576,newCacheMiB:pressure.bytes/1048576,removed:pressure.removed,requests:posts.length});
 `,ctx)
 console.log('Scenery view and cache budget:',res)

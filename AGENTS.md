@@ -92,3 +92,5 @@ See [docs/ASYNC_TERRAIN.md](docs/ASYNC_TERRAIN.md). Airborne LOD geometry can no
 
 ## Overnight site-cache performance pass
 See [docs/OVERNIGHT_OPTIMIZATION.md](docs/OVERNIGHT_OPTIMIZATION.md). Static flight town, landmark, station and runway-light meshes may be retained only in the bounded inactive GPU cache; active draw maps remain the only reflection/visibility authority. Keep grounded town meshes uncached because their details sample streamed footings. Cache exact identity and gameplay/state variants, preserve buffer ownership and pressure limits, and stagger expensive independent surveys. First-time site construction and target-device timing still need profiling.
+
+Background site discovery reuses the scenery worker, never a fourth worker. Keep the single outstanding metadata request inside the three-job queue cap, protect urgent nearby site/collision evaluation and ground-collider requests, and bound far-site waiting with the exact synchronous fallback. Only deterministic metadata enters existing bounded caches; never insert stale reply objects directly into active navigation/collision lists. See the latest pass in docs/OVERNIGHT_OPTIMIZATION.md.
