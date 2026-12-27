@@ -12,7 +12,21 @@ function townArchitecture(s,p){
  ][type];
  return {...colors,type,rise:2.75+seed(2)*1.04,skew:(seed(3)-.5)*.60,transverse:type===1||type===3,hip:.28+seed(4)*.39,wide:type===1||type===4};
 }
-function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walkGround(X+x,Z+z):ground(X+x,Z+z),shade=artShade;function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){meshBlock(arr,x,y,z,sx,h,sz,col,.82,.68);}
+function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,shade=artShade;
+ // Record the actual footing cells sampled by this mesh, including paths,
+ // props, exterior cache and foundations. 60 m cells align with all nine
+ // terrain sizes; one selected leaf covers every point within a cell.
+ const cells=grounded?new Map():null;
+ const surface=(x,z)=>{
+  const i=Math.floor(x/60),j=Math.floor(z/60),key=i+','+j;
+  if(!cells.has(key)){
+   const keys=[];for(let size=60;size<=15360;size*=2)keys.push(Math.floor(i*60/size)+','+Math.floor(j*60/size)+','+size);
+   cells.set(key,keys);
+  }
+  return walkGround(x,z);
+ };
+ const at=(x,z)=>grounded?surface(X+x,Z+z):ground(X+x,Z+z);
+function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){meshBlock(arr,x,y,z,sx,h,sz,col,.82,.68);}
 let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;const architecture=townArchitecture(s,p);
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
@@ -391,7 +405,7 @@ let my=at(21,0);
    }
   }
  }
- let spot=cacheSpot(s),cx=spot.x,cz=spot.z,y=grounded?cacheBase(s,spot):at(cx,cz),claimed=!!progress.claimed[s.id],color=claimed?[.27,.29,.29]:s.rare?[.88,.68,.23]:s.kind==='engine'?[.38,.70,.74]:[.44,.68,.40];if(grounded&&!claimed){
+ let spot=cacheSpot(s),cx=spot.x,cz=spot.z,y=grounded?cacheBase(s,spot,surface):at(cx,cz),claimed=!!progress.claimed[s.id],color=claimed?[.27,.29,.29]:s.rare?[.88,.68,.23]:s.kind==='engine'?[.38,.70,.74]:[.44,.68,.40];if(grounded&&!claimed){
  if(s.id==='lumen'){
   color=[1.21,.57,.137];
   for(let d of [-1,1]){
@@ -408,8 +422,37 @@ for(let d of [-1,1]){
 }
 block(cx,y+.83,cz,.3,.055,.045,artMaterial(44,[.25,.27,.26]));
 block(cx,y,cz,.60,.62,.43,artMaterial(32,[.19,.23,.24]));block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
-let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;return m;}
-function townGroundKey(s){let m=groundLeaves.get(Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60');return m?'fine'+m.segments:'coarse';}
+let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;if(cells)m.footingCells=[...cells.values()];return m;}
+// Compare only the sampled cells, not the whole terrain partition. Mesh
+// heights are deterministic for each coordinate, size and segment count.
+// No mesh handles, vertex copies or physical heights are retained here.
+function townGroundKey(cells){
+ let signature='';
+ for(const keys of cells){
+  let found=false;
+  for(let i=0;i<keys.length;i++){
+   const m=groundLeaves.get(keys[i]);
+   if(m){signature+=i+','+m.segments+';';found=true;break;}
+  }
+  if(!found)signature+='-;';
+ }
+ return signature;
+}
+// A burst of independent tile refinements must not allocate a complete
+// replacement town mesh every rendered frame. Coalesce nearby changes,
+// with a bounded wait even on a continuously changing partition. The
+// player's authoritative walking/obstacle surfaces update independently.
+function townFootingChanged(entry,signature){
+ if(entry.footing===signature){entry.footingPending=null;return false;}
+ let p=entry.footingPending;
+ if(!p)entry.footingPending=p={signature,stable:1,wait:1};
+ else{p.wait++;p.stable=p.signature===signature?p.stable+1:1;p.signature=signature;}
+ // Once every sampled cell has the finest selected grid, the cold
+ // refinement is complete. Otherwise allow a short quiet period, with
+ // an upper frame bound so a continuously moving player cannot starve.
+ const fine=signature.split(';').every(v=>!v||v.startsWith('0,'));
+ return fine||p.stable>=8||p.wait>=32;
+}
 // Broad continuous ribbons over the spillway, with shared vertices and a
 // softly blended foam apron instead of gaps and repeated white stripes.
 let cascadeMesh=null,cascadeFoamMesh=null;
@@ -482,9 +525,10 @@ function drawTowns(t,grounded){
  for(const s of visible.slice(0,8)){
   keep.add(s.id);
   const detail=(grounded||s.id==="lumen")&&townDist(s)<550;
-  const tag=(detail?townGroundKey(s):'flight')+':'+!!progress.claimed[s.id]+':'+!!progress.floodlights;
+  const tag=(detail?'ground':'flight')+':'+!!progress.claimed[s.id]+':'+!!progress.floodlights;
   let entry=townMeshes.get(s.id);
-  if(!entry||entry.tag!==tag){
+  const footingChanged=detail&&entry?.mesh.footingCells&&townFootingChanged(entry,townGroundKey(entry.mesh.footingCells));
+  if(!entry||entry.tag!==tag||footingChanged){
    // Reuse exact flight geometry immediately; no build throttle is
    // needed for a cached buffer. Terrain-dependent detailed geometry
    // retains the prior 100 ms construction throttle.
@@ -492,7 +536,7 @@ function drawTowns(t,grounded){
    if(!m&&t-lastTownBuild>100){lastTownBuild=t;m=townGeometry(s,detail);}
    if(m){
     if(entry)releaseTownMesh(s.id,entry);
-    entry={mesh:m,tag};townMeshes.set(s.id,entry);
+    entry={mesh:m,tag,footing:detail?townGroundKey(m.footingCells):null};townMeshes.set(s.id,entry);
    }
   }
   if(entry)draw(entry.mesh);

@@ -37,6 +37,8 @@ SCENES = [
          park=[60013,-250650], yaw=0, pitch=-.07, day=.08, motion=False),
     dict(id="gorge-evening", preset="High", mode="flight", x=145400, z=-210300,
          agl=220, yaw=.32, pitch=-.08, speed=130, day=.72, motion=False),
+    dict(id="great-cascades", preset="Balanced", mode="flight", x=464280,z=-367450,
+         agl=240, yaw=.56, pitch=-.35, speed=130, day=.5, motion=False, landmark=[19,-16]),
     dict(id="starwatch-rain", preset="Balanced", mode="walk", x=60000, z=-250625,
          park=[60013,-250650], yaw=0, pitch=-.07, day=.5, weather="Rain", motion=False),
 ]
@@ -44,7 +46,9 @@ SCENES = [
 # Lives in the temporary intercepted script only. The production frame, draw
 # routines, WebGL shaders, streaming workers and physics are the actual game.
 HOOK = r"""
-let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0;
+let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0;
+const auditTownGeometry=townGeometry;
+townGeometry=function(...args){if(auditState&&args[1])auditTownBuilds++;return auditTownGeometry(...args);};
 const auditCount=(mode,count)=>{
  auditDraws++;
  if(mode===gl.TRIANGLES)auditTriangles+=Math.floor(count/3);
@@ -72,6 +76,8 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   width:c.width,height:c.height,scale,draws:auditDraws,triangles:auditTriangles,otherVertices:auditOther,
   siteSurvey:typeof siteSurveyStats!=='undefined'?{...siteSurveyStats,pending:!!siteSurveyPending}:null,
   siteCache:typeof siteMeshStats!=='undefined'?{...siteMeshStats,bytes:siteMeshBytes,entries:siteMeshCache.size,lumenActive:townMeshes.has('lumen')}:null,
+  landmarkDraws:[...landmarkMeshes.keys()],
+  townFooting:{builds:auditTownBuilds,active:[...townMeshes].filter(([_,e])=>e.mesh.footingCells).map(([id,e])=>({id,cells:e.mesh.footingCells.length,current:e.footing===townGroundKey(e.mesh.footingCells)}))},
   meshBytes,seamStats:typeof seamStats!=='undefined'?{...seamStats}:null,frameMs:a.previous===null?null:t-a.previous,submitMs:now-auditFrameStart,
   lighting:worldLight,day:expedition.clock,weather:worldWeather.kind,
  };
@@ -104,6 +110,9 @@ window.sunwardRenderAudit={
   expDay=true;expWeather=!!scene.weather;expedition.clock=scene.day;
   worldWeather={kind:scene.weather||'Clear',strength:scene.weather ? .75:0,storm:0};cloudEntry=shock=0;weatherScan=Infinity;
   townSearchKey=lmKey='';nearTown=nearLM=null;campaignMark=null;
+  // Static photo-mode fixtures do not run discovery; prepare this exact
+  // real procedural landmark for a controlled rendering regression.
+  if(scene.landmark){const s=lmSite(lmCandidate(...scene.landmark));if(!s)throw Error('landmark fixture unavailable');lmList=[s];}
   yaw=scene.yaw;pitch=scene.pitch;roll=0;mode=scene.mode;cockpit=false;viewFocal=mode==='walk'?.90:1.25;groundReveal=1;groundZoom=0;
   if(mode==='walk'){
    pos=[scene.x,footGround(scene.x,scene.z)+1.72,scene.z];

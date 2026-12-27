@@ -2958,9 +2958,9 @@ function cacheSpot(t){if(t.id==='lumen')return {x:-12,z:0,lift:0,inside:false};
  r<.88?[d*(p.sx+1.8),p.sz-1,0]:[d*(p.sx-2),p.sz+1.8,0];
  return t.cache={x:p.x+dx,z:p.z+p.side*dz,inside:r<.73,lift};
 }
-function cacheBase(t,c){
+function cacheBase(t,c,surface=walkGround){
  const h=houseAt(t.x+c.x,t.z+c.z);
- return (h?houseFloor(t,h.p):walkGround(t.x+c.x,t.z+c.z))+c.lift;
+ return (h?houseFloor(t,h.p):surface(t.x+c.x,t.z+c.z))+c.lift;
 }
 function cacheDistance(t){
  const p=cacheSpot(t),d=Math.hypot(pos[0]-t.x-p.x,pos[2]-t.z-p.z);
@@ -3127,7 +3127,21 @@ function townArchitecture(s,p){
  ][type];
  return {...colors,type,rise:2.75+seed(2)*1.04,skew:(seed(3)-.5)*.60,transverse:type===1||type===3,hip:.28+seed(4)*.39,wide:type===1||type===4};
 }
-function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walkGround(X+x,Z+z):ground(X+x,Z+z),shade=artShade;function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){meshBlock(arr,x,y,z,sx,h,sz,col,.82,.68);}
+function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,shade=artShade;
+ // Record the actual footing cells sampled by this mesh, including paths,
+ // props, exterior cache and foundations. 60 m cells align with all nine
+ // terrain sizes; one selected leaf covers every point within a cell.
+ const cells=grounded?new Map():null;
+ const surface=(x,z)=>{
+  const i=Math.floor(x/60),j=Math.floor(z/60),key=i+','+j;
+  if(!cells.has(key)){
+   const keys=[];for(let size=60;size<=15360;size*=2)keys.push(Math.floor(i*60/size)+','+Math.floor(j*60/size)+','+size);
+   cells.set(key,keys);
+  }
+  return walkGround(x,z);
+ };
+ const at=(x,z)=>grounded?surface(X+x,Z+z):ground(X+x,Z+z);
+function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){meshBlock(arr,x,y,z,sx,h,sz,col,.82,.68);}
 let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;const architecture=townArchitecture(s,p);
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
@@ -3506,7 +3520,7 @@ let my=at(21,0);
    }
   }
  }
- let spot=cacheSpot(s),cx=spot.x,cz=spot.z,y=grounded?cacheBase(s,spot):at(cx,cz),claimed=!!progress.claimed[s.id],color=claimed?[.27,.29,.29]:s.rare?[.88,.68,.23]:s.kind==='engine'?[.38,.70,.74]:[.44,.68,.40];if(grounded&&!claimed){
+ let spot=cacheSpot(s),cx=spot.x,cz=spot.z,y=grounded?cacheBase(s,spot,surface):at(cx,cz),claimed=!!progress.claimed[s.id],color=claimed?[.27,.29,.29]:s.rare?[.88,.68,.23]:s.kind==='engine'?[.38,.70,.74]:[.44,.68,.40];if(grounded&&!claimed){
  if(s.id==='lumen'){
   color=[1.21,.57,.137];
   for(let d of [-1,1]){
@@ -3523,8 +3537,37 @@ for(let d of [-1,1]){
 }
 block(cx,y+.83,cz,.3,.055,.045,artMaterial(44,[.25,.27,.26]));
 block(cx,y,cz,.60,.62,.43,artMaterial(32,[.19,.23,.24]));block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
-let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;return m;}
-function townGroundKey(s){let m=groundLeaves.get(Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60');return m?'fine'+m.segments:'coarse';}
+let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;if(cells)m.footingCells=[...cells.values()];return m;}
+// Compare only the sampled cells, not the whole terrain partition. Mesh
+// heights are deterministic for each coordinate, size and segment count.
+// No mesh handles, vertex copies or physical heights are retained here.
+function townGroundKey(cells){
+ let signature='';
+ for(const keys of cells){
+  let found=false;
+  for(let i=0;i<keys.length;i++){
+   const m=groundLeaves.get(keys[i]);
+   if(m){signature+=i+','+m.segments+';';found=true;break;}
+  }
+  if(!found)signature+='-;';
+ }
+ return signature;
+}
+// A burst of independent tile refinements must not allocate a complete
+// replacement town mesh every rendered frame. Coalesce nearby changes,
+// with a bounded wait even on a continuously changing partition. The
+// player's authoritative walking/obstacle surfaces update independently.
+function townFootingChanged(entry,signature){
+ if(entry.footing===signature){entry.footingPending=null;return false;}
+ let p=entry.footingPending;
+ if(!p)entry.footingPending=p={signature,stable:1,wait:1};
+ else{p.wait++;p.stable=p.signature===signature?p.stable+1:1;p.signature=signature;}
+ // Once every sampled cell has the finest selected grid, the cold
+ // refinement is complete. Otherwise allow a short quiet period, with
+ // an upper frame bound so a continuously moving player cannot starve.
+ const fine=signature.split(';').every(v=>!v||v.startsWith('0,'));
+ return fine||p.stable>=8||p.wait>=32;
+}
 // Broad continuous ribbons over the spillway, with shared vertices and a
 // softly blended foam apron instead of gaps and repeated white stripes.
 let cascadeMesh=null,cascadeFoamMesh=null;
@@ -3597,9 +3640,10 @@ function drawTowns(t,grounded){
  for(const s of visible.slice(0,8)){
   keep.add(s.id);
   const detail=(grounded||s.id==="lumen")&&townDist(s)<550;
-  const tag=(detail?townGroundKey(s):'flight')+':'+!!progress.claimed[s.id]+':'+!!progress.floodlights;
+  const tag=(detail?'ground':'flight')+':'+!!progress.claimed[s.id]+':'+!!progress.floodlights;
   let entry=townMeshes.get(s.id);
-  if(!entry||entry.tag!==tag){
+  const footingChanged=detail&&entry?.mesh.footingCells&&townFootingChanged(entry,townGroundKey(entry.mesh.footingCells));
+  if(!entry||entry.tag!==tag||footingChanged){
    // Reuse exact flight geometry immediately; no build throttle is
    // needed for a cached buffer. Terrain-dependent detailed geometry
    // retains the prior 100 ms construction throttle.
@@ -3607,7 +3651,7 @@ function drawTowns(t,grounded){
    if(!m&&t-lastTownBuild>100){lastTownBuild=t;m=townGeometry(s,detail);}
    if(m){
     if(entry)releaseTownMesh(s.id,entry);
-    entry={mesh:m,tag};townMeshes.set(s.id,entry);
+    entry={mesh:m,tag,footing:detail?townGroundKey(m.footingCells):null};townMeshes.set(s.id,entry);
    }
   }
   if(entry)draw(entry.mesh);
@@ -5045,13 +5089,17 @@ function landmarkArtStyle(s){
    metal:[[.44,.54,.54],[.58,.50,.36],[.46,.48,.59],[.58,.62,.54]][variant],
    patina:[[.31,.53,.47],[.68,.45,.24],[.43,.59,.66],[.57,.63,.48]][variant]};
 }
-function lmGeometry(s){let a=[],{quad,block,column}=geometryBuilder(a),biome=region(s.x,s.z),style=landmarkArtStyle(s),stone=artShade(artMaterial(26,geologyColor(biome,palettes[biome].map(v=>Math.max(.22,v*.55+.20)),.52)),style.stoneTone),dark=[.15,.19,.21],base=(x,z)=>ground(s.x+x,s.z+z);if(s.kind==='temple'){for(let z of [-17,17])for(let x of [-22,-11,11,22]){let y=base(x,z);column(x,y-.7,z,2.1,17,1.65,stone,style.facets);block(x,y+16,z,2.7,1.4,2.7,stone);}for(let x of [-22,22]){let y=base(x,0);for(let k=-1;k<=1;k++)block(x,y-2,k*10,2.5,4+hash(s.i+k,s.j)*7,4,stone);}for(let j=0;j<4;j++){let y=base(0,29);block(0,y-1+j*.5,29+j*2,9-j,1,2,stone);}}
+function lmGeometry(s){let a=[],{quad,block,column}=geometryBuilder(a),biome=region(s.x,s.z),style=landmarkArtStyle(s),stone=artShade(artMaterial(26,geologyColor(biome,palettes[biome].map(v=>Math.max(.22,v*.55+.20)),.52)),style.stoneTone),dark=[.15,.19,.21],footings=new Map(),base=(x,z)=>{
+ // Within one build only: exact coordinates, immutable analytic terrain.
+ const key=x+','+z;if(!footings.has(key))footings.set(key,ground(s.x+x,s.z+z));return footings.get(key);
+};if(s.kind==='temple'){for(let z of [-17,17])for(let x of [-22,-11,11,22]){let y=base(x,z);column(x,y-.7,z,2.1,17,1.65,stone,style.facets);block(x,y+16,z,2.7,1.4,2.7,stone);}for(let x of [-22,22]){let y=base(x,0);for(let k=-1;k<=1;k++)block(x,y-2,k*10,2.5,4+hash(s.i+k,s.j)*7,4,stone);}for(let j=0;j<4;j++){let y=base(0,29);block(0,y-1+j*.5,29+j*2,9-j,1,2,stone);}}
 else if(s.kind==='observatory'){let y=base(0,-17);column(0,y-2,-17,11,12,11,stone,16);for(let j=0;j<5;j++){let t=j*Math.PI/10,u=(j+1)*Math.PI/10;for(let i=0;i<16;i++){let a0=i*Math.PI/8,a1=(i+1)*Math.PI/8,P=(t,a)=>[11*Math.cos(t)*Math.cos(a),y+10+11*Math.sin(t),-17+11*Math.cos(t)*Math.sin(a)];quad(P(t,a0),P(t,a1),P(u,a1),P(u,a0),(i+style.variant*3)%16>=3&&(i+style.variant*3)%16<=5?artMaterial(24,dark):artMaterial(32,artShade(style.metal,i%2?1.10:.92)));}}for(let x of [-13,13])column(x,base(x,13),13,1,8,1.4,stone);}
 else if(s.kind==='wreck'){let wreck=buildRelicShip(['stock','summit','cliff','water'][Math.floor(hash(s.i,s.j)*4)]),angle=hash(s.i+99,s.j)*6.28,cs=Math.cos(angle),sn=Math.sin(angle);let y=base(0,-14)+1;for(let i=0;i<wreck.length;i+=6){let x=wreck[i],z=wreck[i+2];a.push(x*cs+z*sn,y+wreck[i+1]+x*.15,-14+z*cs-x*sn,...artTint(wreck.slice(i+3,i+6),.58,.56,.50));}for(let j=0;j<8;j++){let x=12*Math.sin(j*2.4),z=12*Math.cos(j*2.4)-14;block(x,base(x,z)-.3,z,1+hash(j,s.i) ,.5,.7,artMaterial(30,dark));}}
 else if(s.kind==='arch'){let y=Math.max(base(-19,-17),base(19,-17));let rings=[];for(let i=0;i<=12;i++){let t=i*Math.PI/12,x=-19*Math.cos(t),h=y+27*Math.sin(t),r=3.5+hash(i+s.i,s.j)*1.7;let pts=[];for(let j=0;j<8;j++){let q=j*Math.PI/4;pts.push([x+Math.cos(t)*Math.cos(q)*r,h-Math.sin(t)*Math.cos(q)*r,-17+Math.sin(q)*r*(.80+.08*style.variant)]);}rings.push(pts);}for(let i=0;i<12;i++)for(let j=0;j<8;j++)quad(rings[i][j],rings[i][(j+1)%8],rings[i+1][(j+1)%8],rings[i+1][j],artShade(stone,.78+.22*hash(i,j)));for(let x of [-19,19])column(x,base(x,-17)-1,-17,5,Math.max(2,y-base(x,-17)+2),4,stone);}
 else if(s.kind==='monolith'){for(let j=0;j<5;j++){let q=j*Math.PI*2/5,x=17*Math.sin(q),z=17*Math.cos(q),y=base(x,z);column(x,y-1,z,2.8,13+j*3,.66,stone,style.facets);column(x,y+12+j*3,z,.66,3,0,style.patina,style.facets);}}
 else if(s.kind==='crater'||s.kind==='island'||s.kind==='falls'){for(let j=0;j<3;j++){let x=8*Math.sin(j*2.1),z=8*Math.cos(j*2.1),y=base(x,z);column(x,y-.4,z,1.3,3,.6,stone,style.facets);column(x,y+1.85,z,.86,.18,.82,style.patina,style.facets);}}
-if(s.kind==='falls'&&s.edge){let e=s.edge;for(let j=0;j<36;j++){let u=.12+j*.021,v=u+.017,nx=-e.dz/e.L,nz=e.dx/e.L,du=riverBend(e,u),dv=riverBend(e,v),px=e.x+e.dx*u+nx*du,pz=e.z+e.dz*u+nz*du,qx=e.x+e.dx*v+nx*dv,qz=e.z+e.dz*v+nz*dv;for(let l=-1;l<=1;l++){let off=l*e.width*.24,ww=e.width*.08,x=px+nx*off,z=pz+nz*off,X=qx+nx*off,Z=qz+nz*off;let a0=hydrology(x,z,naturalHeight(x,z),region(x,z)),b0=hydrology(X,Z,naturalHeight(X,Z),region(X,Z));if(!a0||!b0||a0.depth<.08||b0.depth<.08)continue;let p=[x-s.x+nx*ww,a0.level+.045,z-s.z+nz*ww],q=[x-s.x-nx*ww,a0.level+.045,z-s.z-nz*ww],r=[X-s.x-nx*ww,b0.level+.045,Z-s.z-nz*ww],t=[X-s.x+nx*ww,b0.level+.045,Z-s.z+nz*ww];quad(p,q,r,t,[.77,.87,.88]);}}}
+// Waterfall height and dominant biome come from the same exact mix.
+if(s.kind==='falls'&&s.edge){let e=s.edge;for(let j=0;j<36;j++){let u=.12+j*.021,v=u+.017,nx=-e.dz/e.L,nz=e.dx/e.L,du=riverBend(e,u),dv=riverBend(e,v),px=e.x+e.dx*u+nx*du,pz=e.z+e.dz*u+nz*du,qx=e.x+e.dx*v+nx*dv,qz=e.z+e.dz*v+nz*dv;for(let l=-1;l<=1;l++){let off=l*e.width*.24,ww=e.width*.08,x=px+nx*off,z=pz+nz*off,X=qx+nx*off,Z=qz+nz*off;const ma=biomeMix(x,z),mb=biomeMix(X,Z);let a0=hydrology(x,z,naturalHeight(x,z,ma),ma[0]),b0=hydrology(X,Z,naturalHeight(X,Z,mb),mb[0]);if(!a0||!b0||a0.depth<.08||b0.depth<.08)continue;let p=[x-s.x+nx*ww,a0.level+.045,z-s.z+nz*ww],q=[x-s.x-nx*ww,a0.level+.045,z-s.z-nz*ww],r=[X-s.x-nx*ww,b0.level+.045,Z-s.z-nz*ww],t=[X-s.x+nx*ww,b0.level+.045,Z-s.z+nz*ww];quad(p,q,r,t,[.77,.87,.88]);}}}
 // The survey terminal is accessible outside every structure, including the wreck.
 const trim=artMaterial(s.kind==="observatory"||s.kind==="wreck"?30:26,style.patina),light=[.43,.82,.865];
  if(s.kind==='temple'){

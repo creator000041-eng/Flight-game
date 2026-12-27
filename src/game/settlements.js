@@ -24,9 +24,9 @@ function cacheSpot(t){if(t.id==='lumen')return {x:-12,z:0,lift:0,inside:false};
  r<.88?[d*(p.sx+1.8),p.sz-1,0]:[d*(p.sx-2),p.sz+1.8,0];
  return t.cache={x:p.x+dx,z:p.z+p.side*dz,inside:r<.73,lift};
 }
-function cacheBase(t,c){
+function cacheBase(t,c,surface=walkGround){
  const h=houseAt(t.x+c.x,t.z+c.z);
- return (h?houseFloor(t,h.p):walkGround(t.x+c.x,t.z+c.z))+c.lift;
+ return (h?houseFloor(t,h.p):surface(t.x+c.x,t.z+c.z))+c.lift;
 }
 function cacheDistance(t){
  const p=cacheSpot(t),d=Math.hypot(pos[0]-t.x-p.x,pos[2]-t.z-p.z);

@@ -39,7 +39,7 @@ for(const [x,y,z,sx,h,sz,col,f,r] of [
 }
 function makeContext(base){
  const vector=read('src/core/vectors.js',base),aircraft=read('src/render/aircraft.js',base),station=read('src/campaign/structures.js',base);
- const context=vm.createContext({console,performance});
+ const context=vm.createContext({console,performance,assert});
  vm.runInContext([
   worker(base),vector.slice(0,vector.indexOf('function mesh(')),vector.slice(vector.indexOf('function artMaterial(')),
   read('src/game/settlements.js',base),read('src/bike/equipment.js',base),read('src/world/landmark-sites.js',base),
@@ -63,6 +63,14 @@ function makeContext(base){
  for(const s of stationList)for(const detail of [false,true])tasks.push({id:'station:'+s.name+':'+detail,run:()=>new Float32Array(makeStation(s,detail))});
  for(const s of landmarkFixtures)tasks.push({id:'landmark:'+s.kind,run:()=>lmGeometry(s).data});
  function build(){return tasks.map(t=>[t.id,t.run()]);}
+ function landmarkSamples(){
+  const originalGround=ground,originalMix=biomeMix;let groundQueries=0,mixQueries=0;
+  ground=(...a)=>{groundQueries++;return originalGround(...a)};
+  biomeMix=(...a)=>{mixQueries++;return originalMix(...a)};
+  try{for(const s of landmarkFixtures)lmGeometry(s);}finally{ground=originalGround;biomeMix=originalMix;}
+  return {groundQueries,mixQueries};
+ }
+ function timedLandmarks(){let sum=0;for(let i=0;i<5;i++)for(const s of landmarkFixtures)sum+=lmGeometry(s).n;return sum;}
  function timed(){let sum=0;for(const t of tasks){const v=t.run();sum+=v.length;}return sum;}
  `
  ].join('\n'),context);
@@ -75,12 +83,72 @@ function hashGeometry(ctx){
  return {fixtures:out.length,vertices,digest:hash.digest('hex')};
 }
 const result=hashGeometry(now);
-if(old)assert.deepEqual(hashGeometry(old),result,'all packed vertex streams exactly identical');
-function measure(ctx){const cpu=process.cpuUsage(),t=performance.now(),n=vm.runInContext('timed()',ctx),used=process.cpuUsage(cpu);return {wall:performance.now()-t,cpu:(used.user+used.system)/1000,n};}
+if(old){
+ assert.deepEqual(hashGeometry(old),result,'all packed vertex streams exactly identical');
+ const b=vm.runInContext('landmarkSamples()',old),a=vm.runInContext('landmarkSamples()',now);
+ console.log('Exact landmark sample queries:',{before:b,after:a});
+}
+assert.equal(result.digest,'2b9b056df7be18eb69a99680ed728a62973780d68c7227dd3b3cafbb90cb36a6');
+
+function measure(ctx,code='timed()'){const cpu=process.cpuUsage(),t=performance.now(),n=vm.runInContext(code,ctx),used=process.cpuUsage(cpu);return {wall:performance.now()-t,cpu:(used.user+used.system)/1000,n};}
 if(old){
  for(let i=0;i<2;i++){measure(now);measure(old);}
  const a=[],b=[];
  for(let i=0;i<7;i++)for(const [ctx,arr] of i%2?[[old,b],[now,a]]:[[now,a],[old,b]])arr.push(measure(ctx));
  const med=(x,k)=>Math.round(x.map(y=>y[k]).sort((a,b)=>a-b)[x.length>>1]*10)/10;
  console.log('Cold native mesh construction:',{...result,medianCpuBefore:med(b,'cpu'),medianCpuAfter:med(a,'cpu'),medianWallBefore:med(b,'wall'),medianWallAfter:med(a,'wall'),cpuBefore:b.map(x=>Math.round(x.cpu)),cpuAfter:a.map(x=>Math.round(x.cpu))});
+ const landA=[],landB=[];
+ for(let i=0;i<7;i++)for(const [ctx,arr] of i%2?[[old,landB],[now,landA]]:[[now,landA],[old,landB]])arr.push(measure(ctx,'timedLandmarks()'));
+ console.log('Landmark-only benchmark (40 builds per run):',{medianCpuBefore:med(landB,'cpu'),medianCpuAfter:med(landA,'cpu'),medianWallBefore:med(landB,'wall'),medianWallAfter:med(landA,'wall')});
 }else console.log('Native triangle and box emission checks:',result);
+
+// Refinement may occur under a porch or exterior cache while the center
+// tile remains unchanged. Exercise the real terrain sampler and town
+// renderer, with deterministic miniature height grids replacing WebGL.
+const walking=read('src/game/walking.js');
+vm.runInContext(`
+ let groundLeaves=new Map(),footTile=null,footMap=null; const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ `+walking.slice(walking.indexOf('function meshHeight('),walking.indexOf('// The HUD and landing controller')).replace('let footTile=null,footMap=null;','')+`
+ const prevWalk=walkGround,seenCells=new Set();
+ walkGround=(x,z)=>{seenCells.add(Math.floor(x/60)+','+Math.floor(z/60)+',60');return prevWalk(x,z)};
+ for(const s of towns){
+  seenCells.clear();const m=townGeometry(s,true);
+  assert.deepEqual([...seenCells].sort(),m.footingCells.map(keys=>keys[0]).sort(),'all sampled cells tracked exactly');
+  assert.equal(townGeometry(s,false).footingCells,undefined);
+ }
+ const s=towns[0],townList=[s],townMeshes=new Map();
+ let pos=[s.x,s.y+1.72,s.z],swim=false,sceneryZoom=1,lastTownBuild=-Infinity;
+ const cfg={groundView:15,groundRange:650},gl={deleteBuffer(m){assert.ok(!m.freed);m.freed=true}},draw=()=>{};
+ drawCascade=()=>{};
+ const originalMesh=mesh;mesh=a=>({...originalMesh(a),b:{freed:false}});
+ const center=Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60';
+ const terrainFixture=(key,h,segments=2)=>{
+  const [i,j,size]=key.split(',').map(Number);
+  groundLeaves.set(key,{size,x0:i*size,z0:j*size,segments,heights:new Float32Array((segments+1)**2).fill(h)});
+ };
+ terrainFixture(center,s.y);
+ drawTowns(200,true);const first=townMeshes.get(s.id);
+ const outer=first.mesh.footingCells.find(keys=>keys[0]!==center);
+ assert.ok(outer,'footing crosses central cell');
+ // Unrelated loaded tile does not cause a reconstruction.
+ terrainFixture('0,0,60',100);drawTowns(400,true);assert.equal(townMeshes.get(s.id),first);
+ // A coarse mesh under an exterior point changes the actual footing.
+ terrainFixture(outer[1],s.y-14);for(let i=0;i<8;i++)drawTowns(600+i*20,true);const coarse=townMeshes.get(s.id);
+ assert.notEqual(coarse,first);assert.ok(first.mesh.b.freed);
+ // Neighbor fine mesh advances without central tile ever changing.
+ terrainFixture(outer[0],s.y-7,60);for(let i=0;i<8;i++)drawTowns(800+i*20,true);const fine=townMeshes.get(s.id);
+ assert.notEqual(fine,coarse);assert.ok(coarse.mesh.b.freed);
+ assert.notDeepEqual(fine.mesh.data,coarse.mesh.data,'actual foundation or path surface changes');
+ const rebuilt=townGeometry(s,true);
+ assert.deepEqual(fine.mesh.data,rebuilt.data,'replacement matches fresh current footing');
+ terrainFixture(outer[0],s.y-7,60);drawTowns(1000,true);assert.equal(townMeshes.get(s.id),fine,'same deterministic resolution does not rebuild');
+ groundLeaves.delete(outer[0]);footMap=footTile=null;for(let i=0;i<8;i++)drawTowns(1200+i*20,true);const fallback=townMeshes.get(s.id);
+ assert.notEqual(fallback,fine);assert.deepEqual(fallback.mesh.data,coarse.mesh.data,'coarse fallback restored exactly');
+ // Maintain original 100ms construction throttle; don't churn a mesh twice.
+ terrainFixture(outer[0],s.y-7,60);for(let i=0;i<8;i++)drawTowns(1345+i*5,true);assert.equal(townMeshes.get(s.id),fallback);
+ drawTowns(1500,true);assert.notEqual(townMeshes.get(s.id),fallback);
+ const beforeBurst=townMeshes.get(s.id);
+ for(let i=0;i<32;i++){terrainFixture(outer[0],s.y-7-i,10+i);drawTowns(1700+i*30,true);if(i<31)assert.equal(townMeshes.get(s.id),beforeBurst);}
+ assert.notEqual(townMeshes.get(s.id),beforeBurst,'bounded wait under continuous churn');
+ console.log('Town footing dependencies: exact sampled cells, noncentral refinement, reupload, rollback and throttle passed.');
+ `,now);
