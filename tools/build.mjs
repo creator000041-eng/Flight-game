@@ -61,11 +61,11 @@ if(process.argv.includes('--dev-tools')){
   // The local developer build is explicitly separate. No dev code, warp,
   // menu, or save namespace is added to the normal player bundle or page.
   const dev=read('tools/dev-asset-yard.js')+'\n'+read('tools/dev-visual-review.js')
-  const hook='drawStations(camera);drawWildlife(t);'
+  const hook='drawStations(camera);drawWildlife(t,cf,cr,cu,w/h);'
   const frame=source('core/frame')
   const reviewHook='flightDisplay(t);aimAt(',poseHook='let dt=Math.min(realDt,.075);last=t;';
   if(frame.split(hook).length!==2||frame.split(reviewHook).length!==2||frame.split(poseHook).length!==2)throw Error('Developer render hooks need updating')
-  const devGame=source('platform')+'(function(){\n'+manifest.main.map(name=>name==='core/frame'?frame.replace(hook,'drawStations(camera);drawDevAssetYard(camera,cf,cr,cu,w/h);drawWildlife(t);').replace(poseHook,poseHook+'devReviewPose();').replace(reviewHook,'devReviewFrame(t,w,h,scale,frameGround,targetFps);'+reviewHook):source(name)).join('')+'\n'+dev+'\n})();\n'
+  const devGame=source('platform')+'(function(){\n'+manifest.main.map(name=>name==='core/frame'?frame.replace(hook,'drawStations(camera);drawDevAssetYard(camera,cf,cr,cu,w/h);drawWildlife(t,cf,cr,cu,w/h);').replace(poseHook,poseHook+'devReviewPose();').replace(reviewHook,'devReviewFrame(t,w,h,scale,frameGround,targetFps);'+reviewHook):source(name)).join('')+'\n'+dev+'\n})();\n'
   // Every storage read/write in both the game and separate UI scripts
   // uses a developer-only prefix, even when served from the same origin.
   const storage=`const sunwardDevStorage={getItem(k){return window.localStorage.getItem('sunward.dev.'+k)},setItem(k,v){window.localStorage.setItem('sunward.dev.'+k,v)},removeItem(k){window.localStorage.removeItem('sunward.dev.'+k)}};`

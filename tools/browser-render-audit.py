@@ -39,6 +39,8 @@ SCENES = [
          park=[7984, 8003], yaw=0, pitch=0, day=.5, motion=True, keys=["w","Shift"]),
     dict(id="survey-pass-bike", preset="Low", mode="walk", x=180000, z=-289945,
          park=[180016, -289976], yaw=math.atan2(-42,11), pitch=0, day=.5, motion=True, bike=True, key="w"),
+    dict(id="survey-pass-fast-bike", preset="Balanced", mode="walk", x=180000, z=-289945,
+         park=[180016, -289976], yaw=math.atan2(-42,11), pitch=0, day=.5, motion=True, bike=True, bikeInitialSpeed=20, key="w"),
     dict(id="starwatch-night", preset="Low", mode="walk", x=60000, z=-250625,
          park=[60013,-250650], yaw=0, pitch=-.07, day=.08, motion=False),
     dict(id="gorge-evening", preset="High", mode="flight", x=145400, z=-210300,
@@ -52,7 +54,7 @@ SCENES = [
 # Lives in the temporary intercepted script only. The production frame, draw
 # routines, WebGL shaders, streaming workers and physics are the actual game.
 HOOK = r"""
-let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0,auditTownPatches=0;
+let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0,auditTownPatches=0,auditWildlifeDraws=0,auditWildlifeTriangles=0;
 const auditTownGeometry=townGeometry;
 townGeometry=function(...args){if(auditState&&args[1])auditTownBuilds++;return auditTownGeometry(...args);};
 if(typeof refreshTownFootingMesh==='function'){
@@ -69,6 +71,8 @@ for(const name of ['drawElements','drawArrays']){
  const original=gl[name].bind(gl);
  gl[name]=function(...args){if(auditState&&auditState.phase!=='done')auditCount(args[0],name==='drawElements'?args[1]:args[2]);return original(...args)};
 }
+const auditWildlife=drawWildlife;
+drawWildlife=function(...args){const before=auditDraws,triangles=auditTriangles;const result=auditWildlife(...args);auditWildlifeDraws=auditDraws-before;auditWildlifeTriangles=auditTriangles-triangles;return result;};
 function auditBegin(t){
  if(!auditState||auditState.phase==='done')return;
  auditFrameStart=performance.now();auditDraws=auditTriangles=auditOther=0;
@@ -82,7 +86,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   nearLeaf:terrainLeaves.some(({m})=>m.size<=960&&Math.hypot(m.x0+m.size*.5-pos[0],m.z0+m.size*.5-pos[2])<1700),
   leaves:terrainLeaves.length,chunks:chunks.size,pending:pending.size,sceneryPending:scenePending.size,
   groundLeaves:groundLeaves.size,groundMeshes:groundScenery.size,detailMeshes:detailCache.size,
-  wildlife:{land:wildlifeSeen.size,groups:wildlifeGroups.length,flocks:birdFlocks.size},
+  wildlife:{land:wildlifeSeen.size,groups:wildlifeGroups.length,flocks:birdFlocks.size,draws:auditWildlifeDraws,triangles:auditWildlifeTriangles},
   terrainMaterialsReady,objectMaterialsReady,equipmentMaterialsReady,
   width:c.width,height:c.height,scale,draws:auditDraws,triangles:auditTriangles,otherVertices:auditOther,
   siteSurvey:typeof siteSurveyStats!=='undefined'?{...siteSurveyStats,pending:!!siteSurveyPending}:null,
@@ -154,7 +158,7 @@ window.sunwardRenderAudit={
   if(a.scene.motion){photo=null;keys={};mouse=[0,0];airReset();}
   a.phase='armed';a.previous=null;return {mode,pos:pos.slice(),riding};
  },
- mount(){toggleBike();return {mode,riding,pos:pos.slice(),notice:notice.textContent};},
+ mount(){toggleBike();if(riding&&auditState.scene.bikeInitialSpeed)bikeSpeed=auditState.scene.bikeInitialSpeed;return {mode,riding,pos:pos.slice(),bikeSpeed,notice:notice.textContent};},
  go(){const a=auditState;if(a.phase!=='armed')throw Error('Not armed: '+a.phase);
   for(const key of a.scene.keys||(a.scene.key?[a.scene.key]:[])){const code=key==='Shift'?'ShiftLeft':'Key'+key.toUpperCase();window.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));}
   a.phase='sample';return {mode,pos:pos.slice(),riding};},
@@ -189,7 +193,7 @@ def instrument(source,profile_sections=False):
           (reflection,"reflection"),
           ("for(let n of roots)visit(n,true);","selection"),(("terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" if "terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" in source else "updateTerrainSeams(terrainLeaves,grounded);"),"seam"),
           ("for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);","terrain_draw"),
-          ("drawStations(camera);","towns_stations"),("drawWildlife(t);","wildlife"),("pruneFlightScenery();","scenery"),
+          ("drawStations(camera);","towns_stations"),(("drawWildlife(t,cf,cr,cu,w/h);" if "drawWildlife(t,cf,cr,cu,w/h);" in source else "drawWildlife(t);"),"wildlife"),("pruneFlightScenery();","scenery"),
           ("drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);","clouds"),
         ]
         for anchor,key in anchors:
