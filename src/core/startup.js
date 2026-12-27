@@ -7,7 +7,7 @@ syncSession();
 
 // Begin refining before the station mesh enters its 8.5 km draw range.
 function runwayApproachTile(tile){
- return tile.size>SIZE&&tile.dist<=10000+tile.size/2&&runwayTile(tile.cx,tile.cz,tile.size);
+ return tile.size>SIZE&&tile.dist<=10000+tile.size/2&&(tile.runway??runwayTile(tile.cx,tile.cz,tile.size));
 }
 function resolutionFor(x,z,size){
  if(size>SIZE){
@@ -28,6 +28,29 @@ function resolutionFor(x,z,size){
  }
 
  return (size<=120?[12,24,40]:[10,16,24])[cfg.groundDetail];
+}
+// Reuse immutable quadtree coordinates, resolution and key. Only distance
+// changes as the camera moves. These nodes are consumed within the frame;
+// worker messages clone them, and groundLeaves retains only mesh handles.
+// Terrain/site definitions are world-fixed;
+// graphics-setting changes reset the bounded metadata cache independently
+// of streamed GPU meshes. No leaf or visibility decision is cached.
+const terrainNodeLimit=4096,terrainNodes=new Map();
+let terrainNodeQuality,terrainNodeGroundDetail;
+function terrainNode(x,z,size,lodX,lodZ){
+ if(terrainNodeQuality!==cfg.quality||terrainNodeGroundDetail!==cfg.groundDetail){
+  terrainNodes.clear();terrainNodeQuality=cfg.quality;terrainNodeGroundDetail=cfg.groundDetail;
+ }
+ const id=x+','+z+','+size;
+ let tile=terrainNodes.get(id);
+ if(!tile){
+  const cx=(x+.5)*size,cz=(z+.5)*size,segments=resolutionFor(x,z,size);
+  tile={x,z,size,segments,cx,cz,dist:0,k:id+','+segments,runway:size>SIZE&&runwayTile(cx,cz,size)};
+  if(terrainNodes.size>=terrainNodeLimit)terrainNodes.delete(terrainNodes.keys().next().value);
+  terrainNodes.set(id,tile);
+ }
+ tile.dist=Math.max(Math.abs(tile.cx-lodX),Math.abs(tile.cz-lodZ));
+ return tile;
 }
 // Queue the opening view in the order its quadtree branches become usable.
 // Only the initial corridor is prepared while the static title is visible.
