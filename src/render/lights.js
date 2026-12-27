@@ -1,7 +1,12 @@
+// Keep the same bounded shadow direction used by the fragment shader.
+// Its elevation is clamped only for projection stability, not illumination.
+function boundedSunDirection(phase){
+ const angle=(phase-.25)*Math.PI*2;
+ return norm([Math.cos(angle),Math.max(.16,Math.sin(angle)),.084]);
+}
 function updateBeams(camera,f,up){
  const parked=mode==='walk'&&park;
- const angle=((expDay?expedition.clock:.5)-.25)*Math.PI*2;
- gl.uniform3fv(u.sunDir,norm([Math.cos(angle),Math.max(.16,Math.sin(angle)),.084]));
+ gl.uniform3fv(u.sunDir,boundedSunDirection(expDay?expedition.clock:.5));
  const p0=parked?park.p:pos;
  gl.uniform4f(u.shipShade,p0[0]-camera[0],p0[2]-camera[2],p0[1]-camera[1],onGround()||mode==='landing'?.39:0);
  const shadowBike=riding?null:onGround()&&!swim?bicycleSite(townAt(pos[0],pos[2],100)):null;

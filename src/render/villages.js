@@ -336,8 +336,8 @@ for(const q of townOutdoorProps(s)){
   const leaf=geologyColor(biome,[.25,.43,.19],.28);
   for(let k of [-1,0,1]){
    const cx=x+k*.51;
-   tri(arr,[cx-.25,y+.595,z],[cx+.25,y+.595,z],[cx,y+.95,z+.03],leaf);
-   tri(arr,[cx,y+.595,z-.25],[cx,y+.595,z+.25],[cx+.02,y+.93,z],shade(leaf,.82));
+   tri(arr,[cx-.25,y+.595,z],[cx+.25,y+.595,z],[cx,y+.95,z+.03],artMaterial(10,leaf));
+   tri(arr,[cx,y+.595,z-.25],[cx,y+.595,z+.25],[cx+.02,y+.93,z],artMaterial(10,shade(leaf,.82)));
   }
  }
 }

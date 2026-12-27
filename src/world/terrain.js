@@ -2,7 +2,7 @@ function sample(x,z,mix=biomeMix(x,z),waterDetail=true,streams=true){if(lumenRan
  const p=lumenSample(x,z);
  if(!p.river)p.h=terraceHeight(x,z,p.h,p.col);
  return p;
-}let g=geo(x,z),base=0,amp=0,snow=0,dry=0,wet=0,ice=0,salt=0,rock=0,col=[0,0,0];for(let i=0;i<mix[1].length;i++){let k=mix[1][i],w=mix[2][i];base+=land(g,k)*w;amp+=(flatBiomes.has(k)?.08:1)*w;snow+=(snowBiomes.has(k)?1:0)*w;dry+=(dryBiomes.has(k)?1:0)*w;wet+=(wetBiomes.has(k)?1:0)*w;ice+=([16,52].includes(k)?1:0)*w;salt+=([12,62].includes(k)?1:0)*w;rock+=([2,3,8,10,14,15,19,20,27,28,29,31,36,37,38,39,40,41,42,43,44,45,49,50,53,54,55,56,58,61].includes(k)?1:0)*w;for(let c=0;c<3;c++)col[c]+=palettes[k][c]*w}let h=extremeHeight(x,z,base+amp*micro(x,z)),w=waterDetail?(streams||lowlandSites.has(mix[0])?hydrology(x,z,h,mix[0],mix[3]):localFeature(x,z,mix[0],h)):null;if(base<0&&h>0){col=[.26,.36,.22];wet=.3;rock=.55;}if(w){h=w.h;let bank=w.bank||0,sed=w.kind===1?[.58,.48,.30]:w.kind===2?[.28,.26,.18]:[.39,.35,.27];for(let c=0;c<3;c++)col[c]=lerp(col[c],sed[c],bank*.82);}if(!w||w.depth<=0)h=terraceHeight(x,z,h,col);return {h,river:w&&w.depth>0?1:0,pool:w&&w.kind?1:0,waterDepth:w?w.depth:-1,hasWater:!!w,waterLevel:w?w.level:h-1,waterGrade:w?w.grade:0,flowX:w?.flowX||0,flowZ:w?.flowZ||0,waterKind:w?w.kind:0,col,snow,dry,wet,ice,salt,rock,k:mix[0],b:g.broad};}
+}let g=geo(x,z),base=0,amp=0,snow=0,dry=0,wet=0,ice=0,salt=0,rock=0,col=[0,0,0];for(let i=0;i<mix[1].length;i++){let k=mix[1][i],w=mix[2][i];base+=land(g,k)*w;amp+=(flatBiomes.has(k)?.08:1)*w;snow+=(snowBiomes.has(k)?1:0)*w;dry+=(dryBiomes.has(k)?1:0)*w;wet+=(wetBiomes.has(k)?1:0)*w;ice+=([16,52].includes(k)?1:0)*w;salt+=([12,62].includes(k)?1:0)*w;rock+=([2,3,8,10,14,15,19,20,27,28,29,31,36,37,38,39,40,41,42,43,44,45,49,50,53,54,55,56,58,61].includes(k)?1:0)*w;for(let c=0;c<3;c++)col[c]+=palettes[k][c]*w}let h=extremeHeight(x,z,base+amp*micro(x,z)),w=waterDetail?(streams||lowlandSites.has(mix[0])?hydrology(x,z,h,mix[0],mix[3]):localFeature(x,z,mix[0],h)):null;if(base<0&&h>0){col=[.26,.36,.22];wet=.3;rock=.55;}if(w){h=w.h;let bank=w.bank||0,sed=w.kind===1?[.58,.48,.30]:w.kind===2?[.28,.26,.18]:[.39,.35,.27];for(let c=0;c<3;c++)col[c]=lerp(col[c],sed[c],bank*.82);}if(!w||w.depth<=0)h=terraceHeight(x,z,h,col);return {h,river:w&&w.depth>0?1:0,pool:w&&w.kind?1:0,waterDepth:w?w.depth:-1,hasWater:!!w,waterLevel:w?w.level:h-1,waterGrade:w?w.grade:0,flowX:w?.flowX||0,flowZ:w?.flowZ||0,waterKind:w?w.kind:0,col,snow,dry,wet,ice,salt,rock,k:mix[0],b:g.broad,geologyMix:mix[1].length>1?[mix[1],mix[2]]:null};}
 
 // Indexed terrain, local coordinates, smooth per-vertex material and slope shading.
 // One scalar encoded alongside the existing RGB water color, avoiding a
@@ -68,6 +68,19 @@ function terrainStyleAt(x,z){
   d=fx&&fz?terrainStyleNode(ix+1,iz+1):fx?b:c;
  return [0,1,2].map(k=>lerp(lerp(a[k],b[k],fx),lerp(c[k],d[k],fx),fz));
 }
+// BiomeMix already blends height, soil tint and other major attributes.
+// Do the same for steep rock: dominant-biome IDs alone make an abrupt
+// sandstone/limestone switch at nearest-site boundaries. Blend complete
+// stratum signals, not their frequencies (which would slide stripes in y).
+function terrainMixedGeology(mix,h,phase,base,cliff){
+ const stone=[0,0,0];let layer=0;
+ for(let i=0;i<mix[0].length;i++){
+  const g=geologyStyle(mix[0][i]),w=mix[1][i];
+  for(let k=0;k<3;k++)stone[k]+=(base[k]+(g.stone[k]-base[k])*.61)*w;
+  layer+=g.layer*Math.sin(h*g.frequency+phase)*w;
+ }
+ return [stone,1+cliff*layer];
+}
 function buildTerrain(ix,iz,segments,tile){let S=segments,N=S+1,step=tile/S,x0=ix*tile,z0=iz*tile,samples=new Array(N*N),ys=new Float32Array(N*N),minY=1e9,maxY=-1e9;
  const village=step<=10&&townAt(x0+tile/2,z0+tile/2,tile/2);
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,x=x0+i*step,z=z0+j*step;
@@ -85,8 +98,9 @@ function put(x,y,z,c,gx=0,gz=0){let index=vcount++,a=index*6,b=index*2,norm=Math
  styleNormals[b]=Math.round(-gx/norm*127);styleNormals[b+1]=Math.round(-gz/norm*127);
 }function face(a,b,c){indices[icount++]=a;indices[icount++]=b;indices[icount++]=c;}
 for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,p=samples[q],h=ys[q],x=x0+i*step,z=z0+j*step,style=terrainStyleAt(x,z),gx=style[0],gz=style[1],slope=Math.hypot(gx,gz),light=.54+.46*sat((-.61*gx+.78-.23*gz)/Math.hypot(1,gx,gz)),patch=noise(x/1100+3,z/1100-7),fine=noise(x/110,z/110),c=p.col.slice();
-if(p.h<=0){let shall=smooth(-180,0,p.h),deep=[.055,.20,.29],shoal=[.19,.49,.46];c=deep.map((v,k)=>lerp(v,shoal[k],shall));light=1;}else{let cliff=smooth(.32,1.35,slope)*(.75+.25*p.rock)*(1-.7*p.salt),snowline=lerp(4350,1420,p.snow)+650*(patch-.5)+550*p.dry,snow=smooth(snowline-250,snowline+500,h)*(1-.72*smooth(.60,1.9,slope));snow=Math.max(snow,p.ice*.88);let shore=(1-smooth(0,32,h))*(.35+.65*p.wet)*(1-.7*p.salt),band=.94+.11*(patch-.5)+.07*(fine-.5)+p.rock*.065*Math.sin(h*.037+patch*2);let geoStyle=p.lumen?lumenGeology:geologyStyle(p.k),stone=p.lumen?[.345,.38,.405]:geologyColor(p.k,[lerp(.416,.63,p.dry),lerp(.443,.386,p.dry),lerp(.49,.26,p.dry)],.61);
-const stratum=1+cliff*geoStyle.layer*Math.sin(h*geoStyle.frequency+noise(x/60,z/60)*2.5);for(let k=0;k<3;k++){c[k]=lerp(c[k],stone[k],cliff);c[k]=lerp(c[k],(p.lumen?[.51,.485,.385]:[.71,.63,.46])[k],shore);c[k]=lerp(c[k],[.85,.89,.92][k],snow);c[k]*=band*light*stratum;}}if(p.h>0&&p.waterDepth>0){let muddy=[.23,.22,.16];for(let k=0;k<3;k++)c[k]=lerp(c[k],muddy[k],smooth(0,.7,p.waterDepth)*.82);}if(p.h>0&&light<.87){
+if(p.h<=0){let shall=smooth(-180,0,p.h),deep=[.055,.20,.29],shoal=[.19,.49,.46];c=deep.map((v,k)=>lerp(v,shoal[k],shall));light=1;}else{let cliff=smooth(.32,1.35,slope)*(.75+.25*p.rock)*(1-.7*p.salt),snowline=lerp(4350,1420,p.snow)+650*(patch-.5)+550*p.dry,snow=smooth(snowline-250,snowline+500,h)*(1-.72*smooth(.60,1.9,slope));snow=Math.max(snow,p.ice*.88);let shore=(1-smooth(0,32,h))*(.35+.65*p.wet)*(1-.7*p.salt),band=.94+.11*(patch-.5)+.07*(fine-.5)+p.rock*.065*Math.sin(h*.037+patch*2);let geoStyle=p.lumen?lumenGeology:geologyStyle(p.k),baseStone=[lerp(.416,.63,p.dry),lerp(.443,.386,p.dry),lerp(.49,.26,p.dry)],stone=p.lumen?[.345,.38,.405]:p.geologyMix?null:geologyColor(p.k,baseStone,.61);
+const phase=noise(x/60,z/60)*2.5;let stratum=1+cliff*geoStyle.layer*Math.sin(h*geoStyle.frequency+phase);
+if(!p.lumen&&p.geologyMix)[stone,stratum]=terrainMixedGeology(p.geologyMix,h,phase,baseStone,cliff);for(let k=0;k<3;k++){c[k]=lerp(c[k],stone[k],cliff);c[k]=lerp(c[k],(p.lumen?[.51,.485,.385]:[.71,.63,.46])[k],shore);c[k]=lerp(c[k],[.85,.89,.92][k],snow);c[k]*=band*light*stratum;}}if(p.h>0&&p.waterDepth>0){let muddy=[.23,.22,.16];for(let k=0;k<3;k++)c[k]=lerp(c[k],muddy[k],smooth(0,.7,p.waterDepth)*.82);}if(p.h>0&&light<.87){
  const shade=(.87-light)*.27;c[2]+=shade;c[1]+=shade*.39;
  }
  // Identical border samples at equal LOD, with coarse-mesh curvature

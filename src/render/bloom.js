@@ -34,7 +34,7 @@ void main(){
 }`;
 const bloomCompositeFS=`precision mediump float;varying vec2 uv;uniform sampler2D source;uniform float strength;
 void main(){gl_FragColor=vec4(texture2D(source,uv).rgb*strength,0.);}`;
-let bloomPasses=null,bloomTargets=null,bloomFailed=false,bloomWarm=0;
+let bloomPasses=null,bloomTargets=null,bloomFailed=false,bloomWarm=0,bloomIdleSince=null;
 function createBloomProgram(fragment,uniforms){
  const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,bloomVS));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(p);
  if(!gl.getProgramParameter(p,gl.LINK_STATUS)){gl.deleteProgram(p);throw Error('Bloom shader link');}
@@ -54,6 +54,12 @@ function bloomLevel(w,h){
  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.deleteTexture(texture);gl.deleteFramebuffer(frame);throw Error('Bloom framebuffer');}
  return {texture,frame};
 }
+function releaseBloomTargets(){
+ if(!bloomTargets)return;
+ gl.deleteTexture(bloomTargets.scene);
+ for(const m of [bloomTargets.a,bloomTargets.b]){gl.deleteTexture(m.texture);gl.deleteFramebuffer(m.frame);}
+ bloomTargets=null;
+}
 function prepareBloom(w,h){
  if(!bloomPasses){
   const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
@@ -61,10 +67,15 @@ function prepareBloom(w,h){
   bloomPasses={buffer,bright:createBloomProgram(bloomBrightFS,['pixel']),blur:createBloomProgram(bloomBlurFS,['axis']),composite:createBloomProgram(bloomCompositeFS,['strength'])};
  }
  if(bloomTargets&&bloomTargets.w===w&&bloomTargets.h===h)return;
- if(bloomTargets){gl.deleteTexture(bloomTargets.scene);for(const m of [bloomTargets.a,bloomTargets.b]){gl.deleteTexture(m.texture);gl.deleteFramebuffer(m.frame);}}
- const [bw,bh]=bloomDimensions(w,h),scene=bloomTexture(w,h);
- const a=bloomLevel(bw,bh),b=bloomLevel(bw,bh);
- bloomTargets={w,h,bw,bh,scene,a,b};gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ releaseBloomTargets();
+ const [bw,bh]=bloomDimensions(w,h);let scene=null,a=null,b=null;
+ try{
+  scene=bloomTexture(w,h);a=bloomLevel(bw,bh);b=bloomLevel(bw,bh);
+  bloomTargets={w,h,bw,bh,scene,a,b};
+ }catch(e){
+  if(scene)gl.deleteTexture(scene);for(const m of [a,b])if(m){gl.deleteTexture(m.texture);gl.deleteFramebuffer(m.frame);}
+  throw e;
+ }finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
 }
 function bloomDraw(pass,texture,values){
  gl.useProgram(pass.p);gl.enableVertexAttribArray(pass.a);gl.bindBuffer(gl.ARRAY_BUFFER,bloomPasses.buffer);gl.vertexAttribPointer(pass.a,2,gl.FLOAT,false,0,0);
@@ -75,7 +86,16 @@ function bloomDraw(pass,texture,values){
 function drawBloom(w,h,seconds){
  const goal=bloomBudget(cfg.quality,cfg.effects,cfg.adaptive,seconds,fps,currentLodScale(),w*h,photo,swim);
  // Fade the boost in; give up immediately on exceptionally slow frames.
- if(goal<=0||bloomFailed){bloomWarm=0;return;}
+ if(goal<=0||bloomFailed){
+  bloomWarm=0;
+  if(bloomIdleSince===null)bloomIdleSince=performance.now();
+  // Avoid retaining a full-size scene texture indefinitely, especially
+  // after the user selects a lower quality preset. Brief slowdowns don't
+  // thrash allocation; a sustained idle interval frees the buffers.
+  if(cfg.quality<2||cfg.effects<2||bloomFailed||performance.now()-bloomIdleSince>3000)releaseBloomTargets();
+  return;
+ }
+ bloomIdleSince=null;
  bloomWarm=Math.min(goal,bloomWarm+.16);
  if(bloomWarm<.03)return;
  gl.activeTexture(gl.TEXTURE0);
@@ -95,7 +115,7 @@ function drawBloom(w,h,seconds){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.colorMask(true,true,true,false);
   bloomDraw(bloomPasses.composite,a.texture,{strength:bloomWarm*(.16+.06*(1-worldLight))});
- }catch(e){bloomFailed=true;}
+ }catch(e){bloomFailed=true;releaseBloomTargets();}
  finally{
   // The world renderer must be usable next frame even after an FBO failure.
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);

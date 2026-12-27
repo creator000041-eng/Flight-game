@@ -35,6 +35,10 @@ function sceneryRockProfile(seed,form){
 }
 function sceneryPlantMaterial(c){return [10+Math.max(0,Math.min(.999,c[0])),c[1],c[2]];}
 function sceneryStoneMaterial(c){return [26+Math.max(0,Math.min(.999,c[0])),c[1],c[2]];}
+// Use the existing glossy material for solid ice/crystal (not a rock map).
+// Mushroom stem/cap share the non-furred organic grain used for shells.
+function sceneryGlassMaterial(c){return [24+Math.max(0,Math.min(.999,c[0])),c[1],c[2]];}
+function sceneryOrganicMaterial(c){return [40+Math.max(0,Math.min(.999,c[0])),c[1],c[2]];}
 function groundTile(t,m){let arr=[],colliders=[],heroTrees=[],x0=m.x0,z0=m.z0,S=t.size;const rnd=(a,b,c)=>hash(a+Math.imul(c,137),b-Math.imul(c,193)),shade=(c,f)=>c.map(v=>clamp(v*f,0,1));function localBiome(x,z){return region(x,z)}
 function emit(a,b,c,col){tri(arr,a,b,c,col)}
 function ring(x,y,z,r,h,r2,col,n=7,lean=0){for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n,A=[x+Math.cos(a)*r,y,z+Math.sin(a)*r],B=[x+Math.cos(b)*r,y,z+Math.sin(b)*r],C=[x+lean+Math.cos(b)*r2,y+h,z+Math.sin(b)*r2],D=[x+lean+Math.cos(a)*r2,y+h,z+Math.sin(a)*r2],c=sceneryPlantMaterial(shade(col,.76+.24*(.5+.5*Math.cos(a+.7))));emit(A,B,C,c);emit(A,C,D,c)}}
@@ -99,7 +103,7 @@ function grass(x,y,z,h,col,seed,reed=false,flower=false,style=coverStyles[0]){
   const tint=shade(col,.88+.22*hash(seed+i,715));
   emit(L,R,M,sceneryPlantMaterial(shade(tint,.72)));emit(R,N,M,sceneryPlantMaterial(tint));
   emit(M,N,tip,sceneryPlantMaterial(reed&&shape===1?[.43,.34,.19]:shade(tint,1.16)));
-  if(flower&&i===0){const fc=style.flowers[hash(seed,45)>.5?1:0],rad=.075+.035*hash(seed,716);for(let j=0;j<5;j++){const a=j*1.257+cluster;emit(tip,[tip[0]+Math.cos(a)*rad,tip[1]+.030,tip[2]+Math.sin(a)*rad], [tip[0]+Math.cos(a+1.1)*rad,tip[1]+.030,tip[2]+Math.sin(a+1.1)*rad],shade(fc,j%2?1.06:.92));}}
+  if(flower&&i===0){const fc=style.flowers[hash(seed,45)>.5?1:0],rad=.075+.035*hash(seed,716);for(let j=0;j<5;j++){const a=j*1.257+cluster;emit(tip,[tip[0]+Math.cos(a)*rad,tip[1]+.030,tip[2]+Math.sin(a)*rad], [tip[0]+Math.cos(a+1.1)*rad,tip[1]+.030,tip[2]+Math.sin(a+1.1)*rad],sceneryPlantMaterial(shade(fc,j%2?1.06:.92)));}}
  }
 }
 function tree(x,y,z,h,k,seed){

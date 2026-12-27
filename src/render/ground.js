@@ -2,13 +2,32 @@ function drawLandingGear(camera){if(mode!=="landed"&&mode!=="walk"&&!(mode==="la
 // Eight shared contact slots for trees, rocks and structure footprints.
 // Size >=1024 packs structure height and half-width; no new uniforms.
 const canopySlots=Array.from({length:8},(_,i)=>gl.getUniformLocation(program,'treeShade['+i+']'));
-function groundShadowSources(colliders,camera,solids=[]){
+// Selection uses the minimum distance to the caster footprint OR the
+// bounded sun-projected shadow. At low sun, a building outside the old
+// 44 m caster cutoff can shade a visible path; no more than eight sources
+// are uploaded, and missing streamed scenery never affects collisions.
+function groundShadowSources(colliders,camera,solids=[],sun=null){
  const near=[];
+ const px=sun?-sun[0]/Math.max(.16,sun[1]):0,pz=sun?-sun[2]/Math.max(.16,sun[1]):0,plen=Math.hypot(px,pz);
  for(const list of [colliders,solids])for(const p of list){
   if(!p.treeHeight&&!p.rock&&!p.sx)continue;
   const x=p.x-camera[0],z=p.z-camera[2];
   const dx=p.sx?Math.max(0,Math.abs(x)-p.sx):x,dz=p.sx?Math.max(0,Math.abs(z)-(p.sz||p.sx)):z;
-  const d=p.sx&&!p.sz?Math.max(0,Math.hypot(x,z)-p.sx)**2:dx*dx+dz*dz;
+  const contactD=p.sx&&!p.sz?Math.max(0,Math.hypot(x,z)-p.sx)**2:dx*dx+dz*dz;
+  let d=contactD;
+  if(plen>.001&&contactD<6400){
+   const height=p.sx?Math.max(.5,Math.min(48,p.height||6)):p.treeHeight?p.treeHeight*.86:p.rock*.72;
+   const scale=Math.min(height,36/plen),sx=px*scale,sz=pz*scale;
+   const dotShift=sx*sx+sz*sz;
+   const along=Math.max(p.treeHeight&&!p.sx?.42:0,Math.min(1,(-x*sx-z*sz)/Math.max(.0001,dotShift)));
+   const qx=-x-sx*along,qz=-z-sz*along;
+   const rx=p.sx|| (p.treeHeight?Math.max(.6,p.treeHeight*.19):p.rock*.85);
+   const rz=p.sz||rx;
+   let projected;
+   if(p.sx&&p.sz)projected=Math.max(0,Math.abs(qx)-rx)**2+Math.max(0,Math.abs(qz)-rz)**2;
+   else projected=Math.max(0,Math.hypot(qx,qz)-rx)**2;
+   d=Math.min(d,projected);
+  }
   if(d>1936)continue;
   let i=near.length;
   while(i>0&&near[i-1].d>d)i--;
@@ -47,7 +66,10 @@ function foundationSources(camera){
 }
 function updateCanopy(camera,grounded){
  if(!grounded||cfg.groundTextures<2)return;
- const near=groundShadowSources(groundColliders,camera,foundationSources(camera));
+ const phase=expDay?expedition.clock:.5;
+ const solarY=Math.sin((phase-.25)*Math.PI*2);
+ const direct=smooth(.015,.19,solarY)*worldLight*(1-.84*worldWeather.strength);
+ const near=groundShadowSources(groundColliders,camera,foundationSources(camera),direct>.005?boundedSunDirection(phase):null);
  for(let i=0;i<8;i++){
   const t=near[i];
   if(t){
@@ -119,11 +141,11 @@ function drawHeroTile(g,heroes){
  if(first<g.n){draw(g,first,g.n-first);triangles+=(g.n-first)/3;draws++;}
  return {triangles,draws};
 }
-function drawGroundScenery(leaves){const sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);const heroPlan=groundHeroPlan(leaves,nearRange,sceneTime);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){requestScene("ground",key,tile,m);made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)for(let p of g.colliders)if(Math.abs(p.x-pos[0])<nearRange&&Math.abs(p.z-pos[2])<nearRange)groundColliders.push(p);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
+function drawGroundScenery(leaves){const sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);const heroPlan=groundHeroPlan(leaves,nearRange,sceneTime);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){if(sceneWorkAvailable()&&requestScene("ground",key,tile,m))made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)for(let p of g.colliders)if(Math.abs(p.x-pos[0])<nearRange&&Math.abs(p.z-pos[2])<nearRange)groundColliders.push(p);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
  const fraction=fade*Math.min(1,(sceneTime-g.revealStart)/650);
  if(fraction<1)gl.uniform1f(u.sceneryReveal,fraction);
  const usage=drawHeroTile(g,heroPlan.get(key));
- if(fraction<1)gl.uniform1f(u.sceneryReveal,1);triangles+=usage.triangles;draws+=usage.draws;}}}if(tick%45===0){let bytes=0;for(let [k,g] of groundScenery){if(tick-g.used>100){gl.deleteBuffer(g.b);groundScenery.delete(k)}else bytes+=g.n*24;}let limit=[12,32,80][cfg.groundDetail]*1048576;if(bytes>limit)for(let [k,g] of [...groundScenery].sort((a,b)=>a[1].used-b[1].used)){if(g.used===tick)continue;gl.deleteBuffer(g.b);groundScenery.delete(k);bytes-=g.n*24;if(bytes<=limit)break}}}
+ if(fraction<1)gl.uniform1f(u.sceneryReveal,1);triangles+=usage.triangles;draws+=usage.draws;}}}if(tick%45===0)pruneSceneryCache(groundScenery,tick,[12,32,80][cfg.groundDetail]*1048576,100,m=>gl.deleteBuffer(m.b));}
 
 function nearbyFeatureText(){let k=region(pos[0],pos[2]),f=localFeature(pos[0],pos[2],k);if(f)return f.kind===1?" · OASIS":" · WETLAND POOL";if(waterAt(pos[0],pos[2],k)>.1)return " · RIVERBANK";return "";}
 // Flight motion cues.

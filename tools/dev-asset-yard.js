@@ -121,7 +121,7 @@ function drawDevAssetYard(camera,forward,right,up,aspect){
  const show=active&&mode==='walk'&&near<65;
  devYardOverlay.style.display=show?'block':'none';
  if(!show)return;
- devYardTitle.textContent=importedModelAtlasReady?'LUMEN · ALL GAME TREES'+' · '+(devYardTier===4?'CLOSEST':devYardTier<0?'DISTANT':devYardTier>=2?'NEAR':'FLIGHT')+'  /  '+(devYardPage+1)+' OF '+devYardLayoutState.pages:'LUMEN · LOADING MODEL TEXTURES';
+ devYardTitle.textContent=(!importedModelAssetsAvailable||importedModelAtlasReady)?'LUMEN · ALL GAME TREES'+' · '+(devYardTier===4?'CLOSEST':devYardTier<0?'DISTANT':devYardTier>=2?'NEAR':'FLIGHT')+'  /  '+(devYardPage+1)+' OF '+devYardLayoutState.pages:'LUMEN · LOADING MODEL TEXTURES';
  // Show the nearest readable labels first. Farther labels in the same
  // screen rectangle are suppressed instead of obscuring the front models.
  const candidates=[],occupied=[];

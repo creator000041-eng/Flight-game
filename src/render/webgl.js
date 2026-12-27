@@ -1,4 +1,8 @@
-const c=document.querySelector('#c'),gl=c.getContext('webgl',{antialias:false,powerPreference:"high-performance"});const menu=document.querySelector('#menu'),stats=document.querySelector('#stats'),notice=document.querySelector('#notice');if(!gl){menu.innerHTML='<article>WebGL is unavailable. Enable hardware acceleration in your browser.</article>';throw Error('WebGL unavailable')}
+// Native edge smoothing is opt-in because multisampling can multiply the
+// framebuffer cost. WebGL context attributes must be chosen before creation;
+// changing this setting takes effect on the next page reload.
+let nativeAA=false;try{nativeAA=JSON.parse(localStorage.getItem('flight.graphics.v2'))?.cfg?.antiAlias===1;}catch(e){}
+const c=document.querySelector('#c'),gl=c.getContext('webgl',{antialias:nativeAA,powerPreference:"high-performance"})||(nativeAA?c.getContext('webgl',{antialias:false,powerPreference:"high-performance"}):null);const menu=document.querySelector('#menu'),stats=document.querySelector('#stats'),notice=document.querySelector('#notice');if(!gl){menu.innerHTML='<article>WebGL is unavailable. Enable hardware acceleration in your browser.</article>';throw Error('WebGL unavailable')}
 c.addEventListener('webglcontextlost',e=>{e.preventDefault();active=false;keys={};cgPlay(false);try{saveLocation();saveProgress();saveExp();updateEnvAudio();if(gain&&ac)targetAudio(gain.gain,0,.1);}catch(_){}document.body.classList.remove('playing','photoMode');
  $('expPanel').style.display=$('settings').style.display=$('crash').style.display=$('photoHelp').style.display='none';
  menu.style.display='grid';menu.innerHTML='<article><h2>Graphics connection lost</h2><p>Reload to continue. Saved discoveries and upgrades are retained.</p><button id="recoverGraphics">RELOAD GAME</button></article>';document.getElementById('recoverGraphics').onclick=()=>location.reload();});
@@ -78,9 +82,17 @@ uniform float terrainMaterialsReady;
 uniform vec4 planarInfo;
 uniform vec3 planarOffset,planarForward,planarRight,planarUp;
 uniform vec3 shipBeam,cycleBeam;
-float waterRipple(vec2 wave,float clock){
+// Coherent directional ripples: the same two phases drive color and the
+// actual horizontal slope. The old scalar perturbed both normal axes in
+// lockstep, so reflections slid diagonally instead of following the waves.
+vec3 waterRipple(vec2 wave,float clock,bool normalDetail){
  float irregular=.34*sin(dot(wave,vec2(32.,19.))+clock*.23);
- return .61*sin(dot(wave,vec2(843.,470.))-clock*1.28+irregular)+.32*sin(dot(wave,vec2(1604.,-704.))-clock*1.77-irregular);
+ float a=dot(wave,vec2(843.,470.))-clock*1.28+irregular;
+ float b=dot(wave,vec2(1604.,-704.))-clock*1.77-irregular;
+ float height=.61*sin(a)+.32*sin(b);
+ vec2 slope=vec2(0.);
+ if(normalDetail)slope=-.61*cos(a)*vec2(.874,.487)-.32*cos(b)*vec2(.916,-.402);
+ return vec3(height,slope);
 }
 float spotlight(vec4 source,vec3 axis,float innerCos,float outerCos){
  vec3 delta=eyeDelta-source.xyz;
@@ -170,28 +182,37 @@ vec4 terrainVariedSample(vec2 uv,float period){
  return terrainVariedSampleGrad(uv,period,vec2(0.),vec2(0.));
  #endif
 }
-vec4 terrainPhotoProjection(vec3 q,vec3 w,float scale,vec2 offset,vec3 dx,vec3 dy){
- vec4 value=vec4(0.);float period=8192./scale;
+vec4 terrainPhotoProjectionSpan(vec3 q,vec3 w,float scale,vec2 offset,vec3 dx,vec3 dy,float span){
+ vec4 value=vec4(0.);float period=span/scale;
  if(w.x>0.)value+=w.x*terrainVariedSampleGrad(q.zy/scale+offset+vec2(.27,.13),period,dx.zy/scale,dy.zy/scale);
  if(w.y>0.)value+=w.y*terrainVariedSampleGrad(q.xz/scale+offset,period,dx.xz/scale,dy.xz/scale);
  if(w.z>0.)value+=w.z*terrainVariedSampleGrad(q.xy/scale+offset+vec2(.61,.39),period,dx.xy/scale,dy.xy/scale);
  return value;
 }
-float terrainPhotoDetailGrad(vec3 q,vec3 w,vec4 material,float footprint,vec3 dx,vec3 dy){
+vec4 terrainPhotoProjection(vec3 q,vec3 w,float scale,vec2 offset,vec3 dx,vec3 dy){
+ return terrainPhotoProjectionSpan(q,w,scale,offset,dx,dy,8192.);
+}
+float terrainPhotoDetailGrad(vec3 q,vec3 w,vec4 material,float footprint,vec3 dx,vec3 dy,vec3 regionalQ){
  float nearBlend=.82*(1.-smoothstep(.018,.24,footprint));
  float farBlend=smoothstep(.55,4.5,footprint);
  float midBlend=max(0.,1.-nearBlend-farBlend);
  vec4 value=vec4(0.);
  if(nearBlend>.001)value+=nearBlend*terrainPhotoProjection(q,w,4.,vec2(.17,.53),dx,dy);
  if(midBlend>.001)value+=midBlend*terrainPhotoProjection(vec3(-q.z,q.y,q.x),w.zyx,32.,vec2(.38,.07),vec3(-dx.z,dx.y,dx.x),vec3(-dy.z,dy.y,dy.x));
- if(farBlend>.001)value+=farBlend*terrainPhotoProjection(q,w,256.,vec2(.73,.31),dx,dy);
+ // Above ~5 metres per pixel the 256 m detail map mostly mip-averages
+ // to its neutral tint. Crossfade to a broad landscape photograph using
+ // the longer world period; do not magnify near-ground grains or repeat
+ // a 1024 m picture on the eight-kilometre local-coordinate wrap.
+ float landscapeMix=smoothstep(5.,13.,footprint);
+ if(farBlend*(1.-landscapeMix)>.001)value+=farBlend*(1.-landscapeMix)*terrainPhotoProjection(q,w,256.,vec2(.73,.31),dx,dy);
+ if(farBlend*landscapeMix>.001)value+=farBlend*landscapeMix*terrainPhotoProjectionSpan(regionalQ,w,1024.,vec2(.19,.47),dx,dy,65536.);
  return dot(value-vec4(128./255.),material)*(1.-smoothstep(24.,75.,footprint));
 }
 float terrainPhotoDetail(vec3 q,vec3 w,vec4 material,float footprint){
  #ifdef TERRAIN_EXPLICIT_GRAD
- return terrainPhotoDetailGrad(q,w,material,footprint,dFdx(q),dFdy(q));
+ return terrainPhotoDetailGrad(q,w,material,footprint,dFdx(q),dFdy(q),q);
  #else
- return terrainPhotoDetailGrad(q,w,material,footprint,vec3(0.),vec3(0.));
+ return terrainPhotoDetailGrad(q,w,material,footprint,vec3(0.),vec3(0.),q);
  #endif
 }
 // Static-object photo maps use real surface orientation, not camera axes.
@@ -289,6 +310,11 @@ vec2 shadowReach(vec3 sun,float height){
  return shift*min(1.,36.*inversesqrt(max(dot(shift,shift),.0001)));
 }
 float sweptShadow(vec2 p,vec2 shift,vec2 halfSize,float roundness,float start){
+ // All penumbras remain inside this swept footprint plus the maximum
+ // softness (.38 + .035 * 36 = 1.64 m). Reject away from nearby casters
+ // before the segment projection and circular-distance square root.
+ vec2 bound=halfSize+abs(shift)*.5+vec2(1.65);
+ if(any(greaterThan(abs(p-.5*shift),bound)))return 0.;
  float along=clamp(dot(p,shift)/max(dot(shift,shift),.0001),start,1.);
  vec2 delta=p-shift*along;
  float softness=.38+.035*length(shift)*along;
@@ -299,6 +325,25 @@ float sweptShadow(vec2 p,vec2 shift,vec2 halfSize,float roundness,float start){
 }
 float shadowSunAmount(float phase,float light,float haze){
  return smoothstep(.015,.19,sin((phase-.25)*6.283185307))*light*(1.-.84*haze);
+}
+// Compact roughness/metalness approximation using the existing face
+// normal; no per-material shader, textures, cubemap or new draw call.
+// Lamps/printed graphics, matte wood/plaster, cloth and vegetation keep
+// the inexpensive diffuse path.
+vec2 finishRoughMetal(float tag){
+ if(tag==24.)return vec2(.16,0.); // clear/tinted glazing
+ if(tag==30.||tag==44.)return vec2(.36,.78); // exposed/aged metal
+ if(tag==32.||tag==48.)return vec2(.58,.08); // painted metal/framing
+ return vec2(.86,0.); // molded control/rubber finish
+}
+vec3 finishDirectSheen(vec3 tint,vec2 finish,float nh,float nv,float nl){
+ float rough=finish.x,metal=finish.y;
+ float edge=1.-clamp(nv,0.,1.);
+ vec3 f0=mix(vec3(.04),clamp(tint,0.,1.),metal);
+ vec3 fresnel=mix(f0,vec3(1.),edge*edge*edge*.35);
+ float exponent=mix(84.,9.,rough);
+ float strength=pow(max(.0,nh),exponent)*max(0.,nl)*(.64-.22*rough);
+ return min(vec3(.19),fresnel*strength);
 }
 // Procedural leaflets on a diamond-shaped spray. The stem stays intact;
 // subpixel leaf gaps gradually become a solid silhouette.
@@ -337,6 +382,7 @@ float rangeM=length(eyeDelta);float down=clamp((eye.y-altitude)/max(1.,rangeM),0
 float clearView=smoothstep(1800.,8500.,eye.y)*smoothstep(.12,.75,down);
 float lowLayer=1.-smoothstep(80.,1650.,max(0.,mix(eye.y,altitude,.58)));
 float dawn=1.-smoothstep(.09,.42,abs(sin((solarPhase-.25)*6.283185)));
+float sceneSun=shadowSunAmount(solarPhase,dayLight,weatherHaze);
 float density=mix(.000029,.000006,clearView)+.000055*weatherHaze;
 density+=.000023*lowLayer*lowLayer*mix(1.,.30,clearView)+cloudVeil*.00115+.00009*dawn*(1.-clearView);
 // Base haze that transmits less than 0.5% can't benefit from more noise.
@@ -370,7 +416,7 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
 vec3 terrainWeights=landPass>.5?terrainProjectionWeights(stableNormal):vec3(0.);
 if(landPass>.5&&groundTextures>.5){
  cliffWeight=1.-smoothstep(.30,.78,abs(stableNormal.y));
- landLight=mix(1.,.77+.37*max(0.,dot(stableNormal,sunDir)),groundMaterial*dayLight);
+ landLight=mix(1.,.90,groundMaterial*dayLight)+groundMaterial*sceneSun*(-.13+.37*max(0.,dot(stableNormal,sunDir)));
 }
 vec3 photoDx=vec3(0.),photoDy=vec3(0.);
 ${derivatives?`photoDx=dFdx(materialPos);photoDy=dFdy(materialPos);
@@ -404,7 +450,7 @@ if(landPass>.5&&groundTextures>.5){landDx=dFdx(eyeDelta);landDy=dFdy(eyeDelta);p
    float occlusion=0.;
    if(terrainMaterialsReady>.5&&dot(terrainWeights,vec3(1.))>.5){
     vec4 material=terrainPhotoWeights(baseColor,steep);
-    float realDetail=terrainPhotoDetailGrad(materialPos,terrainWeights,material,footprint,photoDx,photoDy);
+    float realDetail=terrainPhotoDetailGrad(materialPos,terrainWeights,material,footprint,photoDx,photoDy,macroPos);
     // Neutral luminance modulation preserves authored geology and biome
     // tints. Replace the costly fine noise octaves instead of stacking them.
     float contrast=dot(material,vec4(1.40,1.03,.94,.48));
@@ -472,7 +518,7 @@ if(landPass>.5&&groundTextures>.5){landDx=dFdx(eyeDelta);landDy=dFdy(eyeDelta);p
   if(bumpWeight>.001&&waterMask<.05){
    vec3 bumped=terrainBumpNormal(landDx,landDy,landNormal,dh);
    float direct=max(0.,dot(bumped,sunDir))-max(0.,dot(landNormal,sunDir));
-   float intensity=bumpWeight*dayLight*(1.-.76*weatherHaze);
+   float intensity=bumpWeight*sceneSun;
    surface*=1.+clamp(direct,-.32,.32)*.66*intensity;
   }
  }`:''}
@@ -537,13 +583,11 @@ if(!staticPhoto&&artTag>0.&&artTag<28.&&groundTextures>1.5&&opticalD<420.){
    float amount=artTag==22.?.13:.28;
    surface*=1.+rangeFade*((worn-.5)*amount+(grit-.5)*amount*fineFade);
   }else if(artTag==24.&&!windowPane){
-   float skyReflect=clamp(.5+.5*normalize(eyeDelta).y,0.,1.);
+   // Devices without fragment derivatives retain a small sky tint. The
+   // normal-aware path below handles glazing and direct glints once.
+   ${derivatives?'':`float skyReflect=clamp(.5+.5*normalize(eyeDelta).y,0.,1.);
    vec3 skyGlass=mix(vec3(.15,.23,.28),vec3(.48,.67,.74),skyReflect)*(.40+.60*dayLight);
-   float shine=pow(max(0.,dot(normalize(eyeDelta),sunDir)),18.)*dayLight;
-   float glassFresnel=.20;
-   ${derivatives?`vec3 nn=normalize(cross(dFdx(eyeDelta),dFdy(eyeDelta))+vec3(1.e-10));
-   float edge=1.-abs(dot(nn,normalize(eyeDelta)));glassFresnel=.16+.44*edge*edge;`:''}
-   surface=mix(surface,skyGlass,glassFresnel*rangeFade)+vec3(.07,.08,.08)*shine*rangeFade;
+   surface=mix(surface,skyGlass,.20*rangeFade);`}
   }else if(artTag==26.){
    float strata=1.-smoothstep(.022,.085,abs(fract(q.y*1.35+.10*n(wall*.3))-.5));
    float stone=n(wall*1.2);
@@ -639,7 +683,7 @@ if(timber>0.&&timber<13.&&opticalD<165.&&groundTextures>.5){
   surface*=1.+closeUp*((pattern-.5)*1.12+.13*smoothstep(.56,.71,speckle));
   if(groundTextures>1.5)surface*=1.-.13*cavityAO(clusters-.5)*closeUp;
   float backlight=max(0.,dot(normalize(eyeDelta),sunDir));
-  surface+=vec3(.094,.101,.027)*backlight*backlight*dayLight*closeUp*clusters;
+  surface+=vec3(.094,.101,.027)*backlight*backlight*sceneSun*closeUp*clusters;
  }
 }
 if(waterMask<-.5){
@@ -674,10 +718,13 @@ if(waterMask<-.5){
  // bounded phase, so spatially varying flow never magnifies over time.
  float windClock=worldTime-currentWeight*phase*.965;
  float nextClock=windClock+currentWeight*12.*.965;
- float micro=0.;
+ float micro=0.;vec2 rippleSlope=vec2(0.);
+ bool reflective=qualityFX>.5&&groundTextures>1.5&&underSea<.5;
  if(distFade>.001&&pixelFoot<2.2){
-  ripple=waterRipple(wave,windClock);
-  if(wrap>.001)ripple=mix(ripple,waterRipple(nextWave,nextClock),wrap);
+  vec3 rip=waterRipple(wave,windClock,reflective);
+  if(wrap>.001)rip=mix(rip,waterRipple(nextWave,nextClock,reflective),wrap);
+  ripple=rip.x;
+  rippleSlope=rip.yz*(1.-smoothstep(.25,2.2,pixelFoot));
   if(qualityFX>.5&&pixelFoot<.75){
    micro=sin(dot(wave,vec2(2371.,1847.))+windClock*1.91);
    if(wrap>.001)micro=mix(micro,sin(dot(nextWave,vec2(2371.,1847.))+nextClock*1.91),wrap);
@@ -685,25 +732,26 @@ if(waterMask<-.5){
   }
  }float viewUp=abs(altitude-eye.y)/max(1.,length(eyeDelta));float skyMix=pow(1.-clamp(viewUp,0.,1.),3.);vec3 liquid=mix(surface,mix(vec3(.12,.22,.31),vec3(.47,.66,.78),dayLight),skyMix*.60);liquid+=vec3(.025,.039,.044)*(ripple+.18*micro)*distFade*(1.-smoothstep(.25,2.2,pixelFoot));liquid=mix(liquid,liquid*vec3(.84,.94,.92),.12*(1.-skyMix));// Broad swell lighting remains visible on the fast preset.
  float facing=dot(swell.xy,eyeDelta.xz)/max(1.,length(eyeDelta));
- float swellLight=dot(swell.xy,sunDir.xz)+1.35*facing+.047*swell.z;
- liquid+=vec3(.37,.55,.61)*swellLight*dayLight;
+ float waterSun=sceneSun;
+ float swellLight=dot(swell.xy,sunDir.xz)*waterSun+(1.35*facing+.047*swell.z)*dayLight;
+ liquid+=vec3(.37,.55,.61)*swellLight;
  float crest=smoothstep(1.38,2.25,swell.z+.22*ripple);
  liquid=mix(liquid,vec3(.66,.82,.87)*dayLight,crest*(.12+.34*weatherHaze));
- if(qualityFX>.5&&distFade>.01){
+ if(qualityFX>.5&&!reflective&&distFade>.01){
   float glint=max(0.,dot(reflect(normalize(eyeDelta),normalize(vec3(swell.x,1.,swell.y))),sunDir)+ripple*.024);
-  liquid+=vec3(.23,.20,.14)*smoothstep(.935,1.02,glint)*dayLight*distFade*(1.-weatherHaze);
+  liquid+=vec3(.23,.20,.14)*smoothstep(.935,1.02,glint)*waterSun*distFade;
  }
- if(qualityFX>.5&&groundTextures>1.5&&underSea<.5&&distFade>.005){
+ if(reflective&&distFade>.005){
    // Reflect the sky gradient and sun across animated wave normals.
    vec3 incoming=normalize(eyeDelta);
    float fineWave=groundTextures>2.5?micro:0.;
-   vec3 normal=normalize(vec3(swell.x+.042*ripple+.025*fineWave,1.,swell.y+.032*(ripple-fineWave*distFade)));
+   vec3 normal=normalize(vec3(swell.x+.060*rippleSlope.x+.018*fineWave,1.,swell.y+.060*rippleSlope.y+.014*fineWave*distFade));
    vec3 reflected=reflect(incoming,normal);
    float skyHeight=sqrt(clamp(reflected.y,0.,1.));
    vec3 skyTint=mix(fog,vec3(.126,.366,.578)*dayLight,skyHeight);
    float fresnel=.045+.58*pow(1.-clamp(-dot(incoming,normal),0.,1.),5.);
    float horizon=pow(1.-skyHeight,3.);
-   skyTint+=vec3(.28,.105,.045)*horizon*dayLight*(1.-smoothstep(.0,.44,abs(sunDir.y)));
+   skyTint+=vec3(.28,.105,.045)*horizon*dayLight*dawn*(1.-smoothstep(.0,.44,abs(sunDir.y)));
    // Actual reflected scene, projected through the cached mirrored view.
    // Only water near the selected local plane uses it.
    if(planarInfo.y>.001&&abs(altitude-swell.z-planarInfo.x)<2.5){
@@ -711,7 +759,7 @@ if(waterMask<-.5){
     float rz=dot(rp,planarForward);
     if(rz>.08){
      vec2 uv=vec2(dot(rp,planarRight)/planarInfo.z,dot(rp,planarUp))*planarInfo.w/rz*.5+.5;
-     uv+=(vec2(ripple,micro-ripple*.35)*.006+swell.xy*.14)*distFade;
+     uv+=(rippleSlope*.006+vec2(micro*.002)+swell.xy*.14)*distFade;
      float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
      if(edge>0.){
       float matchPlane=1.-smoothstep(.15,2.5,abs(altitude-swell.z-planarInfo.x));
@@ -722,7 +770,7 @@ if(waterMask<-.5){
    }
    liquid=mix(liquid,skyTint,fresnel*distFade);
    float flare=clamp(dot(reflected,sunDir),0.,1.);
-   liquid+=mix(vec3(.48,.47,.36),vec3(.70,.37,.16),dawn)*pow(flare,groundTextures>2.5?140.:90.)*(1.-weatherHaze)*dayLight*distFade;
+   liquid+=mix(vec3(.48,.47,.36),vec3(.70,.37,.16),dawn)*pow(flare,mix(groundTextures>2.5?140.:90.,40.,weatherHaze))*waterSun*distFade;
   }
  float foam=smoothstep(.39,.75,v.r)*smoothstep(.28,.72,v.g);
  if(qualityFX>.5&&distFade>.01&&(foam>.01||waterEdge>.01)){
@@ -746,7 +794,7 @@ if(waterMask<-.5){
   if(normal.y<0.)normal=-normal;
   float light=dot(normal,sunDir);
   float hill=smoothstep(.012,.4,1.-normal.y);
-  float strength=(1.-groundMaterial)*dayLight*(1.-smoothstep(7500.,43000.,d))*(1.-weatherHaze*.7);
+  float strength=(1.-groundMaterial)*sceneSun*(1.-smoothstep(7500.,43000.,d));
   float slopeLight=(light-sunDir.y)*.21*strength;
   vec3 cool=vec3(.73,.85,1.)*(.036*hill*(1.-smoothstep(.02,.57,light)));
   float golden=dawn*dayLight*(1.-weatherHaze)*hill;
@@ -756,7 +804,9 @@ if(waterMask<-.5){
  // Face normals from the camera-relative position follow moving meshes.
  // Terrain and water have their own light models.
  if(landPass<.5&&underSea<.5&&waterMask<.05&&timber<.5){
-  float sunWeight=dayLight*(1.-.76*weatherHaze);
+  // The solar direction is deliberately clamped for projected shadows,
+  // but its daylight contribution must vanish below the actual horizon.
+  float sunWeight=sceneSun;
   vec3 skyFill=mix(vec3(.90,.97,1.10),vec3(.97,1.,1.05),dayLight);skyFill*=mix(vec3(1.),vec3(.91,.96,1.12),dawn*dayLight*.55);
   vec3 keyTint=mix(vec3(1.,.98,.91),vec3(1.16,.77,.45),dawn);
   ${derivatives?`
@@ -766,10 +816,29 @@ if(waterMask<-.5){
   if(dot(face,viewDir)<0.)face=-face;
   float key=max(0.,dot(face,sunDir));
   float skyAccess=.5+.5*face.y;
-  float edge=1.-clamp(dot(face,viewDir),0.,1.);
+  float nv=clamp(dot(face,viewDir),0.,1.);
+  float edge=1.-nv;
   float rim=edge*edge*edge*(1.-.94*skyAccess*skyAccess)*(1.-smoothstep(180.,1600.,rangeM));
-  surface*=skyFill*(.77+.11*skyAccess)+keyTint*(.30*key*sunWeight);
-  surface+=rim*(.035*skyFill+.16*keyTint*sunWeight*key);
+  // Keep shaded faces legible under sky fill, with less artificial rim
+  // wash. The direct term has the same bounded peak as before.
+  surface*=skyFill*(.75+.15*skyAccess)+keyTint*(.30*key*sunWeight);
+  surface+=rim*.023*skyFill;
+  if(artTag==24.&&!windowPane&&groundTextures>.5){
+   vec3 reflected=reflect(-viewDir,face);
+   float skyReflect=smoothstep(-.18,.75,reflected.y);
+   vec3 skyGlass=mix(vec3(.17,.23,.29),vec3(.50,.69,.82),skyReflect)*(.40+.60*dayLight);
+   float glassFresnel=.10+.43*edge*edge*edge;
+   surface=mix(surface,skyGlass,glassFresnel*(1.-smoothstep(50.,280.,opticalD)));
+  }
+  // Only shiny materials at resolvable ranges pay for a single normalized
+  // half-vector and specular lobe. Low uses the original diffuse path.
+  if(qualityFX>.5&&groundTextures>.5&&sunWeight>.01&&key>.001&&opticalD<300.&&
+      (artTag==24.||artTag==30.||artTag==32.||artTag==42.||artTag==44.||artTag==48.)){
+   vec3 halfVector=viewDir+sunDir;
+   halfVector*=inversesqrt(max(.0001,dot(halfVector,halfVector)));
+   vec2 finish=finishRoughMetal(artTag);
+   surface+=finishDirectSheen(baseColor,finish,dot(face,halfVector),nv,key)*keyTint*sunWeight*(1.-smoothstep(75.,300.,opticalD));
+  }
   `:`
   surface*=skyFill*.91+keyTint*.16*sunWeight;
   `}
@@ -799,7 +868,7 @@ if(waterMask<-.5){
   float contact=0.,direct=0.;
   // The shading sun vector is clamped above the horizon elsewhere; use
   // the actual solar phase here so projected shadows disappear at night.
-  float directSun=shadowSunAmount(solarPhase,dayLight,weatherHaze);
+  float directSun=sceneSun;
   for(int i=0;i<8;i++){
    vec4 t=treeShade[i];vec2 p=eyeDelta.xz-t.xy;
    if(t.z>=1024.){

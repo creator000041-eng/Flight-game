@@ -1,10 +1,46 @@
 let sceneWorker=null,sceneEpoch=0,scenePending=new Map(),sceneDone=[],groundRenderScale=1,sceneError=false;
 try{sceneWorker=new Worker(URL.createObjectURL(new Blob([SCENERY_CODE],{type:'text/javascript'})));sceneWorker.onmessage=e=>{let d=e.data;if(d.epoch!==sceneEpoch)return;scenePending.delete(d.kind+':'+d.key);if(d.error){sceneError=true;sceneWorker.terminate();sceneWorker=null;scenePending.clear();return}sceneDone.push(d)};sceneWorker.onerror=()=>{sceneError=true;sceneWorker.terminate();sceneWorker=null;scenePending.clear()};}catch(e){sceneError=true;}
 function invalidateScenery(){sceneEpoch++;scenePending.clear();sceneDone.length=0;}
-function uploadScene(d){let g=mesh(d.vertices);g.x0=d.x0;g.z0=d.z0;g.local=true;g.colliders=d.colliders;g.heroTrees=d.heroTrees||[];g.used=tick;return g;}
-function requestScene(kind,key,tile,m){let id=kind+':'+key;if(scenePending.has(id)||sceneDone.some(d=>d.kind===kind&&d.key===key)||scenePending.size+sceneDone.length>=3)return;if(sceneWorker){scenePending.set(id,tick);sceneWorker.postMessage({kind,key,tile,m:m?{x0:m.x0,z0:m.z0,size:m.size,segments:m.segments,heights:m.heights}:null,cfg:{...cfg,importedAsset:importedModelAtlasReady},landing,epoch:sceneEpoch});return;} // fallback generates only one cheap tile every few frames
-if(tick%8!==0||fallbackTick===tick)return;fallbackTick=tick;let old=cfg;try{cfg={...cfg,importedAsset:false,groundDetail:0,groundPlants:Math.min(1,cfg.groundPlants),density:Math.min(1,cfg.density)};let d=kind==='ground'?groundTile(tile,m):detailTile(tile.x,tile.z,kind==='distant');(kind==='ground'?groundScenery:detailCache).set(key,uploadScene(d));}finally{cfg=old;}}
-let fallbackTick=-1;function flushScenery(){let d=sceneDone.shift();if(!d||d.epoch!==sceneEpoch)return;let cache=d.kind==='ground'?groundScenery:detailCache;if(!cache.has(d.key))cache.set(d.key,uploadScene(d));}
+function uploadScene(d){let g=mesh(d.vertices);g.x0=d.x0;g.z0=d.z0;g.local=true;g.colliders=d.colliders;g.heroTrees=d.heroTrees||[];g.bounds=d.bounds||null;g.used=tick;return g;}
+function sceneWorkAvailable(){return scenePending.size+sceneDone.length<3&&(!!sceneWorker||tick%8===0&&fallbackTick!==tick);}
+function requestScene(kind,key,tile,m){let id=kind+':'+key;if(scenePending.has(id)||sceneDone.some(d=>d.kind===kind&&d.key===key)||scenePending.size+sceneDone.length>=3)return false;if(sceneWorker){scenePending.set(id,tick);sceneWorker.postMessage({kind,key,tile:kind==='ground'?tile:{x:tile.x,z:tile.z},m:m?{x0:m.x0,z0:m.z0,size:m.size,segments:m.segments,heights:m.heights}:null,cfg:{...cfg,importedAsset:importedModelAtlasReady},landing,epoch:sceneEpoch});return true;} // fallback generates only one cheap tile every few frames
+if(tick%8!==0||fallbackTick===tick)return false;fallbackTick=tick;let old=cfg;try{cfg={...cfg,importedAsset:false,groundDetail:0,groundPlants:Math.min(1,cfg.groundPlants),density:Math.min(1,cfg.density)};let d=kind==='ground'?groundTile(tile,m):detailTile(tile.x,tile.z,kind==='distant');(kind==='ground'?groundScenery:detailCache).set(key,uploadScene(d));return true;}finally{cfg=old;}}
+let fallbackTick=-1;
+function flightSceneStillUseful(d,center,settings,kmh,scale){
+ const radius=flightSceneRadius(settings,kmh,scale);
+ if(radius<=0)return false;
+ const tail=Math.max(0,Math.min(1,(kmh-settings.cutoff)/(settings.off-settings.cutoff)));
+ const outer=forestDetailRadius(radius,settings.quality,settings.density,tail);
+ return Math.hypot(d.x0+DETAIL*.5-center[0],d.z0+DETAIL*.5-center[2])<=outer+DETAIL*2;
+}
+function flushScenery(){
+ const d=sceneDone.shift();if(!d||d.epoch!==sceneEpoch)return;
+ if(d.kind!=='ground'&&!flightSceneStillUseful(d,photo?photo.p:pos,cfg,photo||onGround()?0:speed*3.6,currentLodScale()))return;
+ const cache=d.kind==='ground'?groundScenery:detailCache;
+ if(!cache.has(d.key))cache.set(d.key,uploadScene(d));
+}
+// Byte pressure evicts only old, nonvisible geometry. Keep every mesh
+// used in the last two frames so terrain/trees and colliders cannot vanish
+// merely because the active view temporarily exceeds its cache target.
+function pruneSceneryCache(cache,now,limit,maxAge,remove,protect=2){
+ let bytes=0,removed=0;
+ for(const [k,m] of cache){
+  if(now-m.used>maxAge){remove(m);cache.delete(k);removed++;}
+  else bytes+=m.n*24;
+ }
+ if(bytes>limit){
+  const candidates=[...cache].filter(([_,m])=>now-m.used>protect).sort((a,b)=>a[1].used-b[1].used);
+  for(const [k,m] of candidates){
+   remove(m);cache.delete(k);bytes-=m.n*24;removed++;
+   if(bytes<=limit)break;
+  }
+ }
+ return {bytes,removed};
+}
+function pruneFlightScenery(){
+ if(tick%30!==0)return;
+ pruneSceneryCache(detailCache,tick,[12,40,92][cfg.quality]*1048576,240,m=>gl.deleteBuffer(m.b));
+}
 const groundHeroMeshes=new Map();
 function clearHeroTrees(){for(const m of groundHeroMeshes.values())gl.deleteBuffer(m.b);groundHeroMeshes.clear();}
 function clearGroundScenery(){invalidateScenery();clearHeroTrees();if(gearMesh)gl.deleteBuffer(gearMesh.b);gearMesh=null;gearKey="";for(let m of groundScenery.values())gl.deleteBuffer(m.b);groundScenery.clear();groundLeaves.clear();footMap=footTile=null;groundColliders=[];}

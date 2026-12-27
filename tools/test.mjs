@@ -66,6 +66,16 @@ const distantTile={x:0,z:0,k:'far:0,0',size:480,segments:20,epoch:1}
 const distant=scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:null,kind:'distant'})
 assert.equal(distant.colliders.length,0)
 assert.deepEqual(scenery({tile:distantTile,cfg,epoch:2,key:distantTile.k,landing:null,kind:'distant'}).vertices,distant.vertices)
+// Actual worker bounds enclose the whole generated flight tile including
+// foliage beyond tile edges, not merely the tile's nominal footprint.
+const forestTile={x:12,z:16,k:'12,16',size:480,segments:20,epoch:1}
+const forestBounds=scenery({tile:forestTile,cfg,epoch:2,key:forestTile.k,landing:null,kind:'flight'})
+assert.ok(forestBounds.vertices.length&&forestBounds.bounds?.length===6)
+for(let i=0;i<forestBounds.vertices.length;i+=6){
+ const point=[forestBounds.vertices[i]+forestBounds.x0,forestBounds.vertices[i+1],forestBounds.vertices[i+2]+forestBounds.z0]
+ for(let axis=0;axis<3;axis++)assert.ok(point[axis]>=forestBounds.bounds[axis]&&point[axis]<=forestBounds.bounds[axis+3])
+}
+
 // The art profiles vary dimensions within the same topology. Tall redwoods,
 // wind-shaped coast trees and golden aspen each retain their tree budget.
 for(const type of [1,4,17,30,67,69,73,82,90,97,99]){
@@ -526,6 +536,11 @@ await import('./particles-test.mjs')
 await import('./terrain-materials-test.mjs')
 await import('./terrain-style-test.mjs')
 await import('./terrain-seams-test.mjs')
+await import('./terrain-biome-test.mjs')
+await import('./scenery-budget-test.mjs')
+await import('./resolution-audit-test.mjs')
+await import('./lighting-audit-test.mjs')
+await import('./water-atmosphere-test.mjs')
 await import('./weather-particles-test.mjs')
 
 await import('./lumen-art-test.mjs')
@@ -545,5 +560,6 @@ await import('./hero-tree-test.mjs')
 
 await import('./tree-variety-test.mjs')
 await import('./ground-variety-test.mjs')
+await import('./asset-audit-test.mjs')
 await import('./settlement-variety-test.mjs')
 await import('./landmark-variety-test.mjs')

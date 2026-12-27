@@ -38,7 +38,13 @@ with sync_playwright() as pw:
         if(gl.getParameter(gl.FRAMEBUFFER_BINDING)!==null||gl.getParameter(gl.CURRENT_PROGRAM)!==program||gl.isEnabled(gl.BLEND)||!gl.isEnabled(gl.DEPTH_TEST)||!gl.getParameter(gl.DEPTH_WRITEMASK))throw Error('WebGL state restoration failed');
         if(bloomBudget(1,2,1,.016,60,1,100,0,0)!==0||bloomBudget(2,2,1,.12,12,.5,100,0,0)!==0||bloomBudget(2,2,1,.016,60,1,100,0,1)!==0)throw Error('Quality/adaptive budget');
         const big=bloomDimensions(3840,2160);if(big[0]>384||big[1]>216)throw Error('Bloom buffer cap');
-        return {baseline,halo,cornerAfter,center,lowRes:[bloomTargets.bw,bloomTargets.bh]};`);
+        const lowRes=[bloomTargets.bw,bloomTargets.bh],beforeDelete=bloomTargets;
+        cfg.effects=0;drawBloom(320,180,.016);
+        if(bloomTargets!==null||gl.isTexture(beforeDelete.scene)||gl.isTexture(beforeDelete.a.texture)||gl.isFramebuffer(beforeDelete.b.frame))throw Error('Idle bloom retained buffers');
+        cfg.effects=2;reset();drawBloom(320,180,.016);
+        if(!bloomTargets||gl.getError()!==gl.NO_ERROR||gl.getParameter(gl.FRAMEBUFFER_BINDING)!==null)throw Error('Bloom failed to resume');
+        return {baseline,halo,cornerAfter,center,lowRes,freedSceneBytes:320*180*4,freedBloomBytes:2*lowRes[0]*lowRes[1]*4};`);
+
       return run(gl,shader,program,pa,ca,planarView,planarTarget,planarFallback,cfg,fps,photo,swim,worldLight,currentLodScale);
     }""", source)
     print(result)

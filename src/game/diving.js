@@ -26,5 +26,35 @@ function swimStep(dt){
  if(!wreckBlocked(pos[0],y,pos[2]))pos[1]=y;
  jumpQueued=false;walkBob=walkSway=0;
 }
-function drawSeaFloor(){if(!swim)return;let x0=Math.floor(pos[0]/64)*64,z0=Math.floor(pos[2]/64)*64,k=x0+','+z0;if(k!==swimMeshKey){swimMeshKey=k;if(swimMesh)gl.deleteBuffer(swimMesh.b);let a=[],S=36,step=8,xs=x0-112,zs=z0-112,pts=[];for(let j=0;j<=S;j++)for(let i=0;i<=S;i++){let x=xs+i*step,z=zs+j*step,y=naturalHeight(x,z);pts.push([x-x0,Math.min(.02,y),z-z0]);}for(let j=0;j<S;j++)for(let i=0;i<S;i++){let q=j*(S+1)+i,p=pts[q],r=pts[q+1],s=pts[q+S+1],v=pts[q+S+2];if(Math.min(p[1],r[1],s[1],v[1])>=0)continue;let f=.76+.24*hash(i+xs/step,j+zs/step),c=[.39*f,.47*f,.38*f];tri(a,p,r,s,c);tri(a,r,v,s,c);}swimMesh=mesh(a);swimMesh.local=true;swimMesh.x0=x0;swimMesh.z0=z0;}if(swimMesh){gl.uniform1f(u.groundMaterial,1);draw(swimMesh);gl.uniform1f(u.groundMaterial,0);}}
+// Sediment patches are continuous world-space values at shared vertices.
+// The old per-cell random tint drew an 8 m checkerboard underwater.
+function seaFloorTint(x,z){
+ const f=.76+.24*(.65*noise(x/47,z/47)+.35*noise(x/15+71,z/15-19));
+ return [.39*f,.47*f,.38*f];
+}
+function buildSeaFloor(x0,z0){
+ const a=[],S=36,step=8,xs=x0-112,zs=z0-112,pts=[],colors=[];
+ for(let j=0;j<=S;j++)for(let i=0;i<=S;i++){
+  const x=xs+i*step,z=zs+j*step;
+  pts.push([x-x0,Math.min(.02,naturalHeight(x,z)),z-z0]);
+  colors.push(seaFloorTint(x,z));
+ }
+ // Interpolate through the actual shared vertices, including both sides of
+ // each diagonal. Retain original mesh, footprint and ground collision.
+ function emit(i,j,k){for(const q of [i,j,k])a.push(...pts[q],...colors[q]);}
+ for(let j=0;j<S;j++)for(let i=0;i<S;i++){
+  const q=j*(S+1)+i,r=q+1,s=q+S+1,v=q+S+2;
+  if(Math.min(pts[q][1],pts[r][1],pts[s][1],pts[v][1])>=0)continue;
+  emit(q,r,s);emit(r,v,s);
+ }
+ return a;
+}
+function drawSeaFloor(){
+ if(!swim)return;const x0=Math.floor(pos[0]/64)*64,z0=Math.floor(pos[2]/64)*64,k=x0+','+z0;
+ if(k!==swimMeshKey){
+  swimMeshKey=k;if(swimMesh)gl.deleteBuffer(swimMesh.b);
+  swimMesh=mesh(buildSeaFloor(x0,z0));swimMesh.local=true;swimMesh.x0=x0;swimMesh.z0=z0;
+ }
+ if(swimMesh){gl.uniform1f(u.groundMaterial,1);draw(swimMesh);gl.uniform1f(u.groundMaterial,0);}
+}
 // Journal and chart share the same persisted discovery records.

@@ -2,7 +2,6 @@
   "main": [
     "render/webgl",
     "render/imported-models-atlas-data",
-    "render/imported-models-texture",
     "render/terrain-materials-data",
     "render/terrain-materials-texture",
     "render/object-materials-data",
@@ -32,6 +31,7 @@
     "core/session",
     "world/imported-models-data",
     "render/hero-models-data",
+    "render/imported-models-texture",
     "world/imported-models",
     "world/trees",
     "world/details",

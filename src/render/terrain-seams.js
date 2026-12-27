@@ -88,6 +88,31 @@ function seamPlan(meshes,overlays=[]){
  overlays.forEach((m,i)=>plan(m,ordered.length+i,false));
  return out;
 }
+// The interior grid indices depend only on segment count; the zipper and
+// skirts alone change with neighboring leaves. Keep a bounded cache so dense
+// river variants cannot grow it without limit.
+const seamInteriorCache=new Map();
+let seamInteriorBytes=0;
+function seamInteriorIndices(s){
+ let result=seamInteriorCache.get(s);
+ if(result)return result;
+ const n=s+1,indices=new Uint16Array(6*(s-2)*(s-2));let k=0;
+ for(let j=1;j<s-1;j++)for(let i=1;i<s-1;i++){
+  const a=j*n+i,b=a+1,c=a+n,d=c+1;
+  indices[k++]=a;indices[k++]=b;indices[k++]=c;
+  indices[k++]=b;indices[k++]=d;indices[k++]=c;
+ }
+ const limit=1024*1024;
+ if(indices.byteLength<=limit){
+  while(seamInteriorBytes+indices.byteLength>limit){
+   const key=seamInteriorCache.keys().next().value;
+   seamInteriorBytes-=seamInteriorCache.get(key).byteLength;
+   seamInteriorCache.delete(key);
+  }
+  seamInteriorCache.set(s,indices);seamInteriorBytes+=indices.byteLength;
+ }
+ return indices;
+}
 function seamGeometry(m,plan){
  const s=m.segments,n=s+1,step=m.size/s,source=m.baseVertices,normal=m.baseNormals;
  const native=m.nativeEdges,profiles=plan.edges,width=plan.width;
@@ -102,9 +127,9 @@ function seamGeometry(m,plan){
  // A layout change only touches its tapered border band; no new samples
  // of the procedural world and no per-vertex profile search are required.
  if(!m.runwayProtected){
-  const deltas=[],weights=[];
+  const deltas=[],weights=[],bands=[];
   for(let e=0;e<4;e++){
-   const d=new Float32Array(n*7),w=new Float32Array(n);
+   const d=new Float32Array(n*7),w=new Float32Array(n);let band=0;
    if(width[e])for(let i=1;i<s;i++){
     const q=e<2?i:i*n,t=source[q*6+(e<2?0:2)]+(e<2?m.x0:m.z0);
     const a=seamAt(profiles[e],t),b=seamAt(native[e],t),k=i*7;
@@ -113,35 +138,57 @@ function seamGeometry(m,plan){
      for(let j=0;j<3;j++)d[k+1+j]=a[j+2]-b[j+2];d[k+4]=1;
     }
     d[k+5]=a[5]-b[5];d[k+6]=a[6]-b[6];
-    const f=Math.max(0,1-i*step/width[e]);w[i]=f*f*(3-2*f);
+    const f=Math.max(0,1-i*step/width[e]);w[i]=f*f*(3-2*f);if(w[i]>0)band=i;
    }
-   deltas.push(d);weights.push(w);
+   deltas.push(d);weights.push(w);bands.push(band);
   }
-  for(let j=1;j<s;j++)for(let i=1;i<s;i++){
-   const q=j*n+i,a=q*6;
-   if(vertices[a+3]<0)continue; // Do not lift the sea surface.
-   const W=[weights[0][j],weights[1][s-j],weights[2][i],weights[3][s-i]],weight=W[0]+W[1]+W[2]+W[3];
-   if(weight<=0)continue;
-   let sum=0,r=0,g=0,b=0,colorWeight=0,nx=0,nz=0;
-   for(let e=0;e<4;e++)if(W[e]){
-    const k=(e<2?i:j)*7,d=deltas[e],w=W[e];
-    sum+=d[k]*w;r+=d[k+1]*w;g+=d[k+2]*w;b+=d[k+3]*w;colorWeight+=d[k+4]*w;
-    nx+=d[k+5]*w;nz+=d[k+6]*w;
+  // The tapered correction is identically zero outside the active bands.
+  // Skip the untouched interior and avoid a temporary JS weight array on
+  // every grid point. Keep the same edge accumulation order and Float32
+  // correction tables, preserving the exact stitched vertex data.
+  const [top,bottom,left,right]=weights,[dt,db,dl,dr]=deltas;
+  for(let j=1;j<s;j++){
+   const wt=top[j],wb=bottom[s-j],horizontal=wt>0||wb>0;
+   const leftEnd=horizontal?s-1:bands[2],rightStart=horizontal?s:s-bands[3];
+   const kz=j*7;
+   for(let i=1;i<s;i++){
+    if(i>leftEnd&&i<rightStart){i=rightStart-1;continue;}
+    const q=j*n+i,a=q*6;
+    if(vertices[a+3]<0)continue; // Do not lift the sea surface.
+    const wl=left[i],wr=right[s-i],weight=wt+wb+wl+wr;
+    if(weight<=0)continue;
+    let sum=0,r=0,g=0,b=0,colorWeight=0,nx=0,nz=0;
+    const kx=i*7;
+    if(wt){
+     sum+=dt[kx]*wt;r+=dt[kx+1]*wt;g+=dt[kx+2]*wt;b+=dt[kx+3]*wt;colorWeight+=dt[kx+4]*wt;
+     nx+=dt[kx+5]*wt;nz+=dt[kx+6]*wt;
+    }
+    if(wb){
+     sum+=db[kx]*wb;r+=db[kx+1]*wb;g+=db[kx+2]*wb;b+=db[kx+3]*wb;colorWeight+=db[kx+4]*wb;
+     nx+=db[kx+5]*wb;nz+=db[kx+6]*wb;
+    }
+    if(wl){
+     sum+=dl[kz]*wl;r+=dl[kz+1]*wl;g+=dl[kz+2]*wl;b+=dl[kz+3]*wl;colorWeight+=dl[kz+4]*wl;
+     nx+=dl[kz+5]*wl;nz+=dl[kz+6]*wl;
+    }
+    if(wr){
+     sum+=dr[kz]*wr;r+=dr[kz+1]*wr;g+=dr[kz+2]*wr;b+=dr[kz+3]*wr;colorWeight+=dr[kz+4]*wr;
+     nx+=dr[kz+5]*wr;nz+=dr[kz+6]*wr;
+    }
+    const total=Math.max(1,weight),col=Math.max(1,colorWeight);
+    vertices[a+1]=Math.max(0,vertices[a+1]+sum/total);
+    vertices[a+3]=Math.max(0,Math.min(1,vertices[a+3]+r/col));
+    vertices[a+4]=Math.max(0,Math.min(1,vertices[a+4]+g/col));
+    vertices[a+5]=Math.max(0,Math.min(1,vertices[a+5]+b/col));
+    normals[q*2]=Math.round(Math.max(-127,Math.min(127,normals[q*2]+nx/total)));
+    normals[q*2+1]=Math.round(Math.max(-127,Math.min(127,normals[q*2+1]+nz/total)));
    }
-   const total=Math.max(1,weight),col=Math.max(1,colorWeight);
-   vertices[a+1]=Math.max(0,vertices[a+1]+sum/total);
-   vertices[a+3]=Math.max(0,Math.min(1,vertices[a+3]+r/col));
-   vertices[a+4]=Math.max(0,Math.min(1,vertices[a+4]+g/col));
-   vertices[a+5]=Math.max(0,Math.min(1,vertices[a+5]+b/col));
-   normals[q*2]=Math.round(Math.max(-127,Math.min(127,normals[q*2]+nx/total)));
-   normals[q*2+1]=Math.round(Math.max(-127,Math.min(127,normals[q*2+1]+nz/total)));
   }
  }
  function face(a,b,c){indices[nextIndex++]=a;indices[nextIndex++]=b;indices[nextIndex++]=c;}
  // Interior grid is unchanged topologically; only its outer ring is replaced.
- for(let j=1;j<s-1;j++)for(let i=1;i<s-1;i++){
-  const a=j*n+i,b=a+1,c=a+n,d=c+1;face(a,b,c);face(b,d,c);
- }
+ const interior=seamInteriorIndices(s);
+ indices.set(interior);nextIndex=interior.length;
  let count=surface;
  for(let e=0;e<4;e++){
   const p=profiles[e],edge=seamEdge(m,e),first=count;
