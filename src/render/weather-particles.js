@@ -30,6 +30,9 @@ function weatherShelters(camera,radius){
   // Doorway awning, clear of the walk-in opening itself.
   add(t.x+p.x,t.z+p.z-p.side*(p.sz+.85),3.31,1.02,p.floor+4.78,p.floor-1);
  }
+ // Open-sided workshops still shelter the space under each actual sheet.
+ // Do not cover the intentional missing/shortened roof panels.
+ if(workshop(t))shedRoofPanels((x,y,z,w,h,d)=>add(t.x+x,t.z+z,w,d,t.y+y+h,t.y-2));
  const s=outpostAt(camera[0],camera[2]);
  if(s){
   const rise=stationArtStyle(s).rise;
@@ -46,6 +49,22 @@ function weatherShelters(camera,radius){
 }
 function weatherSheltered(roofs,x,y,z){
  for(const r of roofs)if(Math.abs(x-r.x)<=r.w&&Math.abs(z-r.z)<=r.d&&y<=r.top&&y>=r.bottom)return true;
+ return false;
+}
+// Endpoints and midpoint can all miss a thin corner that the streak
+// crosses. Clip the actual segment against each nearby shelter box.
+function weatherStreakSheltered(roofs,x,y,z,tx,ty,tz){
+ const dx=tx-x,dy=ty-y,dz=tz-z;
+ const x0=Math.min(x,tx),x1=Math.max(x,tx),y0=Math.min(y,ty),y1=Math.max(y,ty),z0=Math.min(z,tz),z1=Math.max(z,tz);
+ for(const r of roofs){
+  const a=r.x-r.w,b=r.x+r.w,c=r.z-r.d,d=r.z+r.d;
+  if(x1<a||x0>b||z1<c||z0>d||y1<r.bottom||y0>r.top)continue;
+  let lo=0,hi=1;
+  if(dx){const t0=(a-x)/dx,t1=(b-x)/dx;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));}
+  if(dz){const t0=(c-z)/dz,t1=(d-z)/dz;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));}
+  if(dy){const t0=(r.bottom-y)/dy,t1=(r.top-y)/dy;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));}
+  if(lo<=hi)return true;
+ }
  return false;
 }
 function spawnWeatherParticle(i,camera,radius,kind,wind,roofs){
@@ -91,7 +110,7 @@ function advanceWeatherParticles(camera,forward,dt,budget,radius,kind,wind,roofs
   if(fade<=0)continue;
   if(rain){
    const trail=radius>40?.13:.095,tx=x-p[i+3]*trail,ty=y-p[i+4]*trail,tz=z-p[i+5]*trail;
-   if(weatherSheltered(roofs,tx,ty,tz)||weatherSheltered(roofs,(x+tx)*.5,(y+ty)*.5,(z+tz)*.5))continue;
+   if(roofs.length&&weatherStreakSheltered(roofs,x,y,z,tx,ty,tz))continue;
    packWeatherVertex(n++,camera,tx,ty,tz,1,r,g,b,alpha*fade*.26);
    packWeatherVertex(n++,camera,x,y,z,1,r,g,b,alpha*fade);
   }else packWeatherVertex(n++,camera,x,y,z,p[i+6],r,g,b,alpha*fade);

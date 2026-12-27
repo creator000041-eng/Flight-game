@@ -5522,6 +5522,9 @@ function weatherShelters(camera,radius){
   // Doorway awning, clear of the walk-in opening itself.
   add(t.x+p.x,t.z+p.z-p.side*(p.sz+.85),3.31,1.02,p.floor+4.78,p.floor-1);
  }
+ // Open-sided workshops still shelter the space under each actual sheet.
+ // Do not cover the intentional missing/shortened roof panels.
+ if(workshop(t))shedRoofPanels((x,y,z,w,h,d)=>add(t.x+x,t.z+z,w,d,t.y+y+h,t.y-2));
  const s=outpostAt(camera[0],camera[2]);
  if(s){
   const rise=stationArtStyle(s).rise;
@@ -5538,6 +5541,22 @@ function weatherShelters(camera,radius){
 }
 function weatherSheltered(roofs,x,y,z){
  for(const r of roofs)if(Math.abs(x-r.x)<=r.w&&Math.abs(z-r.z)<=r.d&&y<=r.top&&y>=r.bottom)return true;
+ return false;
+}
+// Endpoints and midpoint can all miss a thin corner that the streak
+// crosses. Clip the actual segment against each nearby shelter box.
+function weatherStreakSheltered(roofs,x,y,z,tx,ty,tz){
+ const dx=tx-x,dy=ty-y,dz=tz-z;
+ const x0=Math.min(x,tx),x1=Math.max(x,tx),y0=Math.min(y,ty),y1=Math.max(y,ty),z0=Math.min(z,tz),z1=Math.max(z,tz);
+ for(const r of roofs){
+  const a=r.x-r.w,b=r.x+r.w,c=r.z-r.d,d=r.z+r.d;
+  if(x1<a||x0>b||z1<c||z0>d||y1<r.bottom||y0>r.top)continue;
+  let lo=0,hi=1;
+  if(dx){const t0=(a-x)/dx,t1=(b-x)/dx;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));}
+  if(dz){const t0=(c-z)/dz,t1=(d-z)/dz;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));}
+  if(dy){const t0=(r.bottom-y)/dy,t1=(r.top-y)/dy;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));}
+  if(lo<=hi)return true;
+ }
  return false;
 }
 function spawnWeatherParticle(i,camera,radius,kind,wind,roofs){
@@ -5583,7 +5602,7 @@ function advanceWeatherParticles(camera,forward,dt,budget,radius,kind,wind,roofs
   if(fade<=0)continue;
   if(rain){
    const trail=radius>40?.13:.095,tx=x-p[i+3]*trail,ty=y-p[i+4]*trail,tz=z-p[i+5]*trail;
-   if(weatherSheltered(roofs,tx,ty,tz)||weatherSheltered(roofs,(x+tx)*.5,(y+ty)*.5,(z+tz)*.5))continue;
+   if(roofs.length&&weatherStreakSheltered(roofs,x,y,z,tx,ty,tz))continue;
    packWeatherVertex(n++,camera,tx,ty,tz,1,r,g,b,alpha*fade*.26);
    packWeatherVertex(n++,camera,x,y,z,1,r,g,b,alpha*fade);
   }else packWeatherVertex(n++,camera,x,y,z,p[i+6],r,g,b,alpha*fade);
@@ -6050,6 +6069,11 @@ function lampKit(block,x,y,z){
   for(let side of [-1,1])block(x+d*.28,y+.18,z+side*.224,.20,.30,.012,[2.4,3.,3.3]);
  }
 }
+// The broken workshop roof deliberately has one missing sheet and one
+// shortened sheet; use the same panels for geometry and rain coverage.
+function shedRoofPanels(visit){
+ for(let i=-4;i<=4;i++)if(i!==2)visit(i*.89,4.3,0,.43,.12,i===1?2.2:3.6,i);
+}
 function shedParts(put){
  const iron=artMaterial(30,[.18,.22,.23]),rust=artMaterial(32,[.62,.26,.12]),wood=artMaterial(18,[.40,.29,.20]);
  for(let d of [-1,1]){
@@ -6059,7 +6083,7 @@ function shedParts(put){
  put(0,-1,3,3.5,3.9,.14,wood);
  put(-2.8,-1,2,.65,2.05,.65,iron);
  put(-2.8,1.05,2,.7,.12,.7,rust);
- for(let i=-4;i<=4;i++)if(i!==2)put(i*.89,4.3,0,.43,.12,i===1?2.2:3.6,i%2?rust:artMaterial(32,[.36,.23,.17]));
+ shedRoofPanels((x,y,z,w,h,d,i)=>put(x,y,z,w,h,d,i%2?rust:artMaterial(32,[.36,.23,.17])));
  put(0,3.8,-3,3.6,.5,.2,iron);
  for(let i=-2;i<=2;i++)put(i*.57,3.92,-3.22,.16,.23,.03,[.98,.71,.28]);
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
+import {createHash} from 'node:crypto'
 const read=p=>fs.readFileSync(p,'utf8')
 const source=read('src/render/weather-particles.js'),effects=read('src/render/effects.js')
 assert.ok(!effects.includes('else if(s>.03&&expWeather)'),'No screen precipitation branch')
@@ -9,8 +10,17 @@ assert.match(source,/gl\.LINES/)
 const roof={x:1e6,z:-1e6,w:5,d:5,top:12,bottom:0}
 const town={x:1e6,z:-1e6,buildings:[{x:0,z:0,sx:5,sz:5,floor:0,h:10,roofKind:0,side:1}]}
 const station={x:1e6,z:-1e6,y:0,trail:[[0,0,0],[52,4,55]],features:[{x:0,y:5,z:0,w:3,d:4,h:1,overhead:true}]}
-const ctx={assert,roof,town,station,townAt:()=>town,outpostAt:()=>null,townArchitecture:()=>({rise:2}),stationArtStyle:()=>({rise:1.5})}
-vm.runInNewContext(source+`
+const bike=read('src/bike/equipment.js');
+const panels=bike.slice(bike.indexOf('function shedRoofPanels('),bike.indexOf('function shedParts('));
+// Shared sheet layout must not change the original emitted shed geometry.
+const shed=vm.runInNewContext(bike.slice(bike.indexOf('function shedRoofPanels('))+`
+ const boxes=[];function artMaterial(k,c){return [k+c[0],c[1],c[2]]}
+ shedParts((...a)=>boxes.push(a));JSON.stringify(boxes)
+`);
+assert.equal(JSON.parse(shed).length,23);
+assert.equal(createHash('sha256').update(shed).digest('hex'),'899717a9cf4482afb9072e5f6d78d7e177b5ac158da169e0e70a5bd8ff814996');
+const ctx={assert,roof,town,station,townAt:()=>town,outpostAt:()=>null,workshop:t=>!!t?.rare,townArchitecture:()=>({rise:2}),stationArtStyle:()=>({rise:1.5})}
+vm.runInNewContext(panels+source+`
  const cam=[1e6,5,-1e6],f=[0,0,1],r=[1,0,0];
  assert.ok(weatherParticleBudget(0,1,1)>0,'Low preset has world weather');
  assert.ok(weatherParticleBudget(2,1,1)<=weatherParticleLimit);
@@ -19,6 +29,26 @@ vm.runInNewContext(source+`
  assert.equal(roofs.length,2);assert.ok(weatherSheltered(roofs,cam[0],cam[1],cam[2]));
  assert.ok(!weatherSheltered(roofs,cam[0],13,cam[2]));
  assert.ok(!weatherSheltered(roofs,cam[0]+17,cam[1],cam[2]));
+ // The real workshop roof is broken, not an opaque rectangular canopy.
+ const shed={...town,buildings:[],rare:true,y:0};
+ townAt=()=>shed;
+ let parts=weatherShelters(cam,24);
+ assert.equal(parts.length,8);
+ assert.ok(weatherSheltered(parts,shed.x,2,shed.z));
+ assert.ok(!weatherSheltered(parts,shed.x+1.78,2,shed.z),'missing panel');
+ assert.ok(!weatherSheltered(parts,shed.x+.89,2,shed.z+3),'short panel');
+ assert.ok(weatherSheltered(parts,shed.x+.89,2,shed.z+1),'short panel interior');
+ assert.ok(!weatherSheltered(parts,shed.x,5,shed.z),'above roof');
+ // Corner-crossing streak missed by endpoint/midpoint probes.
+ const corner=[{x:0,z:0,w:1,d:1,top:4,bottom:0}];
+ const a=[-2,1,.9],b=[2,2,2];
+ assert.ok(!weatherSheltered(corner,...a)&&!weatherSheltered(corner,...b)&&!weatherSheltered(corner,0,1.5,1.45));
+ const crossA=[-1.2,1,.65],crossB=[.8,2,2.4];
+ assert.ok(weatherStreakSheltered(corner,...crossA,...crossB));
+ assert.ok(!weatherSheltered(corner,...crossA)&&!weatherSheltered(corner,...crossB)&&!weatherSheltered(corner,-.2,1.5,1.525));
+ assert.ok(!weatherStreakSheltered(corner,...a,...b));
+ assert.ok(weatherStreakSheltered(corner,0,6,0,0,-1,0));
+ assert.ok(!weatherStreakSheltered(corner,2,6,0,2,-1,0));
  // Actual station roof data includes the trail shelter and vault-style cover.
  townAt=()=>null;outpostAt=()=>station;
  const covers=weatherShelters([station.x,3,station.z],90);

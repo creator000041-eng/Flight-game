@@ -28,8 +28,23 @@ runInNewContext([
   assert.equal(mission().name,'The Final Coordinates')
   assert.equal(campaignOn(),false)
   assert.equal(siteState(stations.vault),1)
-  routeState=readCampaign(null)
+  // An ordinary field arrival can finish on foot, but runway drills,
+  // courier transport and loose glass freight retain their constraints.
   let expDistancePos,walkVX,walkVZ,jumpVelocity,groundZoom
+  routeState=readCampaign({index:6,step:1,active:true});
+  const arrival=stations.aspen,arrivalJob=operation();
+  assert.equal(arrivalJob.type,'land');assert.ok(allowsFootArrival(arrivalJob));
+  mode='walk';park={p:[arrival.x-53,arrival.y+3,arrival.z+117],yaw:0};
+  pos=[arrival.x-47,arrival.y-2,arrival.z+107];campaignTick(.05);assert.equal(operation(),arrivalJob);
+  pos=[arrival.x,arrival.y+13,arrival.z];campaignTick(.05);assert.equal(operation(),arrivalJob);
+  pos=[arrival.x,arrival.y+1.72,arrival.z];routeState.loose=true;campaignTick(.05);assert.equal(operation(),arrivalJob);
+  routeState.loose=false;riding=true;campaignTick(.05);assert.equal(operation(),arrivalJob);
+  riding=false;campaignTick(.05);assert.equal(operation().type,'touch');assert.equal(routeState.step,2);
+  for(const [index,step] of [[1,1],[5,1]]){
+   routeState=readCampaign({index,step,active:true});const job=operation(),s=stations[job.site];
+   assert.ok(!allowsFootArrival(job));pos=[s.x,s.y+1.72,s.z];campaignTick(.05);assert.equal(operation(),job);
+  }
+  mode='flight';park=null;pos=[0,1000,0];routeState=readCampaign(null)
   const footGround=height
   routeState.active=true
   let steps=0,posts=0
