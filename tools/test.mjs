@@ -562,6 +562,7 @@ await import('./hero-tree-test.mjs')
 
 await import('./tree-variety-test.mjs')
 await import('./ground-variety-test.mjs')
+await import('./scenery-hydrology-test.mjs')
 await import('./asset-audit-test.mjs')
 await import('./settlement-variety-test.mjs')
 await import('./site-mesh-cache-test.mjs')

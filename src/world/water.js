@@ -112,7 +112,7 @@ function candidateReach(i,j){
     // Reject the entire course if it crosses a ridge or cuts a hanging channel.
     for(let k=0;k<=16;k++){
      const t=k/16,d=riverBend(e,t),x=n.x+dx*t-dz/L*d,z=n.z+dz*t+dx/L*d;
-     const level=lerp(e.y,e.end,t),h=naturalHeight(x,z),biome=region(x,z);
+     const level=lerp(e.y,e.end,t),mix=biomeMix(x,z),h=naturalHeight(x,z,mix),biome=mix[0];
      if(h<level-1||h>level+28||flatBiomes.has(biome)||!riverFactor(biome)||lumenRange(x,z)<4100){e=null;break;}
      if(k%4===0){
       const nx=-dz/L*width,nz=dx/L*width;
@@ -183,13 +183,14 @@ function streamAt(x,z,h,k,site){
  return best;
 }
 // Pools form only in natural low points with an enclosing rim and a low spill elevation.
-function localFeature(x,z,k,h){if(lowlandSites.has(k))return null;if(lumenRange(x,z)<4000)return null;let size=680,i=Math.floor(x/size),j=Math.floor(z/size),key=i+','+j+','+k,f=featureCache.get(key);if(f===undefined){let wet=wetBiomes.has(k)||[1,5,17,24,30,33,42,46,48,64,67,69,70,73].includes(k),dry=dryBiomes.has(k)||[6,25,26,35,61].includes(k),chance=hash(i+847,j-261);f=null;if((wet&&chance<.64)||(dry&&chance<.22)){let cx=(i+.32+.36*hash(i+82,j-71))*size,cz=(j+.32+.36*hash(i-21,j+93))*size,rad=50+hash(i+46,j+17)*83,kind=dry&&!wet?1:2;let best=naturalHeight(cx,cz),bx=cx,bz=cz;for(let a=0;a<8;a++){let ang=a*Math.PI/4,px=cx+Math.cos(ang)*rad*.5,pz=cz+Math.sin(ang)*rad*.5,y=naturalHeight(px,pz);if(y<best){best=y;bx=px;bz=pz;}}cx=bx;cz=bz;let rim=Infinity,hi=-Infinity,valid=true;for(let a=0;a<16;a++){let ang=a*Math.PI/8,px=cx+Math.cos(ang)*rad,pz=cz+Math.sin(ang)*rad,y=naturalHeight(px,pz);rim=Math.min(rim,y);hi=Math.max(hi,y);if(region(px,pz)!==k)valid=false;}let level=Math.min(rim-1.1,best+(kind===1?3.8:6.0));if(valid&&best>4&&best<1800&&level>best+.65&&hi-best<rad*.30&&cx-rad>i*size&&cx+rad<(i+1)*size&&cz-rad>j*size&&cz+rad<(j+1)*size)f={cx,cz,rad,kind,level};}cachePut(featureCache,key,f,9000);}if(!f)return null;let d=Math.hypot(x-f.cx,z-f.cz)/f.rad;if(d>=1)return null;if(h===undefined)h=naturalHeight(x,z);let H=h; // Preserve the actual basin bed and irregular shoreline.
+function localFeature(x,z,k,h){if(lowlandSites.has(k))return null;if(lumenRange(x,z)<4000)return null;let size=680,i=Math.floor(x/size),j=Math.floor(z/size),key=i+','+j+','+k,f=featureCache.get(key);if(f===undefined){let wet=wetBiomes.has(k)||[1,5,17,24,30,33,42,46,48,64,67,69,70,73].includes(k),dry=dryBiomes.has(k)||[6,25,26,35,61].includes(k),chance=hash(i+847,j-261);f=null;if((wet&&chance<.64)||(dry&&chance<.22)){let cx=(i+.32+.36*hash(i+82,j-71))*size,cz=(j+.32+.36*hash(i-21,j+93))*size,rad=50+hash(i+46,j+17)*83,kind=dry&&!wet?1:2;let best=naturalHeight(cx,cz),bx=cx,bz=cz;for(let a=0;a<8;a++){let ang=a*Math.PI/4,px=cx+Math.cos(ang)*rad*.5,pz=cz+Math.sin(ang)*rad*.5,y=naturalHeight(px,pz);if(y<best){best=y;bx=px;bz=pz;}}cx=bx;cz=bz;let rim=Infinity,hi=-Infinity,valid=true;for(let a=0;a<16;a++){let ang=a*Math.PI/8,px=cx+Math.cos(ang)*rad,pz=cz+Math.sin(ang)*rad,mix=biomeMix(px,pz),y=naturalHeight(px,pz,mix);rim=Math.min(rim,y);hi=Math.max(hi,y);if(mix[0]!==k)valid=false;}let level=Math.min(rim-1.1,best+(kind===1?3.8:6.0));if(valid&&best>4&&best<1800&&level>best+.65&&hi-best<rad*.30&&cx-rad>i*size&&cx+rad<(i+1)*size&&cz-rad>j*size&&cz+rad<(j+1)*size)f={cx,cz,rad,kind,level};}cachePut(featureCache,key,f,9000);}if(!f)return null;let d=Math.hypot(x-f.cx,z-f.cz)/f.rad;if(d>=1)return null;if(h===undefined)h=naturalHeight(x,z);let H=h; // Preserve the actual basin bed and irregular shoreline.
 // Keep a dry outer rim even where tiny unsampled depressions could escape the basin.
 if(d>.86)H=Math.max(h,lerp(h,Math.max(h,f.level+.4),smooth(.86,1,d)));let depth=f.level-H,water=depth>0?1:0,blend=(1-smooth(.68,1,d))*(1-smooth(1,5,Math.max(0,-depth)));return {...f,d,h:H,depth,water,blend,bank:1-smooth(.2,3,Math.abs(depth)),grade:0};}
 function hydrology(x,z,h,k,site){if(lumenRange(x,z)<4000)return h<171?{h,level:171,depth:171-h,grade:.015,bank:0,kind:3}:null;let r=streamAt(x,z,h,k,site),f=localFeature(x,z,k,h);if(f&&(!r||f.depth>r.depth))return f;return r;}
 function height(x,z,mix=biomeMix(x,z)){let h=naturalHeight(x,z,mix),w=hydrology(x,z,h,mix[0],mix[3]);return w&&w.depth>0?w.h:terraceHeight(x,z,w?w.h:h);}
 function rawHeight(x,z,mix=biomeMix(x,z)){return naturalHeight(x,z,mix);}
-function waterAt(x,z,k){let mix=biomeMix(x,z);if(k===undefined)k=mix[0];let h=naturalHeight(x,z,mix);if(h<=0)return 1;let w=hydrology(x,z,h,k);return w&&w.depth>.015?1:0;}
-function dryFootprint(x,z,r,k){if(waterAt(x,z,k)>.06)return false;for(let [dx,dz] of [[r,0],[-r,0],[0,r],[0,-r],[r*.707,r*.707],[-r*.707,r*.707],[r*.707,-r*.707],[-r*.707,-r*.707]])if(waterAt(x+dx,z+dz)>.06)return false;return true;}
+function waterAt(x,z,k,mix=biomeMix(x,z)){if(k===undefined)k=mix[0];let h=naturalHeight(x,z,mix);if(h<=0)return 1;let w=hydrology(x,z,h,k);return w&&w.depth>.015?1:0;}
+// A known dry center is valid only for the same binary waterAt query.
+function dryFootprint(x,z,r,k,centerDry=false,mix){if(!centerDry&&waterAt(x,z,k,mix)>.06)return false;for(let [dx,dz] of [[r,0],[-r,0],[0,r],[0,-r],[r*.707,r*.707],[-r*.707,r*.707],[r*.707,-r*.707],[-r*.707,-r*.707]])if(waterAt(x+dx,z+dz)>.06)return false;return true;}
 
 const TOWN_CELL=16000,TOWN_RADIUS=90,TOWN_CACHE=new Map();
