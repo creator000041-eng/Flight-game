@@ -26,6 +26,7 @@
     "render/bloom",
     "game/upgrades",
     "game/settlements",
+    "render/site-mesh-cache",
     "render/villages",
     "ui/settlements",
     "game/walking",

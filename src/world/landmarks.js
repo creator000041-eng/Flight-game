@@ -53,7 +53,23 @@ const trim=artMaterial(s.kind==="observatory"||s.kind==="wreck"?30:26,style.pati
  let y=base(0,0);if(!expedition.sites[s.id]?.looted){for(let d of [-1,1])block(.71*d,y,0,.085,1.17,.64,trim);
  block(0,y+.275,0,.86,.084,.67,light);
  if(s.kind==='wreck'&&!progress.floodlights)lampKit(block,0,y+.94,0);block(0,y-.1,0,.85,.9,.65,artMaterial(32,dark));block(0,y+.8,0,.89,.14,.69,s.rare?[.78,.56,.94]:[.38,.82,.86]);}let m=mesh(a);m.x0=s.x;m.z0=s.z;m.local=true;return m;}
-function drawLandmarks(t,grounded){let visible=lmList.filter(s=>lmDist(s)<(grounded?2400:10000)).sort((a,b)=>lmDist(a)-lmDist(b)).slice(0,4),keep=new Set();for(let s of visible){keep.add(s.id);let tag=!!expedition.sites[s.id]?.looted+':'+!!progress.floodlights,m=landmarkMeshes.get(s.id);if(!m||m.tag!==tag){if(m)gl.deleteBuffer(m.mesh.b);m={tag,mesh:lmGeometry(s)};landmarkMeshes.set(s.id,m);}draw(m.mesh);}for(let [id,m] of landmarkMeshes)if(!keep.has(id)){gl.deleteBuffer(m.mesh.b);landmarkMeshes.delete(id);}}
+function landmarkRenderKey(id,tag){return siteMeshKey('landmark',id,tag);}
+function drawLandmarks(t,grounded){
+ const visible=lmList.filter(s=>lmDist(s)<(grounded?2400:10000)).sort((a,b)=>lmDist(a)-lmDist(b)).slice(0,4),keep=new Set();
+ for(const s of visible){
+  keep.add(s.id);const tag=!!expedition.sites[s.id]?.looted+':'+!!progress.floodlights;
+  let entry=landmarkMeshes.get(s.id);
+  if(!entry||entry.tag!==tag){
+   const m=takeSiteMesh(landmarkRenderKey(s.id,tag))||lmGeometry(s);
+   if(entry)parkSiteMesh(landmarkRenderKey(s.id,entry.tag),entry.mesh);
+   entry={tag,mesh:m};landmarkMeshes.set(s.id,entry);
+  }
+  draw(entry.mesh);
+ }
+ for(const [id,entry] of landmarkMeshes)if(!keep.has(id)){
+  parkSiteMesh(landmarkRenderKey(id,entry.tag),entry.mesh);landmarkMeshes.delete(id);
+ }
+}
 function landmarkFlightObstacle(x,y,z){for(let s of lmList){let X=x-s.x,Z=z-s.z;if(Math.abs(X)>45||Math.abs(Z)>45||y>s.y+60)continue;if(s.kind==='observatory'&&Math.hypot(X,Z+17)<15&&y<ground(x,z)+27)return true;if(s.kind==='temple'&&y<ground(x,z)+22){for(let a of [-22,-11,11,22])for(let b of [-17,17])if(Math.hypot(X-a,Z-b)<6)return true;}if(s.kind==='wreck'&&Math.hypot(X,Z+14)<16&&y<ground(x,z)+7)return true;if(s.kind==='monolith')for(let j=0;j<5;j++){let q=j*Math.PI*2/5,xx=17*Math.sin(q),zz=17*Math.cos(q);if(Math.hypot(X-xx,Z-zz)<7&&y<ground(s.x+xx,s.z+zz)+18+j*3)return true;}if(s.kind==='arch'&&Math.abs(Z+17)<8&&Math.abs(X)<24){let archY=Math.max(ground(s.x-19,s.z-17),ground(s.x+19,s.z-17))+27*Math.sqrt(Math.max(0,1-(X/19)**2));if(Math.abs(y-archY)<8)return true;}}return false;}
 function landmarkBlocked(x,z,bottom=-Infinity){for(let s of lmList){if(bottom>s.y+60)continue;let X=x-s.x,Z=z-s.z;if(Math.abs(X)>40||Math.abs(Z)>40)continue;const circle=(a,b,r)=>Math.hypot(X-a,Z-b)<r+.32,box=(a,b,rx,rz)=>Math.abs(X-a)<rx+.32&&Math.abs(Z-b)<rz+.32;if(s.kind==='observatory'&&(circle(0,-17,11)||circle(-13,13,1.4)||circle(13,13,1.4)))return true;if(s.kind==='temple'){for(let a of [-22,-11,11,22])for(let b of [-17,17])if(circle(a,b,2.1))return true;for(let a of [-22,22])for(let b of [-10,0,10])if(box(a,b,2.5,4))return true;}if(s.kind==='arch'&&(circle(-19,-17,5)||circle(19,-17,5)))return true;if(s.kind==='wreck'){let angle=hash(s.i+99,s.j)*6.28,cs=Math.cos(angle),sn=Math.sin(angle),u=X*cs-(Z+14)*sn,v=X*sn+(Z+14)*cs;if(Math.abs(u)<3.2&&Math.abs(v)<13||Math.abs(u)<10&&v<-1&&v>-8)return true;for(let j=0;j<8;j++)if(box(12*Math.sin(j*2.4),12*Math.cos(j*2.4)-14,1+hash(j,s.i),.7))return true;}if(s.kind==='monolith')for(let j=0;j<5;j++){let q=j*Math.PI*2/5;if(circle(17*Math.sin(q),17*Math.cos(q),2.8))return true;}if(['crater','island','falls'].includes(s.kind))for(let j=0;j<3;j++)if(circle(8*Math.sin(j*2.1),8*Math.cos(j*2.1),1.3))return true;if(bottom<s.y+1.5&&!expedition.sites[s.id]?.looted&&box(0,0,.89,.69))return true;}return false;}
 // Dynamic celestial light and regional weather. World clock advances only while exploring.

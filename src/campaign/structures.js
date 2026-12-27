@@ -290,6 +290,8 @@ function drawFreight(){
  let m=freightMeshes.get(load);if(!m){m=mesh(freightGeometry(load));freightMeshes.set(load,m);}
  draw(m);
 }
+function stationRenderKey(s,detail,state){return siteMeshKey('station',s.x+','+s.z,Number(detail)+':'+state);}
+function stationLightsKey(s){return siteMeshKey('station',s.x+','+s.z,'lights');}
 function drawStations(camera){
  drawFieldActions(camera);
  framedAnimal=null;
@@ -298,15 +300,17 @@ function drawStations(camera){
   const d=Math.hypot(camera[0]-s.x,camera[1]-s.y,camera[2]-s.z);
   let m=stationMeshes.get(s);
   if(d>8500||swim&&(!s.sea||d>430)){
-   if(m){for(const obj of [m.base,m.lights])if(obj)gl.deleteBuffer(obj.b);stationMeshes.delete(s)}
+   if(m){parkSiteMesh(stationRenderKey(s,m.detail,m.state),m.base);parkSiteMesh(stationLightsKey(s),m.lights);stationMeshes.delete(s)}
    continue;
   }
   const detail=d<(m?.detail?1550:1250);
   const local=arr=>Object.assign(mesh(arr),{local:true,x0:s.x,z0:s.z});
   const submerged=!!swim,state=siteState(s)+(submerged?4:0);
   if(!m||detail!==m.detail||state!==m.state){
-   if(m)gl.deleteBuffer(m.base.b);
-   m={state,base:local(makeStation(s,detail,false,submerged)),detail,lights:m?.lights||(s.strip?local(makeStation(s,false,true)):null)};
+   const base=takeSiteMesh(stationRenderKey(s,detail,state))||local(makeStation(s,detail,false,submerged));
+   const lights=m?.lights||(s.strip?takeSiteMesh(stationLightsKey(s))||local(makeStation(s,false,true)):null);
+   if(m)parkSiteMesh(stationRenderKey(s,m.detail,m.state),m.base);
+   m={state,base,detail,lights};
    stationMeshes.set(s,m);
   }
   draw(m.base);

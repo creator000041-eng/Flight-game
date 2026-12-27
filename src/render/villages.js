@@ -465,4 +465,39 @@ function drawCascade(){
  draw(cascadeFoamMesh);gl.disable(gl.BLEND);gl.depthMask(true);
 }
 
-function drawTowns(t,grounded){drawCascade();let range=grounded?Math.min(cfg.groundView*1000,Math.max(1800,cfg.groundRange*sceneryZoom*2)):8000;let visible=townList.filter(s=>townDist(s)<range);let here=lumenRange(pos[0],pos[2])<3000?townSite(townCandidate(0,0)):townAt(pos[0],pos[2]);if(here&&!visible.some(s=>s.id===here.id))visible.push(here);visible.sort((a,b)=>townDist(a)-townDist(b));let keep=new Set();for(let s of visible.slice(0,8)){keep.add(s.id);let detail=(grounded||s.id==="lumen")&&townDist(s)<550,tag=(detail?townGroundKey(s):'flight')+':'+!!progress.claimed[s.id]+':'+!!progress.floodlights,entry=townMeshes.get(s.id);if((!entry||entry.tag!==tag)&&t-lastTownBuild>100){lastTownBuild=t;let m=townGeometry(s,detail);if(entry)gl.deleteBuffer(entry.mesh.b);entry={mesh:m,tag};townMeshes.set(s.id,entry);}if(entry)draw(entry.mesh);}for(let [id,entry] of townMeshes)if(!keep.has(id)){gl.deleteBuffer(entry.mesh.b);townMeshes.delete(id);}}
+function townRenderKey(s,tag){return siteMeshKey('town',s.id,tag);}
+function releaseTownMesh(id,entry){
+ // Only the flight variant is independent of the ground leaf partition.
+ if(entry.tag.startsWith('flight:'))parkSiteMesh(siteMeshKey('town',id,entry.tag),entry.mesh);
+ else gl.deleteBuffer(entry.mesh.b);
+}
+function drawTowns(t,grounded){
+ drawCascade();
+ const range=grounded?Math.min(cfg.groundView*1000,Math.max(1800,cfg.groundRange*sceneryZoom*2)):8000;
+ const visible=townList.filter(s=>townDist(s)<range);
+ const here=lumenRange(pos[0],pos[2])<3000?townSite(townCandidate(0,0)):townAt(pos[0],pos[2]);
+ if(here&&!visible.some(s=>s.id===here.id))visible.push(here);
+ visible.sort((a,b)=>townDist(a)-townDist(b));
+ const keep=new Set();
+ for(const s of visible.slice(0,8)){
+  keep.add(s.id);
+  const detail=(grounded||s.id==="lumen")&&townDist(s)<550;
+  const tag=(detail?townGroundKey(s):'flight')+':'+!!progress.claimed[s.id]+':'+!!progress.floodlights;
+  let entry=townMeshes.get(s.id);
+  if(!entry||entry.tag!==tag){
+   // Reuse exact flight geometry immediately; no build throttle is
+   // needed for a cached buffer. Terrain-dependent detailed geometry
+   // retains the prior 100 ms construction throttle.
+   let m=detail?null:takeSiteMesh(townRenderKey(s,tag));
+   if(!m&&t-lastTownBuild>100){lastTownBuild=t;m=townGeometry(s,detail);}
+   if(m){
+    if(entry)releaseTownMesh(s.id,entry);
+    entry={mesh:m,tag};townMeshes.set(s.id,entry);
+   }
+  }
+  if(entry)draw(entry.mesh);
+ }
+ for(const [id,entry] of townMeshes)if(!keep.has(id)){
+  releaseTownMesh(id,entry);townMeshes.delete(id);
+ }
+}

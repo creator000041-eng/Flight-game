@@ -89,3 +89,6 @@ See [docs/STREAMING_STUTTER.md](docs/STREAMING_STUTTER.md) for the post-audit pe
 
 ## Background terrain seam preparation
 See [docs/ASYNC_TERRAIN.md](docs/ASYNC_TERRAIN.md). Airborne LOD geometry can now be prepared by the lazy seam worker and staged under the shared streaming upload budget. The draw list changes only when a full compatible partition is ready; preserve coverage checks, cancellation, cache ownership, source/GPU byte accounting, immediate runway/ground transitions and exact synchronous fallback. Never lower collision detail or publish mismatched adjacent seam versions to hide latency. Worker source-copy caps are separate from the soft GPU cache budgets; verify actual hardware frame times.
+
+## Overnight site-cache performance pass
+See [docs/OVERNIGHT_OPTIMIZATION.md](docs/OVERNIGHT_OPTIMIZATION.md). Static flight town, landmark, station and runway-light meshes may be retained only in the bounded inactive GPU cache; active draw maps remain the only reflection/visibility authority. Keep grounded town meshes uncached because their details sample streamed footings. Cache exact identity and gameplay/state variants, preserve buffer ownership and pressure limits, and stagger expensive independent surveys. First-time site construction and target-device timing still need profiling.
