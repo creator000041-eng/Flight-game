@@ -133,4 +133,51 @@ for(let j=0;j<S;j++)for(let i=0;i<S;i++){let a=j*N+i,b=a+1,c=a+N,d=c+1;face(a,b,
 // Downward skirts hide LOD cracks, and share the surface's original vertices.
 for(let e=0;e<4;e++){let base=vcount,edge=[];for(let i=0;i<N;i++){let q=e===0?i:e===1?S*N+i:e===2?i*N:i*N+S,a=q*6;edge.push(q);put(vertices[a],vertices[a+1]-Math.max(tile>=960?120:2.5,step*2.5),vertices[a+2],[vertices[a+3],vertices[a+4],vertices[a+5]]);
  styleNormals[(vcount-1)*2]=styleNormals[q*2];styleNormals[(vcount-1)*2+1]=styleNormals[q*2+1];}for(let i=0;i<S;i++){face(edge[i],edge[i+1],base+i);face(edge[i+1],base+i+1,base+i)}}// Water is a second mesh over the recessed bed, clipped at the interpolated shoreline.
-let water=[],waterMinY=Infinity,waterMaxY=-Infinity;function wp(q){let p=samples[q],x=(q%N)*step,z=Math.floor(q/N)*step;return {x,z,h:ys[q],d:p.h>0&&p.hasWater?p.waterDepth:-Math.max(1,step*.35),grade:p.waterGrade,flowX:p.flowX||0,flowZ:p.flowZ||0,kind:p.waterKind};}function cutWater(A,B){let t=A.d/(A.d-B.d);return {x:lerp(A.x,B.x,t),z:lerp(A.z,B.z,t),h:lerp(A.h,B.h,t),d:0,grade:lerp(A.grade,B.grade,t),flowX:lerp(A.flowX,B.flowX,t),flowZ:lerp(A.flowZ,B.flowZ,t),kind:A.d>0?A.kind:B.kind};}function emitWater(p){let deep=smooth(0,p.kind===3?14:2.2,p.d),foam=smooth(.10,.5,p.grade)*smooth(.05,.6,p.d),shallow=p.kind===3?[.22,.43,.39]:p.kind===1?[.25,.43,.33]:p.kind===2?[.25,.32,.21]:[.25,.40,.36],dark=p.kind===3?[.055,.205,.245]:p.kind===2?[.09,.17,.12]:[.055,.21,.24];let c=shallow.map((v,k)=>lerp(lerp(v,dark[k],deep),[.66,.79,.81][k],foam*.85));const y=p.h+Math.max(0,p.d)+.025;if(y<waterMinY)waterMinY=y;if(y>waterMaxY)waterMaxY=y;water.push(p.x,y,p.z,-Math.max(.001,c[0]),shoreMaterial(p.d,step,c[1]),flowMaterial(p.flowX,p.flowZ,c[2]));}function wetTri(a,b,c){let A=wp(a),B=wp(b),C=wp(c);if(Math.max(A.d,B.d,C.d)<=.015)return;let poly=[],src=[A,B,C];for(let j=0;j<3;j++){let p=src[j],q=src[(j+1)%3];if(p.d>0)poly.push(p);if((p.d>0)!==(q.d>0))poly.push(cutWater(p,q));}for(let j=1;j+1<poly.length;j++){emitWater(poly[0]);emitWater(poly[j]);emitWater(poly[j+1]);}}for(let j=0;j<S;j++)for(let i=0;i<S;i++){let a=j*N+i,b=a+1,c=a+N,d=c+1;if(samples[a].river||samples[b].river||samples[c].river||samples[d].river){wetTri(a,b,c);wetTri(b,d,c);}}return {vertices,indices,styleNormals,water:new Float32Array(water),waterMinY,waterMaxY,x0,z0,minY,maxY};}
+const wet=terrainWaterMesh(samples,ys,N,step);
+return {vertices,indices,styleNormals,...wet,x0,z0,minY,maxY};}
+
+// Row-major triangles reuse grid vertices. Keep only two rows of immutable
+// point coordinates and their lazily packed output, never a second mesh-wide
+// cache. Cut points remain local to each triangle to preserve edge arithmetic.
+const terrainWaterShallow=[[.25,.40,.36],[.25,.43,.33],[.25,.32,.21],[.22,.43,.39]],
+ terrainWaterDark=[[.055,.21,.24],[.055,.21,.24],[.09,.17,.12],[.055,.205,.245]];
+function terrainWaterMesh(samples,ys,N,step){
+ const S=N-1,water=[];let waterMinY=Infinity,waterMaxY=-Infinity,points=null;
+ function wp(q){
+  points??=new Array(2*N);
+  const k=q%(2*N),prior=points[k];if(prior&&prior.q===q)return prior;
+  const p=samples[q],x=(q%N)*step,z=Math.floor(q/N)*step;
+  return points[k]={q,x,z,h:ys[q],d:p.h>0&&p.hasWater?p.waterDepth:-Math.max(1,step*.35),grade:p.waterGrade,flowX:p.flowX||0,flowZ:p.flowZ||0,kind:p.waterKind,packed:null};
+ }
+ function cutWater(A,B){
+  const t=A.d/(A.d-B.d);
+  return {x:lerp(A.x,B.x,t),z:lerp(A.z,B.z,t),h:lerp(A.h,B.h,t),d:0,grade:lerp(A.grade,B.grade,t),flowX:lerp(A.flowX,B.flowX,t),flowZ:lerp(A.flowZ,B.flowZ,t),kind:A.d>0?A.kind:B.kind,packed:null};
+ }
+ function emitWater(p){
+  let packed=p.packed;
+  if(!packed){
+   const k=p.kind===3?3:p.kind===2?2:p.kind===1?1:0,
+    deep=smooth(0,k===3?14:2.2,p.d),foam=smooth(.10,.5,p.grade)*smooth(.05,.6,p.d)*.85,
+    shallow=terrainWaterShallow[k],dark=terrainWaterDark[k];
+   const r=lerp(lerp(shallow[0],dark[0],deep),.66,foam),
+    g=lerp(lerp(shallow[1],dark[1],deep),.79,foam),
+    b=lerp(lerp(shallow[2],dark[2],deep),.81,foam);
+   packed=p.packed=[p.h+Math.max(0,p.d)+.025,-Math.max(.001,r),shoreMaterial(p.d,step,g),flowMaterial(p.flowX,p.flowZ,b)];
+  }
+  const y=packed[0];if(y<waterMinY)waterMinY=y;if(y>waterMaxY)waterMaxY=y;
+  water.push(p.x,y,p.z,packed[1],packed[2],packed[3]);
+ }
+ function wetTri(a,b,c){
+  const A=wp(a),B=wp(b),C=wp(c);
+  if(Math.max(A.d,B.d,C.d)<=.015)return;
+  if(A.d>0&&B.d>0&&C.d>0){emitWater(A);emitWater(B);emitWater(C);return;}
+  const poly=[],src=[A,B,C];
+  for(let j=0;j<3;j++){const p=src[j],q=src[(j+1)%3];if(p.d>0)poly.push(p);if((p.d>0)!==(q.d>0))poly.push(cutWater(p,q));}
+  for(let j=1;j+1<poly.length;j++){emitWater(poly[0]);emitWater(poly[j]);emitWater(poly[j+1]);}
+ }
+ for(let j=0;j<S;j++)for(let i=0;i<S;i++){
+  const a=j*N+i,b=a+1,c=a+N,d=c+1;
+  if(samples[a].river||samples[b].river||samples[c].river||samples[d].river){wetTri(a,b,c);wetTri(b,d,c);}
+ }
+ return {water:new Float32Array(water),waterMinY,waterMaxY};
+}
