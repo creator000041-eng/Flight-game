@@ -21,15 +21,15 @@ function makeContext(base){
  resolutionFor=(...a)=>{resolutionCalls++;return originalResolution(...a)};
  townAt=(...a)=>{townCalls++;return originalTown(...a)};
  runwayTile=(...a)=>{runwayCalls++;return originalRunway(...a)};
- let lodX=0,lodZ=0,grounded=false,swim=false,zoomLOD=1,localVillage=null,tick=0,realDt=.016,active=true,scale=1;
+ let lodX=0,lodZ=0,grounded=false,swim=false,photo=null,zoomLOD=1,localVillage=null,tick=0,realDt=.016,active=true,scale=1;
  const chunks=new Map(),onGround=()=>grounded,renderScale=1,groundRenderScale=1;
  currentLodScale=()=>scale;
  `+frame.slice(frame.indexOf('function node('),frame.indexOf('let buildStart='))+
  `\n// Deterministic mock residency: some leaves become ready only after requests.
  const ready=tile=>{let m=chunks.get(tile.k);if(!m){m={id:tile.k,requested:tick,used:tick};chunks.set(tile.k,m);}m.used=tick;return tick-m.requested>=1;};
  const visible=tile=>tile.dist<tile.size*4.5+550;
- function select(x,z,q,g,onGround,water,lod,zoom,dt,record){
-   lodX=x;lodZ=z;cfg.quality=q;cfg.groundDetail=g;grounded=onGround;swim=water;scale=lod;zoomLOD=zoom;realDt=dt;
+ function select(x,z,q,g,groundMode,water,lod,zoom,dt,record){
+   lodX=x;lodZ=z;cfg.quality=q;cfg.groundDetail=g;grounded=groundMode;swim=water;scale=lod;zoomLOD=zoom;realDt=dt;
    localVillage=grounded?townAt(x,z,650):null;tick++;
    let nextGroundLeaves=new Map(),groundVisible=[];
  `+frame.slice(frame.indexOf('let terrainLeaves=[];'),frame.indexOf('\nlet roots='))+

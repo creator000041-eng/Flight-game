@@ -49,7 +49,7 @@ const lod=stream.slice(stream.indexOf('function terrainDetailReach'));
 const branch=frame.slice(frame.indexOf('let terrainLeaves=[];'),frame.indexOf('\nlet roots='));
 vm.runInContext(`
 const SIZE=960,cfg={quality:1,groundDetail:1,adaptive:0},chunks=new Map(),active=true,swim=false;
-let grounded=false,realDt=.10,tick=1,zoomLOD=1,localVillage=null,nextGroundLeaves=new Map(),groundVisible=[];
+let grounded=false,photo=null,lodX=0,lodZ=0,realDt=.10,tick=1,zoomLOD=1,localVillage=null,nextGroundLeaves=new Map(),groundVisible=[];
 const onGround=()=>grounded,renderScale=1,groundRenderScale=1;
 const node=(x,z,size)=>({x,z,size,dist:size/2,cx:(x+.5)*size,cz:(z+.5)*size,k:[x,z,size].join(',')});
 const ready=tile=>chunks.has(tile.k),visible=()=>true,runwayApproachTile=()=>false;

@@ -48,6 +48,15 @@ function visible(tile){
 // Only a few airborne quadtree transitions may begin per frame. During
 // landing and ground play the exact selected leaf remains the sole surface.
 let terrainLeaves=[];
+// groundReady() requires the 60 m leaves containing x/z +/-18 m.
+// A low-detail 960 or 240 m parent can otherwise fall just outside
+// the nominal center-distance threshold while covering an exit probe.
+// Only those intersecting parents are mandatory once on the ground,
+// not a wider LOD ring or extra high-speed landing approach work.
+function requiredGroundTile(tile,x,z){
+ const size=tile.size;
+ return size>60&&tile.x*size<=x+18&&(tile.x+1)*size>x-18&&tile.z*size<=z+18&&(tile.z+1)*size>z-18;
+}
 let terrainTransitions=0;const transitionBudget=lodTransitionBudget(cfg.quality,realDt);
 const selectionScale=swim?0:currentLodScale(),selectionReach=terrainDetailReach(cfg.quality,grounded,selectionScale),selectionArea=lodAreaMultiplier(cfg.quality,selectionScale);
 function terrainDraw(m,mask=0,planes=null){
@@ -72,6 +81,7 @@ function visit(tile,checked=false){
  if(!ready(tile))return;
  const m=chunks.get(tile.k),runway=runwayApproachTile(tile);
  let split=runway||(tile.size>SIZE&&tile.dist<tile.size*(m.split?2.68:2.2)*selectionReach)||(grounded&&tile.size<=SIZE&&tile.size>60&&tile.dist<({1920:900,960:550,480:320,240:150,120:125}[tile.size]||0)*[.85,1.2,1.65][cfg.groundDetail]*(tile.dist<150?1:zoomLOD)*(m.split?1.12:1)*selectionArea);
+ if(!split&&grounded&&tile.size>60&&tile.dist<=tile.size*.5+18&&onGround()&&!swim&&!photo&&requiredGroundTile(tile,lodX,lodZ))split=true;
  if(grounded&&tile.size>60&&tile.dist<650){
   let village=localVillage;if(village&&Math.abs(tile.cx-village.x)<tile.size*.5+110&&Math.abs(tile.cz-village.z)<tile.size*.5+110)split=true;
  }

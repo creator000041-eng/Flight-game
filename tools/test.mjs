@@ -246,7 +246,7 @@ const lodFrameContext={
  gl:{uniform1f:(name,value)=>{currentMask=value}},u:{lodFade:'lodFade'},
  draw:m=>events.push([m.id,currentMask]),runwayApproachTile:()=>false,
  terrainDetailReach:lodContext.terrainDetailReach,lodAreaMultiplier:lodContext.lodAreaMultiplier,currentLodScale:()=>1,swim:false,terrainLodMix:lodContext.terrainLodMix,lodTransitionBudget:lodContext.lodTransitionBudget,
- cfg:{quality:2,groundDetail:1},grounded:false,active:true,realDt:.075,tick:1,
+ cfg:{quality:2,groundDetail:1},grounded:false,onGround:()=>lodFrameContext.grounded,photo:null,lodX:10000,lodZ:10000,active:true,realDt:.075,tick:1,
  zoomLOD:1,localVillage:null,nextGroundLeaves:new Map(),groundVisible:[]
 }
 chunksLod.set(parent.k,{id:'parent'})
@@ -572,6 +572,7 @@ await import('./site-mesh-cache-test.mjs')
 await import('./site-survey-test.mjs')
 await import('./mesh-emission-benchmark.mjs')
 await import('./terrain-selection-test.mjs')
+await import('./ground-ready-test.mjs')
 await import('./landmark-variety-test.mjs')
 
 await import('./hud-refresh-test.mjs')
