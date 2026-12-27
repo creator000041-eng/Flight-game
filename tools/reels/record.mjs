@@ -1,0 +1,208 @@
+// Sunward local recorder: fixed, scoped workflow. No arbitrary command endpoint.
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pipeline } from 'node:stream/promises';
+import { Transform } from 'node:stream';
+import { assembleCapture } from './assemble.mjs';
+
+const ROOT=path.dirname(fileURLToPath(import.meta.url)), ASSETS=path.join(ROOT,'assets'), OUTPUT=path.join(ROOT,'output');
+const REELS=[
+ {slug:'01-Cinematic',gain:4.8},
+ {slug:'02-Speed',gain:3.7},
+ {slug:'03-Exploration',gain:4.1},
+];
+const W=1080,H=1920,FPS=30,FRAMES_PER_REEL=240,MAX_BYTES=256*1024*1024,MAX_CAPTURE_MS=20*60*1000;
+const nameFor=slug=>'Sunward-'+slug+'.mp4';
+function exists(p){try{return fs.statSync(p).isFile()}catch{return false}}
+function tryCommand(program,args){return spawnSync(program,args,{encoding:'utf8',windowsHide:true,timeout:12000,maxBuffer:4*1024*1024})}
+function canRun(program,args){const r=tryCommand(program,args);return r.status===0}
+function ffmpegPath(){
+ const local=path.join(ROOT,'bin',process.platform==='win32'?'ffmpeg.exe':'ffmpeg');
+ if(exists(local)&&canRun(local,['-version']))return local;
+ const p=process.platform==='win32'?'ffmpeg.exe':'ffmpeg';
+ return canRun(p,['-version'])?p:null;
+}
+function chromePath(){
+ if(process.platform==='win32'){
+  const env=process.env;
+  const candidates=[env.ProgramFiles,env['ProgramFiles(x86)'],env.LOCALAPPDATA].filter(Boolean).flatMap(x=>[path.join(x,'Google','Chrome','Application','chrome.exe'),path.join(x,'Microsoft','Edge','Application','msedge.exe')]);
+  return candidates.find(exists)||null;
+ }
+ const candidates=['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser','/opt/google/chrome/chrome'];
+ return candidates.find(p=>exists(p)&&canRun(p,['--version']))||null;
+}
+function validateAssets(){
+ for(const entry of ['capture-harness.js',...REELS.flatMap(r=>[r.slug+'.ass',r.slug+'.m4a'])]){
+  if(!exists(path.join(ASSETS,entry)))throw Error('Missing kit file: '+entry+'. Pull the complete tools/reels folder from GitHub.');
+ }
+}
+function toolInfo(){
+ validateAssets();
+ let chrome=chromePath(),ffmpeg=ffmpegPath();
+ let supportsAss=ffmpeg&&/\bass\b/.test(tryCommand(ffmpeg,['-hide_banner','-filters']).stdout||'');
+ return {chrome,ffmpeg:supportsAss?ffmpeg:null,ffmpegFound:ffmpeg,ass:supportsAss===true,node:process.version};
+}
+function execFile(file,args,options={}){
+ return new Promise((resolve,reject)=>{
+  const proc=spawn(file,args,{cwd:options.cwd??ROOT,windowsHide:true,shell:false,stdio:['ignore','pipe','pipe']});
+  let out='',err='';
+  proc.stdout.on('data',b=>{out=(out+b.toString()).slice(-24000)});
+  proc.stderr.on('data',b=>{err=(err+b.toString()).slice(-24000)});
+  proc.on('error',reject);proc.on('close',code=>code===0?resolve({out,err}):reject(Error(path.basename(file)+' exited '+code+': '+err.slice(-3500))));
+ });
+}
+async function hasNvenc(ffmpeg){
+ try{await execFile(ffmpeg,['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=black:s=128x128:r=30','-frames:v','1','-c:v','h264_nvenc','-f','null','-']);return true}catch{return false}
+}
+function ffprobePath(ffmpeg){
+ const adjacent=path.join(path.dirname(ffmpeg),process.platform==='win32'?'ffprobe.exe':'ffprobe');
+ if(path.isAbsolute(ffmpeg)&&exists(adjacent))return adjacent;
+ const bin=process.platform==='win32'?'ffprobe.exe':'ffprobe';
+ return canRun(bin,['-version'])?bin:null;
+}
+async function checkVideo(ffmpeg,file,duration,frameCount){
+ if(!exists(file)||fs.statSync(file).size<1000)throw Error('Missing or empty video: '+file);
+ const probe=ffprobePath(ffmpeg);
+ if(probe){
+  const {out}=await execFile(probe,['-v','error','-count_frames','-show_entries','stream=codec_type,width,height,nb_read_frames:format=duration','-of','json',file]);
+  const info=JSON.parse(out),video=info.streams.find(x=>x.codec_type==='video');
+  if(!video||video.width!==W||video.height!==H||Math.abs(Number(info.format.duration)-duration)>.11||Number(video.nb_read_frames)!==frameCount)throw Error('Video dimensions, duration or frame count mismatch: '+JSON.stringify(info));
+  if(duration===8&&!info.streams.some(x=>x.codec_type==='audio'))throw Error('Final reel has no audio stream');
+ }
+ await execFile(ffmpeg,['-hide_banner','-v','error','-i',file,'-f','null','-']);
+}
+export async function renderReels(ffmpeg,raw,output,logger=console.log){
+ await checkVideo(ffmpeg,raw,24,720);
+ const nvenc=await hasNvenc(ffmpeg);
+ logger('Encoder: '+(nvenc?'NVIDIA NVENC':'CPU libx264 (fallback)'));
+ let files=[];
+ for(let i=0;i<REELS.length;i++){
+  const reel=REELS[i],start=i*FRAMES_PER_REEL,end=start+FRAMES_PER_REEL,target=path.join(output,nameFor(reel.slug));
+  const partial=target+'.part.mp4';
+  const filter=`[0:v]trim=start_frame=${start}:end_frame=${end},setpts=N/(${FPS}*TB),fps=${FPS},setsar=1,eq=contrast=1.025:saturation=1.035,ass=${reel.slug}.ass[v];[1:a]volume=${reel.gain}dB,afade=t=in:st=0:d=0.10,afade=t=out:st=7.66:d=0.34[a]`;
+  let args=['-hide_banner','-loglevel','error','-y','-i',raw,'-i',path.join(ASSETS,reel.slug+'.m4a'),'-filter_complex_threads','2','-filter_complex',filter,'-map','[v]','-map','[a]','-pix_fmt','yuv420p'];
+  const tail=['-c:a','aac','-b:a','192k','-ar','48000','-t','8','-movflags','+faststart',partial];
+  logger('Editing '+reel.slug);
+  if(nvenc){
+   try{await execFile(ffmpeg,[...args,'-c:v','h264_nvenc','-preset','p4','-rc','vbr','-cq','19','-b:v','0',...tail],{cwd:ASSETS})}
+   catch(e){logger('NVENC unavailable for this clip; exporting using CPU.');await execFile(ffmpeg,[...args,'-c:v','libx264','-preset','fast','-crf','19',...tail],{cwd:ASSETS})}
+  }else await execFile(ffmpeg,[...args,'-c:v','libx264','-preset','fast','-crf','19',...tail],{cwd:ASSETS});
+  await checkVideo(ffmpeg,partial,8,240);
+  await fsp.rename(partial,target);files.push(target);
+  logger('Verified '+path.basename(target));
+ }
+ return files;
+}
+function respond(res,status,body,type='text/plain; charset=utf-8'){res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(body)}
+export async function createCaptureServer({raw,html,token,logger=console.log}){
+ let resolveUpload,rejectUpload,uploaded=false,receiving=false,origin='';
+ const result=new Promise((resolve,reject)=>{resolveUpload=resolve;rejectUpload=reject});
+ result.catch(()=>{}); // Avoid an unhandled rejection before the launcher awaits it.
+ const server=http.createServer(async(req,res)=>{
+  try{
+   const url=new URL(req.url,'http://127.0.0.1');
+   if(req.method==='GET'&&url.pathname==='/'&&url.searchParams.get('job')===token){
+    return respond(res,200,html,'text/html; charset=utf-8');
+   }
+   if(req.method==='GET'&&url.pathname==='/favicon.ico')return respond(res,204,'');
+   if(req.method!=='POST'||req.headers['x-capture-token']!==token||req.headers.origin!==origin)return respond(res,403,'Not authorized');
+   if(url.pathname==='/status'){
+    let body='';
+    for await(const c of req){body+=c.toString('utf8');if(body.length>2048){respond(res,413,'Too long');return}}
+    logger(body.replace(/[\r\n]/g,' ').slice(0,512));
+    if(/Capture error|Export failed|Capture unavailable|Encoder: /i.test(body))rejectUpload(Error(body));
+    return respond(res,200,'OK');
+   }
+   if(url.pathname!=='/upload')return respond(res,404,'Not found');
+   if(uploaded||receiving)return respond(res,409,'A capture already exists');
+   if(req.headers['content-type']!=='video/webm')return respond(res,415,'Expected WebM');
+   const length=Number(req.headers['content-length']);
+   if(Number.isFinite(length)&&(length<1024||length>MAX_BYTES))return respond(res,413,'Capture size outside limit');
+   receiving=true;let size=0;const incoming=raw+'.part';
+   try{
+    const limiter=new Transform({transform(chunk,encoding,callback){size+=chunk.length;callback(size>MAX_BYTES?Error('Capture exceeds size limit'):null,chunk)}});
+    await pipeline(req,limiter,fs.createWriteStream(incoming,{flags:'wx'}));
+    const fh=await fsp.open(incoming,'r');let header=Buffer.alloc(4);
+    try{await fh.read(header,0,4,0)}finally{await fh.close()}
+    if(size<1024||header.toString('hex')!=='1a45dfa3')throw Error('Invalid WebM header');
+    await fsp.rename(incoming,raw);uploaded=true;receiving=false;
+    respond(res,200,'Saved');resolveUpload(raw);
+   }catch(e){receiving=false;await fsp.rm(incoming,{force:true}).catch(()=>{});if(!res.headersSent)respond(res,400,'Capture save failed');rejectUpload(e)}
+  }catch(e){if(!res.headersSent)respond(res,500,'Local server error');rejectUpload(e)}
+ });
+ server.requestTimeout=MAX_CAPTURE_MS;
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+ origin='http://127.0.0.1:'+server.address().port;
+ return {server,origin,result};
+}
+async function main(){
+ if(Number(process.versions.node.split('.')[0])<20)throw Error('Node.js 20 or newer is required.');
+ const checking=process.argv.includes('--check');
+ const info=toolInfo();
+ console.log('Sunward Local Reels\nNode '+info.node+'\nBrowser: '+(info.chrome||'Chrome or Edge not found')+'\nFFmpeg: '+(info.ffmpeg||'Not found or missing ASS subtitle filter'));
+ console.log('Preparing private capture page from the current checkout…');
+ const html=await assembleCapture();
+ console.log('CAPTURE_BUILD_OK');
+ if(checking){console.log('RECORD_READY='+Boolean(info.chrome)+'; MP4_READY='+Boolean(info.ffmpeg));return}
+ if(!info.chrome)throw Error('Install Google Chrome or Microsoft Edge from its official website.');
+ await fsp.mkdir(OUTPUT,{recursive:true});
+ // New directory for every run; never overwrite existing reels.
+ const job=path.join(OUTPUT,new Date().toISOString().replace(/[:.]/g,'-')+'-'+crypto.randomBytes(3).toString('hex'));
+ await fsp.mkdir(job);
+ const statusFile=path.join(OUTPUT,'last-run.json'),logFile=path.join(job,'capture.log');
+ const writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,updated:new Date().toISOString(),...extra},null,2));
+ const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) 0[1-6]|prepar|complete|error|verified|encoder|editing|upload/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
+   if(!/Capturing|Preparing shot/.test(s)||Date.now()-(logger.last||0)>5000){console.log(s);logger.last=Date.now()}
+ }};
+ let lock=path.join(OUTPUT,'capture.lock'),lockFd;
+ try{lockFd=fs.openSync(lock,'wx');fs.writeFileSync(lockFd,String(process.pid))}catch(e){if(e.code==='EEXIST')throw Error('A capture may already be running. Check output/capture.lock and the open capture window.');throw e}
+ let browser,profile,server,timer;
+ try{
+  await writeState('recording');
+  const raw=path.join(job,'Sunward-Raw-1080p30.webm'),token=crypto.randomBytes(24).toString('hex');
+  const capture=await createCaptureServer({raw,html,token,logger});server=capture.server;
+  profile=await fsp.mkdtemp(path.join(os.tmpdir(),'Sunward-Reels-'));
+  browser=spawn(info.chrome,[`--user-data-dir=${profile}`,`--app=${capture.origin}/?job=${token}`,'--window-size=900,950','--no-first-run','--no-default-browser-check','--enable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding'],{stdio:'ignore',windowsHide:false,shell:false});
+  const browserFailed=new Promise((_,reject)=>{browser.once('error',reject);browser.once('exit',code=>reject(Error('Capture browser exited before the recording was saved (code '+code+'). Leave the dedicated window open.')))});
+  const timedOut=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Timed out waiting for the local capture. See capture.log.')),MAX_CAPTURE_MS)});
+  console.log('Recording native 1080 × 1920, 30 fps. Keep the capture window visible. Output: '+job);
+  await Promise.race([capture.result,browserFailed,timedOut]);
+  clearTimeout(timer);server.close();server.closeAllConnections?.();server=null;
+  // Only terminate the browser instance launched by this job, which has its own new profile.
+  browser.kill();browser=null;
+  await writeState('captured',{raw});
+  console.log('Saved raw gameplay: '+raw);
+  if(!info.ffmpeg){
+   await writeState('raw-only',{raw,message:'FFmpeg with ASS filter not available.'});
+   console.log('RAW CAPTURE COMPLETE. Install FFmpeg with the ASS subtitle filter or put ffmpeg.exe in tools/reels/bin, then run Finish-Reels.cmd to create MP4s without recapturing.');
+   return;
+  }
+  await writeState('editing',{raw});
+  const files=await renderReels(info.ffmpeg,raw,job,logger);
+  await writeState('complete',{files,raw});
+  console.log('SUCCESS: verified '+files.length+' MP4s in '+job);
+ }catch(e){await writeState('failed',{error:e.message});throw e}
+ finally{clearTimeout(timer);server?.close();server?.closeAllConnections?.();browser?.kill();if(lockFd!==undefined)fs.closeSync(lockFd);await fsp.rm(lock,{force:true});if(profile){try{await fsp.rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:300})}catch{/* Browser may still be shutting down; temporary profile is isolated. */}}}
+}
+async function finishExisting(){
+ const info=toolInfo();if(!info.ffmpeg)throw Error('FFmpeg with ASS filters was not found.');
+ const statePath=path.join(OUTPUT,'last-run.json');
+ const state=JSON.parse(await fsp.readFile(statePath,'utf8'));
+ const job=path.resolve(state.job),relative=path.relative(OUTPUT,job);
+ if(!relative||relative.startsWith('..')||path.isAbsolute(relative))throw Error('Invalid job directory');
+ const raw=path.join(job,'Sunward-Raw-1080p30.webm');
+ if(!exists(raw))throw Error('No completed raw capture in latest job');
+ if(REELS.some(r=>exists(path.join(job,nameFor(r.slug)))))throw Error('Existing finished MP4s present; keep them and run a fresh batch instead of overwriting.');
+ const lock=path.join(OUTPUT,'capture.lock');let fd;
+ try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const files=await renderReels(info.ffmpeg,raw,job);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
+ finally{if(fd!==undefined){fs.closeSync(fd);await fsp.rm(lock,{force:true})}}
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
+ try{if(process.argv.includes('--finish'))await finishExisting();else await main()}catch(e){console.error('SUNWARD ERROR: '+e.message);process.exitCode=1}
+}
