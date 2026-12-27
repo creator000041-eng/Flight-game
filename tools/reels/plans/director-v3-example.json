@@ -1,0 +1,445 @@
+{
+  "version": 3,
+  "id": "batch-07-action-first",
+  "concept": "Fast canyon flight, a downhill forest jump, and real underwater chart-case recovery.",
+  "reels": [
+    {
+      "title": "Thread the Gorge",
+      "music": "speed",
+      "shots": [
+        {
+          "label": "Into the canyon",
+          "seconds": 3,
+          "mode": "flight",
+          "to": [
+            145650,
+            32,
+            -209250
+          ],
+          "altitudeMode": "clearance",
+          "hour": 15.9,
+          "endHour": 15.9,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0.24,
+          "speed": 410,
+          "cameraFrom": {
+            "side": 4,
+            "behind": 21,
+            "above": 5,
+            "ahead": 36,
+            "lookSide": 0,
+            "lookHeight": -2,
+            "focal": 0.86
+          },
+          "cameraTo": {
+            "side": 7,
+            "behind": 19,
+            "above": 4,
+            "ahead": 40,
+            "lookSide": 0,
+            "lookHeight": -3,
+            "focal": 0.89
+          },
+          "action": "none",
+          "from": [
+            145400,
+            52,
+            -210000
+          ]
+        },
+        {
+          "label": "Low bank between the ridges",
+          "seconds": 4,
+          "mode": "flight",
+          "to": [
+            145810,
+            36,
+            -208250
+          ],
+          "altitudeMode": "clearance",
+          "hour": 15.9,
+          "endHour": 15.9,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": -0.32,
+          "speed": 450,
+          "cameraFrom": {
+            "side": -10,
+            "behind": 22,
+            "above": 5,
+            "ahead": 28,
+            "lookSide": 1,
+            "lookHeight": -1,
+            "focal": 0.87
+          },
+          "cameraTo": {
+            "side": -4,
+            "behind": 21,
+            "above": 6,
+            "ahead": 36,
+            "lookSide": 0,
+            "lookHeight": -1,
+            "focal": 0.92
+          },
+          "action": "none",
+          "from": [
+            145650,
+            34,
+            -209250
+          ]
+        },
+        {
+          "label": "Burst out of the valley",
+          "seconds": 5,
+          "mode": "flight",
+          "to": [
+            146250,
+            165,
+            -206000
+          ],
+          "altitudeMode": "clearance",
+          "hour": 15.9,
+          "endHour": 15.9,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0.18,
+          "speed": 460,
+          "cameraFrom": {
+            "side": 6,
+            "behind": 18,
+            "above": 4,
+            "ahead": 32,
+            "lookSide": 0,
+            "lookHeight": -1,
+            "focal": 0.88
+          },
+          "cameraTo": {
+            "side": 5,
+            "behind": 34,
+            "above": 11,
+            "ahead": 50,
+            "lookSide": 0,
+            "lookHeight": 20,
+            "focal": 0.82
+          },
+          "action": "none",
+          "from": [
+            145810,
+            34,
+            -208250
+          ]
+        }
+      ],
+      "captions": [
+        {
+          "start": 0,
+          "end": 2.4,
+          "style": "Hook",
+          "text": "How low can I fly?"
+        },
+        {
+          "start": 10.3,
+          "end": 12,
+          "style": "Brand",
+          "text": "SUNWARD"
+        }
+      ]
+    },
+    {
+      "title": "Forest Descent",
+      "music": "speed",
+      "shots": [
+        {
+          "label": "Fast forest run",
+          "seconds": 3,
+          "mode": "bike",
+          "to": [
+            7518,
+            0,
+            8465
+          ],
+          "altitudeMode": "ground",
+          "hour": 14.2,
+          "endHour": 14.2,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0.05,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.03,
+            "ahead": 11,
+            "lookSide": 0,
+            "lookHeight": -6.4,
+            "focal": 0.86
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.03,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": -6.4,
+            "focal": 0.86
+          },
+          "action": "none",
+          "from": [
+            7518,
+            0,
+            8487
+          ]
+        },
+        {
+          "label": "Downhill launch and landing",
+          "seconds": 5,
+          "mode": "bike",
+          "to": [
+            7518,
+            0,
+            8412
+          ],
+          "altitudeMode": "ground",
+          "hour": 14.2,
+          "endHour": 14.2,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0.04,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.04,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": -5.4,
+            "focal": 0.88
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.04,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": -5.4,
+            "focal": 0.88
+          },
+          "action": "bike-jump",
+          "from": [
+            7518,
+            0,
+            8465
+          ]
+        },
+        {
+          "label": "Rush between the evergreens",
+          "seconds": 3,
+          "mode": "bike",
+          "to": [
+            7580,
+            0,
+            8352
+          ],
+          "altitudeMode": "ground",
+          "hour": 14.2,
+          "endHour": 14.2,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": -0.04,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.06,
+            "ahead": 11,
+            "lookSide": 0,
+            "lookHeight": -5.6,
+            "focal": 0.84
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.06,
+            "ahead": 11,
+            "lookSide": 0,
+            "lookHeight": -5,
+            "focal": 0.88
+          },
+          "action": "none",
+          "from": [
+            7600,
+            0,
+            8427
+          ]
+        }
+      ],
+      "captions": [
+        {
+          "start": 0,
+          "end": 2.5,
+          "style": "Hook",
+          "text": "This flight game has bikes."
+        },
+        {
+          "start": 8.3,
+          "end": 10.7,
+          "style": "Hook",
+          "text": "No roads needed."
+        }
+      ]
+    },
+    {
+      "title": "The Sunken Signal",
+      "music": "exploration",
+      "shots": [
+        {
+          "label": "Dive straight toward the silhouette",
+          "seconds": 4,
+          "mode": "swim",
+          "to": [
+            60000,
+            4.1,
+            -254734
+          ],
+          "altitudeMode": "depth",
+          "hour": 13,
+          "endHour": 13,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": -0.6,
+            "focal": 0.9
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 9,
+            "lookSide": 0,
+            "lookHeight": -0.5,
+            "focal": 1.04
+          },
+          "action": "none",
+          "from": [
+            60000,
+            2.2,
+            -254750
+          ]
+        },
+        {
+          "label": "Reveal the orange chart case",
+          "seconds": 3,
+          "mode": "swim",
+          "to": [
+            60000,
+            4.8,
+            -254728
+          ],
+          "altitudeMode": "depth",
+          "hour": 13,
+          "endHour": 13,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 7,
+            "lookSide": 0,
+            "lookHeight": -0.4,
+            "focal": 1.04
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 5,
+            "lookSide": 0,
+            "lookHeight": -0.55,
+            "focal": 1.12
+          },
+          "action": "none",
+          "from": [
+            60000,
+            4.2,
+            -254734
+          ]
+        },
+        {
+          "label": "Recover the actual chart case",
+          "seconds": 4,
+          "mode": "swim",
+          "to": [
+            60000,
+            4.8,
+            -254727.5
+          ],
+          "altitudeMode": "depth",
+          "hour": 13,
+          "endHour": 13,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 2.5,
+            "lookSide": 0,
+            "lookHeight": -0.65,
+            "focal": 1.03
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 2.5,
+            "lookSide": 0,
+            "lookHeight": -0.1,
+            "focal": 1.17
+          },
+          "action": "wreck-salvage",
+          "from": [
+            60000,
+            4.8,
+            -254727.5
+          ]
+        }
+      ],
+      "captions": [
+        {
+          "start": 0,
+          "end": 2.4,
+          "style": "Hook",
+          "text": "I found something underwater."
+        },
+        {
+          "start": 9,
+          "end": 11,
+          "style": "Hook",
+          "text": "Chart case recovered."
+        }
+      ]
+    }
+  ]
+}

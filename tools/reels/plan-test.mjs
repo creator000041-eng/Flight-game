@@ -107,6 +107,34 @@ assert(adapter[3].mode==='walk'&&!adapter[3].riding&&!adapter[3].ship);
 assert(adapter[4].riding&&adapter[4].weather==='Rain'&&!adapter[4].ship);
 assert(adapter[8].swim&&!adapter[8].riding&&!adapter[8].ship);
 console.log('PASS: real solar updater, flight/park/walk/bike/swim state, rain, and lens adapter.');
+// Version three adds only explicit, scoped actions. Keep a fixed example
+// independent of future changes to the remotely selected creative plan.
+const actionPlan=await readPlan(path.join(dir,'plans','director-v3-example.json'));
+const actionSpec=captureForPlan(actionPlan);
+assert.deepEqual(actionSpec.durations,[12,11,11]);
+for(const mutate of [
+ p=>p.reels[0].shots[0].action='execute',
+ p=>p.reels[0].shots[0].action='bike-jump',
+ p=>p.reels[1].shots[1].seconds=2,
+ p=>p.reels[2].shots[2].action='bike-jump',
+ p=>delete p.reels[2].shots[2].action
+]){
+ const candidate=structuredClone(actionPlan);mutate(candidate);
+ assert.throws(()=>validatePlan(candidate),/Invalid reel plan/);
+}
+const motion=vm.runInNewContext(terrain+'\n'+harness+'\n'+
+ `capScenes.map(s=>{const a=Array.from({length:101},(_,i)=>capPose(s,i/100));return {action:s.action,peak:Math.max(...a.map(v=>v.lift)),landed:!a.at(-1).airborne,actionT:a.at(-1).actionT,initialT:a[0].actionT}})`,
+ {document:{getElementById:()=>null},CAP_PLAN:actionPlan,CAP_FPS:actionSpec.fps,CAP_TOTAL:batchFrames(actionSpec)},{timeout:25000});
+const jump=motion.find(s=>s.action==='bike-jump'),salvage=motion.find(s=>s.action==='wreck-salvage');
+assert(jump.peak>5&&jump.peak<12&&jump.landed);
+assert.equal(salvage.initialT,0);assert.equal(salvage.actionT,1);
+const actionAdapter=vm.runInNewContext(terrain+'\n'+weatherPrelude+'\n'+weather+'\n'+stateHarness+'\n'+
+ `capScenes.flatMap((s,i)=>s.action==='none'?[]:[.0,.45,1].map(u=>{capScene=i;capState='record';capIndex=Math.round(u*(s.frames-1));captureBeforeFrame();return {action:s.action,lift:ride.lift,air:ride.air,fieldAction,capState}}))`,
+ {document:{getElementById:()=>({})},CAP_PLAN:actionPlan,CAP_FPS:actionSpec.fps,CAP_TOTAL:batchFrames(actionSpec),location:{search:''},URLSearchParams,performance:{now:()=>2000},fetch:async()=>({})},{timeout:25000});
+assert(actionAdapter.every(a=>a.capState==='record'));
+assert(actionAdapter[1].air===1&&actionAdapter[1].lift>3&&actionAdapter[2].air===0);
+assert.equal(actionAdapter[3].fieldAction.t,0);assert.equal(actionAdapter[5].fieldAction.kind,'salvage');assert.equal(actionAdapter[5].fieldAction.job.offset,0);assert.equal(actionAdapter[5].fieldAction.t,1);
+console.log('PASS: scoped jump and chart case actions, ballistic trajectory and actual renderer state adapter.');
 const html=await assembleCapture(latest);assert(html.includes('CAP_TOTAL='+batchFrames(captureForPlan(latest))));assert(html.includes(latest.id));
 const oldHtml=await assembleCapture(old);assert(oldHtml.includes('CAP_TOTAL=3600'));
 console.log('PASS: plan validation, native frame offsets, sampled terrain and camera clearances, custom ASS captions and current standalone build.');

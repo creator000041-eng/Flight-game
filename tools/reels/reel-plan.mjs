@@ -38,8 +38,8 @@ function camera(c,at,legacy){
 }
 export function validatePlan(plan){
  exact(plan,['version','id','concept','reels'],'plan');
- if(![1,2].includes(plan.version))bad('version','unsupported schema');
- const legacy=plan.version===1;
+ if(![1,2,3].includes(plan.version))bad('version','unsupported schema');
+ const legacy=plan.version===1,actions=plan.version===3;
  text(plan.id,64,'id',/^[a-z0-9][a-z0-9-]*$/);
  text(plan.concept,100,'concept');if(!Array.isArray(plan.reels)||(legacy?plan.reels.length!==spec.reels:plan.reels.length<1||plan.reels.length>5))bad('reels',legacy?'exactly three reels required':'one to five reels required');
  const titles=new Set();let batchDuration=0;
@@ -53,10 +53,15 @@ export function validatePlan(plan){
   let duration=0;
   for(let j=0;j<r.shots.length;j++){
    const s=r.shots[j],a=at+'.shots['+j+']';
-   exact(s,legacy?['label','seconds','from','to','altitudeMode','clock','roll','speed','cameraFrom','cameraTo']:['label','seconds','mode','from','to','altitudeMode','hour','endHour','heading','weather','weatherStrength','roll','speed','cameraFrom','cameraTo'],a);
+   exact(s,legacy?['label','seconds','from','to','altitudeMode','clock','roll','speed','cameraFrom','cameraTo']:['label','seconds','mode','from','to','altitudeMode','hour','endHour','heading','weather','weatherStrength','roll','speed','cameraFrom','cameraTo',...(actions?['action']:[])],a);
    text(s.label,60,a+'.label');num(s.seconds,legacy?4:2,legacy?12:45,a+'.seconds');if(!Number.isInteger(s.seconds))bad(a+'.seconds','whole seconds required');duration+=s.seconds;
    const mode=legacy?'flight':s.mode;
    if(!['flight','walk','bike','swim','landed','scenic'].includes(mode))bad(a+'.mode','unknown gameplay mode');
+   if(actions){
+    if(!['none','bike-jump','wreck-salvage'].includes(s.action))bad(a+'.action','unknown directed action');
+    if(s.action==='bike-jump'&&(mode!=='bike'||s.seconds<4))bad(a+'.action','a bike jump needs a bike shot of at least four seconds');
+    if(s.action==='wreck-salvage'&&(mode!=='swim'||s.seconds<3))bad(a+'.action','a salvage shot needs at least three seconds underwater');
+   }
    const altModes=mode==='swim'?['depth']:['walk','bike','landed'].includes(mode)?['ground']:['absolute','clearance'];
    if(!altModes.includes(s.altitudeMode))bad(a+'.altitudeMode','altitude mode incompatible with gameplay mode');
    xyz(s.from,s.altitudeMode,a+'.from');xyz(s.to,s.altitudeMode,a+'.to');

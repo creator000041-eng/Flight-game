@@ -32,6 +32,36 @@ function capPose(shot,u,surface=capSurface){
   if(seabed>-2.5||seabed<-55||-alt<seabed+.65)throw Error('Dive route outside safe ocean depth: '+shot.label);
   y=-alt;
  }else y=shot.altitudeMode==='clearance'?base+alt:Math.max(alt,base+15);
+ // Staged ballistic trajectory: same initial impulse and gravity as bikeKick
+ // and bikeJumpStep. Find the first contact against the directed terrain
+ // path, so a short uphill contact never causes a second accidental launch.
+ let lift=0,airborne=false;
+ if(shot.action==='bike-jump'){
+  const launch=.55,elapsed=u*shot.seconds-launch;
+  if(elapsed>0){
+   const start=launch/shot.seconds;
+   const xx=capLerp(shot.from[0],shot.to[0],start),zz=capLerp(shot.from[2],shot.to[2],start);
+   const origin=capSurface(xx,zz);
+   const grade=Math.atan2(capSurface(xx+dx*.65,zz+dz*.65)-capSurface(xx-dx*.65,zz-dz*.65),1.3);
+   const impulse=5.65*Math.cos(Math.max(0,Math.min(1.5,-grade)));
+   const heightAt=t=>{
+    const f=(launch+t)/shot.seconds;
+    return origin+impulse*t-4.905*t*t-capSurface(capLerp(shot.from[0],shot.to[0],f),capLerp(shot.from[2],shot.to[2],f));
+   };
+   // Use deterministic terrain for the contact search, not transient LOD state.
+   // Sample the analytic trajectory from launch to the current frame.
+   airborne=true;
+   for(let t=1/30;t<elapsed;t+=1/30)if(heightAt(t)<=0){airborne=false;break;}
+   lift=airborne?Math.max(0,heightAt(elapsed)):0;airborne=lift>.001;
+   y+=lift;
+  }
+ }
+ let actionT=0;
+ if(shot.action==='wreck-salvage'){
+  const site=stations.wreck,tx=site.x,tz=site.z+170,ty=naturalHeight(tx,tz)+1.3;
+  if(Math.hypot(x-tx,z-tz)>2.8||Math.abs(y-ty)>1.7)throw Error('Salvage action must remain beside the actual chart case: '+shot.label);
+  actionT=capEase(Math.max(0,Math.min(1,(u*shot.seconds-.3)/1.45)));
+ }
  const v=capEase(u),c0=shot.cameraFrom,c1=shot.cameraTo;
  const param=key=>capLerp(c0[key],c1[key],v);
  const stride=travel*u,step=m==='walk'?stride*2*Math.PI/1.8:0;
@@ -48,7 +78,7 @@ function capPose(shot,u,surface=capSurface){
  if(Math.hypot(look[0]-cx,look[1]-cy,look[2]-cz)<.15)throw Error('Camera has no look direction: '+shot.label);
  const phase=shot.hour===undefined?shot.clock:((capLerp(shot.hour,shot.endHour,u)/24)%1+1)%1;
  const grade=m==='bike'?Math.atan2(surface(x+dx*.65,z+dz*.65)-surface(x-dx*.65,z-dz*.65),1.3):0;
- return {p:[x,y,z],base,yaw,grade,stride,travel,mode:m,phase,roll:shot.roll*Math.sin(u*Math.PI),cam:[cx,cy,cz],look,focal:param('focal')};
+ return {p:[x,y,z],base,yaw,grade,stride,travel,mode:m,phase,lift,airborne,actionT,roll:shot.roll*Math.sin(u*Math.PI),cam:[cx,cy,cz],look,focal:param('focal')};
 }
 let capOffset=0,capNumber=0;
 const capScenes=CAP_PLAN.reels.flatMap(reel=>reel.shots.map(shot=>{
@@ -58,13 +88,13 @@ const capScenes=CAP_PLAN.reels.flatMap(reel=>reel.shots.map(shot=>{
 }));
 if(capOffset!==CAP_TOTAL)throw Error('Capture plan does not match the expected batch frame count');
 const captureToken=new URLSearchParams(location.search).get('job')||'';
-let lastReport=0,warmTime=0,capLastScene=-1,capCurrent=null;
+let lastReport=0,warmTime=0,capLastScene=-1,capCurrent=null,capCollisionFrames=0,capWarned=false;
 function captureDirected(){return capCurrent!==null}
 function captureDrawShip(){return !capCurrent||["flight","landed"].includes(capCurrent.mode)}
 function captureLockLens(){if(capCurrent)viewFocal=capCurrent.focal}
 function capStatus(s){
  capLabel.textContent=s;
- if(performance.now()-lastReport>1500||/error|complete|failed|unavailable|^Ready |^Shot /i.test(s)){
+ if(performance.now()-lastReport>1500||/error|complete|failed|unavailable|^Ready |^Shot |^Review warning /i.test(s)){
   lastReport=performance.now();
   fetch('/status',{method:'POST',headers:{'X-Capture-Token':captureToken,'Content-Type':'text/plain'},body:s.slice(0,512)}).catch(()=>{});
  }
@@ -77,7 +107,7 @@ function captureBeforeFrame(){
  const nextMode=s.mode||'flight',nextGround=['walk','bike','swim','landed'].includes(nextMode);
  if(capLastScene!==capScene){
   if(capCurrent&&onGround()&&!nextGround)clearGroundScenery();
-  capLastScene=capScene;groundReveal=0;clearLocalParticles();clearWeatherParticles();
+  capLastScene=capScene;capCollisionFrames=0;capWarned=false;groundReveal=0;clearLocalParticles();clearWeatherParticles();
   park=null;landing=null;launch=null;tumble=null;fieldAction=null;
   for(const k in ride)ride[k]=0;
   walkVX=walkVZ=walkPhase=walkBob=walkSway=landingBob=jumpHeight=jumpVelocity=0;
@@ -98,8 +128,11 @@ function captureBeforeFrame(){
  speed=nextMode==='flight'?s.speed:0;target=speed;viewFocal=v.focal;cockpit=false;keys={};
  if(riding){
   ride.base=v.base;ride.grade=v.grade;ride.bank=v.roll;ride.crank=v.stride*.42;
-  bikeSpin=v.stride/.34;bikeSpeed=v.travel/s.seconds;ride.clock=u*s.seconds;
+  bikeSpin=v.stride/.34;bikeSpeed=v.travel/s.seconds;ride.clock=u*s.seconds;ride.lift=v.lift;ride.air=Number(v.airborne);ride.tilt=v.airborne?.16:0;
  }else bikeSpeed=0;
+ // The real chart-case rendering animation uses fieldAction.t; photo mode
+ // keeps campaign progression inactive. No save, unlock or mission is changed.
+ fieldAction=s.action==='wreck-salvage'?{kind:'salvage',job:{site:'wreck',type:'dive',offset:0},t:v.actionT,seconds:1.45}:null;
  expedition.clock=v.phase;expDay=true;
  const strength=s.weatherStrength||0;expWeather=strength>0;
  worldWeather={kind:s.weather||'Clear',strength,storm:s.weather==='Thunderstorm'?strength:0};
@@ -118,6 +151,14 @@ function captureAfterFrame(){
  }
  if(capState!=='record'||!capEncoder)return;
  if(capEncoder.encodeQueueSize>4)return;
+ // Inspect the real streamed collision geometry after it has drawn, not an
+ // approximate foliage guess. Preserve footage and flag persistent contacts.
+ if(!capWarned&&capCurrent){
+  const v=capCurrent,m=v.mode;
+  const hit=m==='swim'?wreckBlocked(...v.p):['bike','walk'].includes(m)&&groundReady()&&groundBlocked(v.p[0],v.p[2],false,v.base+v.lift,false);
+  capCollisionFrames=hit?capCollisionFrames+1:0;
+  if(capCollisionFrames>=4){capWarned=true;capStatus('Review warning '+capScenes[capScene].label+': possible path collision with streamed world geometry');}
+ }
  try{
   const scene=capScenes[capScene],n=scene.firstFrame+capIndex,ts=Math.round(n*1000000/CAP_FPS),duration=Math.round((n+1)*1000000/CAP_FPS)-ts;
   const frame=new VideoFrame(c,{timestamp:ts,duration});
@@ -168,7 +209,7 @@ async function startCapture(){
  }catch(e){capState='error';capStatus('Capture unavailable: '+e.message)}
 }
 // Initialize the separate portrait preview and hide the player HUD.
-Object.assign(cfg,presets.Balanced,{view:35,near:2.4,far:1.1,density:2,effects:0,groundTextures:3,adaptive:0,groundDetail:2,groundPlants:3,groundClouds:1,groundFps:120,clouds:1});
+Object.assign(cfg,presets.High,{view:55,near:3.4,far:1.4,density:3,effects:0,groundTextures:3,adaptive:0,groundDetail:2,groundPlants:3,groundClouds:1,groundFps:120,clouds:1});
 begun=true;active=true;guideOn=false;routeState.active=false;recordingMode=true;musicEnabled=0;expWeather=false;menu.style.display='none';document.body.classList.add('playing','recording');document.querySelector('#hud').style.display='none';
 document.querySelector('#captureStart').onclick=startCapture;
 document.querySelectorAll('[data-cap-scene]').forEach(el=>el.onclick=()=>{if(capState==='warm'||capState==='record'||capState==='finishing')return;active=true;capChoose(Number(el.dataset.capScene))});

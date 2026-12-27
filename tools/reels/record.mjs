@@ -113,6 +113,35 @@ async function checkVideo(ffmpeg,file,spec,duration,frameCount,requireAudio=fals
  }
  await execFile(ffmpeg,['-hide_banner','-v','error','-i',file,'-f','null','-']);
 }
+// Technical QC is independent of creative approval. One visual sheet per
+// reel shows the first frame and then one frame per second, left to right.
+// Flag rather than delete suspicious takes; a dark or still scene can be intentional.
+export async function reviewReels(ffmpeg,files,output,spec,plan,logger=console.log,runtimeWarnings=[]){
+ const folder=path.join(output,'Source','Review');
+ await fsp.mkdir(folder,{recursive:true});
+ const results=[];
+ for(let i=0;i<files.length;i++){
+  const seconds=reelSeconds(spec,i),rows=Math.ceil(seconds/4),sheet='Review '+String(i+1).padStart(2,'0')+'.jpg';
+  const warnings=[];
+  try{
+   const filter='scale=180:320,blackdetect=d=0.25:pix_th=0.07:pic_th=0.98,freezedetect=n=-55dB:d=1.25,select=not(mod(n\\,'+spec.fps+')),signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-,tile=4x'+rows+':padding=4:margin=4:color=black';
+   const {out,err}=await execFile(ffmpeg,['-hide_banner','-loglevel','info','-y','-i',files[i],'-an','-vf',filter,'-frames:v','1','-q:v','3',path.join(folder,sheet)]);
+   const levels=[...out.matchAll(/lavfi\.signalstats\.YAVG=([\d.]+)/g)].map(m=>Number(m[1]));
+   const darkness=levels.filter(y=>y<45).length,bright=levels.filter(y=>y>225).length;
+   if(!exists(path.join(folder,sheet))||levels.length<seconds-1)warnings.push('Incomplete sampled review');
+   if(darkness>0)warnings.push(darkness+' of '+levels.length+' sampled frames have very low average luminance');
+   if(bright>0)warnings.push(bright+' sampled frames are unusually bright');
+   if(/black_start:/.test(err))warnings.push('Possible near-black interval');
+   if(/freeze_start:/.test(err))warnings.push('Possible frozen or very still interval over 1.25 seconds');
+   results.push({file:path.basename(files[i]),seconds,sheet,sampledFrames:levels.length,meanLuma:levels.map(v=>Math.round(v)),warnings});
+  }catch(e){warnings.push('Review generation failed: '+e.message.slice(0,250));results.push({file:path.basename(files[i]),seconds,sheet:null,warnings})}
+ }
+ const report={planId:plan?.id??null,status:(runtimeWarnings.length||results.some(r=>r.warnings.length))?'technical-review-required':'visual-review-required',description:'MP4 decode/spec checks passed. Technical flags are not creative judgments. Review the contact sheets or full clips for terrain, composition, cut continuity, story, audio and believable motion before posting.',sampleIntervalSeconds:1,sampleOrder:'left to right, top to bottom',runtimeWarnings,reels:results};
+ await fsp.writeFile(path.join(folder,'Quality Review.json'),JSON.stringify(report,null,2)+'\n');
+ for(const r of results)logger('Review '+r.file+': '+(r.warnings.length?r.warnings.join('; '):'no automatic warning; visual review still required'));
+ logger('Review sheets and report: '+folder);
+ return {folder,status:report.status,warnings:[...runtimeWarnings,...results.flatMap(r=>r.warnings)]};
+}
 export async function renderReels(ffmpeg,raw,output,logger=console.log,spec=current,plan=null){
  const fps=spec.fps;
  const reels=spec.version>=3?plannedEdits(plan):REELS;
@@ -227,7 +256,8 @@ async function main(){
  await fsp.writeFile(path.join(sourceDir,'Reel Plan.json'),JSON.stringify(plan,null,2)+'\n');
  const statusFile=path.join(OUTPUT,'last-run.json'),logFile=path.join(sourceDir,'Recording Log.txt');
  writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,captureVersion:spec.version,planId:plan.id,updated:new Date().toISOString(),...extra},null,2));
- const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) \d{2}|actual clock|^Shot |prepar|complete|error|verified|encoder|editing|upload|recorder window/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
+ const runtimeWarnings=[];
+ const logger=s=>{if(/^Review warning /.test(s))runtimeWarnings.push(s);fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) \d{2}|actual clock|^Shot |prepar|complete|error|verified|encoder|editing|upload|recorder window|^Review /i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
    if(!/Capturing|Preparing shot/.test(s)||Date.now()-(logger.last||0)>5000){console.log(s);logger.last=Date.now()}
  }};
   await writeState('recording');
@@ -252,7 +282,8 @@ async function main(){
   }
   await writeState('editing',{raw});
   const files=await renderReels(info.ffmpeg,raw,job,logger,spec,plan);
-  await writeState('complete',{files,raw});
+  const review=await reviewReels(info.ffmpeg,files,job,spec,plan,logger,runtimeWarnings);
+  await writeState('complete',{files,raw,review});
   console.log('SUCCESS: verified '+files.length+' MP4s in '+job);
  }catch(e){if(writeState)await writeState('failed',{error:e.message});throw e}
  finally{clearTimeout(timer);focusProcess?.kill();server?.close();server?.closeAllConnections?.();browser?.kill();if(lockFd!==undefined)fs.closeSync(lockFd);await fsp.rm(lock,{force:true});if(profile){try{await fsp.rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:300})}catch{/* Browser may still be shutting down; temporary profile is isolated. */}}}
@@ -267,7 +298,7 @@ async function finishExisting(){
  if(!raw)throw Error('No completed raw capture in latest job');
  if((await fsp.readdir(job)).some(f=>/\.mp4$/i.test(f)&&!f.endsWith('.part.mp4')))throw Error('Existing finished MP4s present; keep them and run a fresh batch instead of overwriting.');
  const lock=path.join(OUTPUT,'capture.lock');let fd;
- try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const plan=state.captureVersion>=3?await readPlan(path.join(job,'Source','Reel Plan.json')):null;const spec=captureVersion(state.captureVersion,plan);const files=await renderReels(info.ffmpeg,raw,job,console.log,spec,plan);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,captureVersion:spec.version,planId:plan?.id,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
+ try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const plan=state.captureVersion>=3?await readPlan(path.join(job,'Source','Reel Plan.json')):null;const spec=captureVersion(state.captureVersion,plan);const files=await renderReels(info.ffmpeg,raw,job,console.log,spec,plan);const review=await reviewReels(info.ffmpeg,files,job,spec,plan,console.log);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,review,captureVersion:spec.version,planId:plan?.id,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
  finally{if(fd!==undefined){fs.closeSync(fd);await fsp.rm(lock,{force:true})}}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){

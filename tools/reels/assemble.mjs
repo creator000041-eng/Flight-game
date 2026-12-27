@@ -40,7 +40,7 @@ export async function assembleCapture(plan){
   const manifest=JSON.parse(await fs.readFile(path.join(staging,'src/manifest.json'),'utf8'));
   const terrain=(await Promise.all(manifest.terrain.filter(p=>p!=='workers/terrain').map(p=>fs.readFile(path.join(staging,'src',p+'.js'),'utf8')))).join('\n');
   runInNewContext(terrain+'\n'+constants+source.split('const captureToken=')[0]+
-   '\nfor(const s of capScenes){for(let i=0;i<=24;i++)capPose(s,i/24);}',
+   '\nfor(const s of capScenes){const poses=Array.from({length:49},(_,i)=>capPose(s,i/48));if(s.action==="bike-jump"&&(Math.max(...poses.map(v=>v.lift))<.35||Math.max(...poses.map(v=>v.lift))>25||poses.at(-1).airborne))throw Error("Bike jump needs a visible arc and safe landing before the cut: "+s.label);}',
    {document:{getElementById:()=>null}},{timeout:30000,filename:'capture-route-preflight.js'});
 
   if(/<\/script/i.test(harness))throw Error('Unsafe inline capture script');
