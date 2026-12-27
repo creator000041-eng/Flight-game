@@ -46,9 +46,13 @@ SCENES = [
 # Lives in the temporary intercepted script only. The production frame, draw
 # routines, WebGL shaders, streaming workers and physics are the actual game.
 HOOK = r"""
-let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0;
+let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0,auditTownPatches=0;
 const auditTownGeometry=townGeometry;
 townGeometry=function(...args){if(auditState&&args[1])auditTownBuilds++;return auditTownGeometry(...args);};
+if(typeof refreshTownFootingMesh==='function'){
+ const original=refreshTownFootingMesh;
+ refreshTownFootingMesh=function(...args){const done=original(...args);if(auditState&&done)auditTownPatches++;return done;};
+}
 const auditCount=(mode,count)=>{
  auditDraws++;
  if(mode===gl.TRIANGLES)auditTriangles+=Math.floor(count/3);
@@ -77,7 +81,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   siteSurvey:typeof siteSurveyStats!=='undefined'?{...siteSurveyStats,pending:!!siteSurveyPending}:null,
   siteCache:typeof siteMeshStats!=='undefined'?{...siteMeshStats,bytes:siteMeshBytes,entries:siteMeshCache.size,lumenActive:townMeshes.has('lumen')}:null,
   landmarkDraws:[...landmarkMeshes.keys()],
-  townFooting:{builds:auditTownBuilds,active:[...townMeshes].filter(([_,e])=>e.mesh.footingCells).map(([id,e])=>({id,cells:e.mesh.footingCells.length,current:e.footing===townGroundKey(e.mesh.footingCells)}))},
+  townFooting:{builds:auditTownBuilds,patches:auditTownPatches,active:[...townMeshes].filter(([_,e])=>e.mesh.footingCells).map(([id,e])=>({id,cells:e.mesh.footingCells.length,current:e.footing===townGroundKey(e.mesh.footingCells)}))},
   meshBytes,seamStats:typeof seamStats!=='undefined'?{...seamStats}:null,frameMs:a.previous===null?null:t-a.previous,submitMs:now-auditFrameStart,
   lighting:worldLight,day:expedition.clock,weather:worldWeather.kind,
  };

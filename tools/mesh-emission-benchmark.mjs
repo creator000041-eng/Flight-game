@@ -118,9 +118,14 @@ vm.runInContext(`
  }
  const s=towns[0],townList=[s],townMeshes=new Map();
  let pos=[s.x,s.y+1.72,s.z],swim=false,sceneryZoom=1,lastTownBuild=-Infinity;
- const cfg={groundView:15,groundRange:650},gl={deleteBuffer(m){assert.ok(!m.freed);m.freed=true}},draw=()=>{};
+ let bound=null,patchBytes=0,patchCalls=0,fullBytes=0;
+ const cfg={groundView:15,groundRange:650},gl={
+  ARRAY_BUFFER:1,deleteBuffer(m){assert.ok(!m.freed);m.freed=true;},
+  bindBuffer(_,m){assert.ok(!m.freed);bound=m;},
+  bufferSubData(_,offset,data){assert.ok(!bound.freed&&offset%4===0&&offset+data.byteLength<=bound.data.byteLength);bound.data.set(data,offset/4);patchBytes+=data.byteLength;patchCalls++;}
+ },draw=()=>{};
  drawCascade=()=>{};
- const originalMesh=mesh;mesh=a=>({...originalMesh(a),b:{freed:false}});
+ const originalMesh=mesh;mesh=a=>{const m=originalMesh(a);fullBytes+=m.data.byteLength;return {...m,b:{data:m.data,freed:false}}};
  const center=Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60';
  const terrainFixture=(key,h,segments=2)=>{
   const [i,j,size]=key.split(',').map(Number);
@@ -134,21 +139,52 @@ vm.runInContext(`
  terrainFixture('0,0,60',100);drawTowns(400,true);assert.equal(townMeshes.get(s.id),first);
  // A coarse mesh under an exterior point changes the actual footing.
  terrainFixture(outer[1],s.y-14);for(let i=0;i<8;i++)drawTowns(600+i*20,true);const coarse=townMeshes.get(s.id);
- assert.notEqual(coarse,first);assert.ok(first.mesh.b.freed);
+ assert.equal(coarse,first);assert.ok(!first.mesh.b.freed);const coarseData=coarse.mesh.data.slice(),coarseSig=coarse.footing;
  // Neighbor fine mesh advances without central tile ever changing.
  terrainFixture(outer[0],s.y-7,60);for(let i=0;i<8;i++)drawTowns(800+i*20,true);const fine=townMeshes.get(s.id);
- assert.notEqual(fine,coarse);assert.ok(coarse.mesh.b.freed);
- assert.notDeepEqual(fine.mesh.data,coarse.mesh.data,'actual foundation or path surface changes');
+ assert.equal(fine,coarse);assert.ok(!coarse.mesh.b.freed);
+ assert.notDeepEqual(fine.mesh.data,coarseData,'actual foundation or path surface changes');
  const rebuilt=townGeometry(s,true);
  assert.deepEqual(fine.mesh.data,rebuilt.data,'replacement matches fresh current footing');
  terrainFixture(outer[0],s.y-7,60);drawTowns(1000,true);assert.equal(townMeshes.get(s.id),fine,'same deterministic resolution does not rebuild');
  groundLeaves.delete(outer[0]);footMap=footTile=null;for(let i=0;i<8;i++)drawTowns(1200+i*20,true);const fallback=townMeshes.get(s.id);
- assert.notEqual(fallback,fine);assert.deepEqual(fallback.mesh.data,coarse.mesh.data,'coarse fallback restored exactly');
+ assert.equal(fallback,fine);assert.equal(fallback.footing,coarseSig);assert.deepEqual(fallback.mesh.data,coarseData,'coarse fallback restored exactly');
  // Maintain original 100ms construction throttle; don't churn a mesh twice.
  terrainFixture(outer[0],s.y-7,60);for(let i=0;i<8;i++)drawTowns(1345+i*5,true);assert.equal(townMeshes.get(s.id),fallback);
- drawTowns(1500,true);assert.notEqual(townMeshes.get(s.id),fallback);
- const beforeBurst=townMeshes.get(s.id);
- for(let i=0;i<32;i++){terrainFixture(outer[0],s.y-7-i,10+i);drawTowns(1700+i*30,true);if(i<31)assert.equal(townMeshes.get(s.id),beforeBurst);}
- assert.notEqual(townMeshes.get(s.id),beforeBurst,'bounded wait under continuous churn');
+ drawTowns(1500,true);assert.equal(townMeshes.get(s.id),fallback);assert.notEqual(fallback.footing,coarseSig);
+ const beforeBurst=townMeshes.get(s.id),beforeSig=beforeBurst.footing;
+ for(let i=0;i<32;i++){terrainFixture(outer[0],s.y-7-i,10+i);drawTowns(1700+i*30,true);if(i<31)assert.equal(townMeshes.get(s.id).footing,beforeSig);}
+ assert.notEqual(townMeshes.get(s.id).footing,beforeSig,'bounded wait under continuous churn');
+ // Geometry/topology guard validates all ranges before touching the buffer.
+ const originalCount=first.mesh.footingPatches[0].count,priorCalls=patchCalls;
+ first.mesh.footingPatches[0].count--;
+ assert.equal(refreshTownFootingMesh(first.mesh),false);assert.equal(patchCalls,priorCalls);
+ first.mesh.footingPatches[0].count=originalCount;
+ const planCheck=first.mesh.footingPlanCurrent;first.mesh.footingPlanCurrent=()=>false;
+ assert.equal(refreshTownFootingMesh(first.mesh),false);assert.equal(patchCalls,priorCalls);first.mesh.footingPlanCurrent=planCheck;
+ // Variant changes still create a whole mesh; no old patch state leaks.
+ progress.claimed[s.id]=true;drawTowns(3000,true);assert.notEqual(townMeshes.get(s.id),first);assert.ok(first.mesh.b.freed);
+ progress.claimed[s.id]=false;drawTowns(3200,true);
+ // Exact byte comparisons across actual site families, changing multiple
+ // footing cells, including negative coordinates and coarse fallbacks.
+ let totalFull=0,totalPatch=0,groups=0,patchMs=0,fullMs=0,staticBytes=0;
+ for(const town of towns){
+  groundLeaves.clear();footMap=footTile=null;
+  const m=townGeometry(town,true);staticBytes+=m.footingPatches.reduce((n,p)=>n+p.values.byteLength,0);
+  for(let j=0;j<3;j++){
+   for(let k=0;k<m.footingCells.length;k++){
+    const keys=m.footingCells[k];if(j===2&&k%2===0){groundLeaves.delete(keys[0]);continue;}
+    terrainFixture(keys[0],town.y-4-j-k*.3,60);
+   }
+   footMap=footTile=null;
+   const b=patchBytes,c=patchCalls,t0=performance.now();
+   assert.ok(refreshTownFootingMesh(m));patchMs+=performance.now()-t0;
+   const begin=performance.now(),fresh=townGeometry(town,true);fullMs+=performance.now()-begin;
+   totalPatch+=patchBytes-b;groups+=patchCalls-c;totalFull+=fresh.data.byteLength;
+   assert.deepEqual(m.data,fresh.data,'partial patch absolutely matches full regenerated draw stream');
+  }
+ }
+ console.log('Town footing patch fixture:',{towns:towns.length,updates:towns.length*3,totalFull,totalPatch,groups,staticBytes,patchMs:Math.round(patchMs*10)/10,fullMs:Math.round(fullMs*10)/10});
+ assert.ok(totalPatch<totalFull*.15,'partial uploads should be much smaller');
  console.log('Town footing dependencies: exact sampled cells, noncentral refinement, reupload, rollback and throttle passed.');
  `,now);

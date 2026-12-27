@@ -16,7 +16,21 @@ function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,shade=artShade;
  // Record the actual footing cells sampled by this mesh, including paths,
  // props, exterior cache and foundations. 60 m cells align with all nine
  // terrain sizes; one selected leaf covers every point within a cell.
- const cells=grounded?new Map():null;
+ const cells=grounded?new Map():null,patches=[];
+ // Record the existing emitters only for height-dependent ranges. Keep
+ // their original ordering and exact floating point computations. Static
+ // walls above grade, roofs, stairs and furniture never need re-emitting.
+ const footing=(emit)=>{
+  const start=arr.length;emit();
+  if(!grounded||arr.length===start)return;
+  const count=arr.length-start;
+  patches.push({start,count,values:new Float32Array(arr.slice(start)),
+   rebuild:()=>{
+    arr=[];
+    try{emit();return new Float32Array(arr);}finally{arr=null;}
+   }});
+ };
+
  const surface=(x,z)=>{
   const i=Math.floor(x/60),j=Math.floor(z/60),key=i+','+j;
   if(!cells.has(key)){
@@ -27,7 +41,7 @@ function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,shade=artShade;
  };
  const at=(x,z)=>grounded?surface(X+x,Z+z):ground(X+x,Z+z);
 function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){meshBlock(arr,x,y,z,sx,h,sz,col,.82,.68);}
-let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;const architecture=townArchitecture(s,p);
+let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;const baseAt=()=>{let b=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])b=Math.min(b,at(x+dx,z+dz));return b;};if(!grounded)base=baseAt();let style=p.trimType;const architecture=townArchitecture(s,p);
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
   const face=z-side*(sz+.15),beam=artMaterial(46,[.29,.195,.13]);
@@ -52,8 +66,11 @@ roof=[[.13,.245,.293],[.64,.228,.13],[.15,.345,.325]][style];
  roof=artMaterial(16,roof.map((v,i)=>v*.57+architecture.roof[i]*.43));
 let color=walls[Math.floor(hash(s.i+p.index*113,s.j+97)*walls.length)];const plaster=[[.46,.335,.235],[.85,.687,.51],[.82,.78,.67],[.51,.56,.59],[.56,.36,.235]][p.district];
  const localPlaster=geologyColor(biome,plaster,.23);
- const localWall=s.id==='lumen'?(p.index%3===0?[.62,.56,.45]:[.55,.49,.39]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16);color=artMaterial(14,localWall.map((v,i)=>v*.68+architecture.wall[i]*.32));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
- for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
+ const localWall=s.id==='lumen'?(p.index%3===0?[.62,.56,.45]:[.55,.49,.39]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16);color=artMaterial(14,localWall.map((v,i)=>v*.68+architecture.wall[i]*.32));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),top=y+h,front=z-side*(sz-.19),back=z+side*(sz-.19),opening=doorHalf+.31,half=(sx-.38-opening)/2;
+ footing(()=>{const bottom=Math.min(baseAt(),p.floor)-3,wh=top-bottom;
+  block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);
+  for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
+ });
  block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,artMaterial(18,[.32,.29,.25]));block(x-sx+1.1,floor,z,.55,1.15,1.8,artMaterial(18,[.33,.25,.17]));block(x+sx-1.2,floor,z,.65,.72,1.25,artMaterial(18,[.38,.31,.23]));}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6];const timber=artMaterial(46,architecture.timber),trim=artMaterial(architecture.type===1||architecture.type===3?48:46,architecture.trim),windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
 if(p.roofKind===0){
  // A mix of broad side gables, cross-facing gables and asymmetric
@@ -323,7 +340,7 @@ if(grounded){
  if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],artMaterial(24,glass));}}}
 // Furniture shares the same placement and solid envelope as walking/bike
 // collision. Far meshes preserve silhouettes with a bounded number of faces.
-for(const q of townOutdoorProps(s)){
+footing(()=>{for(const q of townOutdoorProps(s)){
  const {x,z,side,sx,sz}=q,y=at(x,z),a=townArchitecture(s,s.buildings[q.lot]);
  const wood=artMaterial(18,a.timber),cap=artMaterial(46,a.trim),metal=artMaterial(30,[.22,.27,.27]),stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
  const put=(dx,b,dz,w,h,d,col)=>block(x+dx,y+b,z+dz,w,h,d,col);
@@ -354,7 +371,7 @@ for(const q of townOutdoorProps(s)){
    tri(arr,[cx,y+.595,z-.25],[cx,y+.595,z+.25],[cx+.02,y+.93,z],artMaterial(10,shade(leaf,.82)));
   }
  }
-}
+}});
 // Landmark mast and sealed salvage cache in an open central square.
 if(workshop(s)){
  if(!progress.floodlights)lampKit(block,-2.8,s.y+1.17,2);
@@ -385,7 +402,8 @@ if(s.id==='lumen'){
   }
  }
 }
-let my=at(21,0);
+const claimedState=!!progress.claimed[s.id];
+ footing(()=>{let my=at(21,0);
  const ink=artMaterial(30,[.11,.21,.235]),sun=[1.,.51,.145],milk=artMaterial(32,[.91,.87,.76]);
  block(21,my-2,0,1.85,5,1.85,ink);
  block(21,my+3,0,1.22,16,1.22,milk);
@@ -405,7 +423,7 @@ let my=at(21,0);
    }
   }
  }
- let spot=cacheSpot(s),cx=spot.x,cz=spot.z,y=grounded?cacheBase(s,spot,surface):at(cx,cz),claimed=!!progress.claimed[s.id],color=claimed?[.27,.29,.29]:s.rare?[.88,.68,.23]:s.kind==='engine'?[.38,.70,.74]:[.44,.68,.40];if(grounded&&!claimed){
+ let spot=cacheSpot(s),cx=spot.x,cz=spot.z,y=grounded?cacheBase(s,spot,surface):at(cx,cz),claimed=claimedState,color=claimed?[.27,.29,.29]:s.rare?[.88,.68,.23]:s.kind==='engine'?[.38,.70,.74]:[.44,.68,.40];if(grounded&&!claimed){
  if(s.id==='lumen'){
   color=[1.21,.57,.137];
   for(let d of [-1,1]){
@@ -422,7 +440,30 @@ for(let d of [-1,1]){
 }
 block(cx,y+.83,cz,.3,.055,.045,artMaterial(44,[.25,.27,.26]));
 block(cx,y,cz,.60,.62,.43,artMaterial(32,[.19,.23,.24]));block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
-let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;if(cells)m.footingCells=[...cells.values()];return m;}
+});
+let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;
+if(cells){m.footingCells=[...cells.values()];m.footingPatches=patches;m.footingPlanCurrent=()=>cells.size===m.footingCells.length;}
+// Release the large JS array even though the small emitters remain live.
+arr=null;return m;}
+// Prepare every changed range before touching the GPU. If a future art
+// change alters sampled cells or range topology, fall back to the normal complete rebuild.
+function refreshTownFootingMesh(m){
+ if(!m.footingPatches||typeof gl.bufferSubData!=='function')return false;
+ const updates=[];
+ for(const patch of m.footingPatches){
+  const values=patch.rebuild();
+  if(values.length!==patch.count)return false;
+  const a=new Uint32Array(values.buffer),b=new Uint32Array(patch.values.buffer);
+  if(a.some((v,i)=>v!==b[i]))updates.push({patch,values});
+ }
+ if(!m.footingPlanCurrent())return false;
+ if(updates.length){
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.b);
+  for(const {patch,values} of updates){gl.bufferSubData(gl.ARRAY_BUFFER,patch.start*4,values);patch.values=values;}
+ }
+ return true;
+}
+
 // Compare only the sampled cells, not the whole terrain partition. Mesh
 // heights are deterministic for each coordinate, size and segment count.
 // No mesh handles, vertex copies or physical heights are retained here.
@@ -533,7 +574,12 @@ function drawTowns(t,grounded){
    // needed for a cached buffer. Terrain-dependent detailed geometry
    // retains the prior 100 ms construction throttle.
    let m=detail?null:takeSiteMesh(townRenderKey(s,tag));
-   if(!m&&t-lastTownBuild>100){lastTownBuild=t;m=townGeometry(s,detail);}
+   if(!m&&t-lastTownBuild>100){
+    lastTownBuild=t;
+    if(detail&&entry?.tag===tag&&footingChanged&&refreshTownFootingMesh(entry.mesh)){
+     entry.footing=townGroundKey(entry.mesh.footingCells);entry.footingPending=null;
+    }else m=townGeometry(s,detail);
+   }
    if(m){
     if(entry)releaseTownMesh(s.id,entry);
     entry={mesh:m,tag,footing:detail?townGroundKey(m.footingCells):null};townMeshes.set(s.id,entry);

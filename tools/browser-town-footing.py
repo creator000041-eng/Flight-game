@@ -24,6 +24,9 @@ window.footingProbe=()=>{
   currentCamera=camera;
   for(const [k,v] of Object.entries({right,up,forward,eye:camera,sunDir:[-.45,.82,.35],fog:[.55,.65,.7]}))gl.uniform3fv(u[k],v);
  };
+ let patchBytes=0,patchCalls=0;
+ const nativeSub=gl.bufferSubData.bind(gl);
+ gl.bufferSubData=(target,offset,data)=>{patchBytes+=data.byteLength;patchCalls++;return nativeSub(target,offset,data);};
  const s=townSite(townCandidate(0,0));pos=[s.x,s.y+1.72,s.z];mode='walk';swim=false;
  townList=[s];lastTownBuild=-Infinity;groundLeaves=new Map();footMap=footTile=null;
  const center=Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60';
@@ -35,12 +38,12 @@ window.footingProbe=()=>{
  const camera=[s.x,s.y+16,s.z-88],forward=[0,-.12,.9928],right=[1,0,0],up=[0,.9928,.12];
  drawCascade=()=>{}; // isolate the native town draw
  const render=t=>{setup(camera,forward,right,up);drawTowns(t,true);return {entry:townMeshes.get(s.id),error:gl.getError()};};
- fixture(center,s.y,60);const first=render(200);
+ fixture(center,s.y,60);const first=render(200),firstSig=first.entry.footing;
  const outside=first.entry.mesh.footingCells.find(keys=>keys[0]!==center);
  fixture(outside[0],s.y-8,60);let second;for(let i=0;i<8;i++)second=render(400+i*20);
  fixture('0,0,60',20,2);const stable=render(600);
- const valid=first.entry!==second.entry&&!gl.isBuffer(first.entry.mesh.b)&&second.entry===stable.entry&&gl.isBuffer(stable.entry.mesh.b)&&stable.entry.footing===townGroundKey(stable.entry.mesh.footingCells);
- const town={valid,errors:[first.error,second.error,stable.error],cells:stable.entry.mesh.footingCells.length,vertices:stable.entry.mesh.n,drawn:!!c.toDataURL()};
+ const valid=first.entry===second.entry&&second.entry===stable.entry&&gl.isBuffer(stable.entry.mesh.b)&&stable.entry.footing!==firstSig&&stable.entry.footing===townGroundKey(stable.entry.mesh.footingCells);
+ const town={valid,patchBytes,patchCalls,fullBytes:stable.entry.mesh.n*24,errors:[first.error,second.error,stable.error],cells:stable.entry.mesh.footingCells.length,vertices:stable.entry.mesh.n,drawn:!!c.toDataURL()};
  const lm=lmSite(lmCandidate(19,-16)),landmark=lmGeometry(lm);
  setup([lm.x,lm.y+25,lm.z-60],forward,right,up);draw(landmark);
  const falls={kind:lm.kind,vertices:landmark.n,error:gl.getError(),drawn:!!c.toDataURL()};
@@ -60,7 +63,7 @@ try:
         page.wait_for_function("typeof footingReady==='function'&&footingReady()",timeout=90000)
         report=page.evaluate("footingProbe()")
         print(report,flush=True)
-        assert report["town"]["valid"] and report["town"]["errors"]==[0,0,0] and report["town"]["vertices"]>0
+        assert 0<report["town"]["patchBytes"]<report["town"]["fullBytes"]*.15 and report["town"]["valid"] and report["town"]["errors"]==[0,0,0] and report["town"]["vertices"]>0
         assert report["falls"]["kind"]=="falls" and report["falls"]["vertices"]>0 and report["falls"]["error"]==0
         assert not errors,errors
         browser.close()
