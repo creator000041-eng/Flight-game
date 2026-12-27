@@ -29,6 +29,8 @@ SCENES = [
          agl=380, yaw=math.pi/2, pitch=-.06, speed=420, day=.5, motion=True, key="Shift"),
     dict(id="karst-fast", preset="Balanced", mode="flight", x=193000, z=-681000,
          agl=550, yaw=.68, pitch=-.05, speed=420, day=.5, motion=True, key="Shift"),
+    dict(id="cloud-cumulus-fast", preset="Balanced", mode="flight", x=-95163.52337379009, z=-12044.5910089463,
+         altitude=3375.7694237167016, yaw=.07253033691225574, pitch=.01, speed=900, day=.5, motion=True, key="Shift"),
     dict(id="lumen-reflection", preset="High", mode="flight", x=6420, z=7700,
          agl=140, yaw=math.pi/2, pitch=-.35, speed=130, day=.5, motion=False),
     dict(id="sandstone-high", preset="Balanced", mode="flight", x=-39210, z=21434,
@@ -107,7 +109,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
  const a=auditState;if(!a||a.phase==='done')return;
  const now=performance.now(), data={
   tick,mode,riding,crashed,tumble:!!tumble,pos:pos.slice(),camera:camera.slice(),
-  speed,bikeSpeed,viewFocal,groundReady:frameGround?groundReady():null,
+  speed,bikeSpeed,viewFocal,cloudVeil:cloudEntry,groundReady:frameGround?groundReady():null,
   nearLeaf:terrainLeaves.some(({m})=>m.size<=960&&Math.hypot(m.x0+m.size*.5-pos[0],m.z0+m.size*.5-pos[2])<1700),
   leaves:terrainLeaves.length,chunks:chunks.size,pending:pending.size,sceneryPending:scenePending.size,
   groundLeaves:groundLeaves.size,groundMeshes:groundScenery.size,detailMeshes:detailCache.size,
@@ -165,7 +167,7 @@ window.sunwardRenderAudit={
    landing={x:park.p[0],y:park.p[1],z:park.p[2],exit:{x:scene.x,z:scene.z}};
    speed=target=0;
   }else{
-   let y=flightSurface(scene.x,scene.z)+scene.agl;
+   let y=scene.altitude??(flightSurface(scene.x,scene.z)+scene.agl);
    for(let d=0;d<=700;d+=50)y=Math.max(y,flightSurface(scene.x+Math.sin(yaw)*d,scene.z+Math.cos(yaw)*d)+105);
    pos=[scene.x,y,scene.z];speed=target=scene.speed;park=null;
   }
