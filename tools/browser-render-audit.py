@@ -54,7 +54,7 @@ SCENES = [
 # Lives in the temporary intercepted script only. The production frame, draw
 # routines, WebGL shaders, streaming workers and physics are the actual game.
 HOOK = r"""
-let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0,auditTownPatches=0,auditWildlifeDraws=0,auditWildlifeTriangles=0,auditGroundDraws=0,auditGroundTriangles=0,auditGroundCpu=0,auditVirtualGroundDraws=0,auditVirtualGroundTriangles=0;
+let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0,auditTownPatches=0,auditWildlifeDraws=0,auditWildlifeTriangles=0,auditGroundDraws=0,auditGroundTriangles=0,auditGroundCpu=0,auditVirtualGroundDraws=0,auditVirtualGroundTriangles=0,auditTerrainDraws=0,auditTerrainTriangles=0,auditTerrainBefore=0,auditTerrainBeforeTriangles=0;
 const auditTownGeometry=townGeometry;
 townGeometry=function(...args){if(auditState&&args[1])auditTownBuilds++;return auditTownGeometry(...args);};
 if(typeof refreshTownFootingMesh==='function'){
@@ -77,6 +77,8 @@ const auditHeroTile=drawHeroTile;
 drawHeroTile=function(...args){const result=auditHeroTile(...args);auditVirtualGroundDraws+=result.draws;auditVirtualGroundTriangles+=result.triangles;return result;};
 const auditGroundScenery=drawGroundScenery;
 drawGroundScenery=function(...args){const before=auditDraws,triangles=auditTriangles,time=performance.now();const result=auditGroundScenery(...args);auditGroundDraws=auditDraws-before;auditGroundTriangles=auditTriangles-triangles;auditGroundCpu=performance.now()-time;return result;};
+function auditTerrainStart(){auditTerrainBefore=auditDraws;auditTerrainBeforeTriangles=auditTriangles;}
+function auditTerrainEnd(){auditTerrainDraws=auditDraws-auditTerrainBefore;auditTerrainTriangles=auditTriangles-auditTerrainBeforeTriangles;}
 function auditBegin(t){
  if(!auditState||auditState.phase==='done')return;
  auditFrameStart=performance.now();auditDraws=auditTriangles=auditOther=auditGroundDraws=auditGroundTriangles=auditGroundCpu=auditVirtualGroundDraws=auditVirtualGroundTriangles=0;
@@ -90,6 +92,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   nearLeaf:terrainLeaves.some(({m})=>m.size<=960&&Math.hypot(m.x0+m.size*.5-pos[0],m.z0+m.size*.5-pos[2])<1700),
   leaves:terrainLeaves.length,chunks:chunks.size,pending:pending.size,sceneryPending:scenePending.size,
   groundLeaves:groundLeaves.size,groundMeshes:groundScenery.size,detailMeshes:detailCache.size,
+  terrainDraws:{draws:auditTerrainDraws,triangles:auditTerrainTriangles,virtualDraws:terrainLeaves.reduce((s,{m})=>s+1+Number(!!m.water),0),virtualTriangles:terrainLeaves.reduce((s,{m})=>s+(m.n+(m.water?.n||0))/3,0)},
   groundSceneryDraws:{draws:auditGroundDraws,triangles:auditGroundTriangles,virtualDraws:auditVirtualGroundDraws,virtualTriangles:auditVirtualGroundTriangles,cpu:auditGroundCpu},
   wildlife:{land:wildlifeSeen.size,groups:wildlifeGroups.length,flocks:birdFlocks.size,draws:auditWildlifeDraws,triangles:auditWildlifeTriangles},
   terrainMaterialsReady,objectMaterialsReady,equipmentMaterialsReady,
@@ -197,13 +200,16 @@ def instrument(source,profile_sections=False):
         anchors=upload+[
           (reflection,"reflection"),
           ("for(let n of roots)visit(n,true);","selection"),(("terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" if "terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" in source else "updateTerrainSeams(terrainLeaves,grounded);"),"seam"),
-          ("for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);","terrain_draw"),
+          (("for(const {m,mask} of terrainLeaves)terrainDraw(m,mask,terrainPlanes);" if "terrainDraw(m,mask,terrainPlanes);" in source else "for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);"),"terrain_draw"),
           ("drawStations(camera);","towns_stations"),(("drawWildlife(t,cf,cr,cu,w/h);" if "drawWildlife(t,cf,cr,cu,w/h);" in source else "drawWildlife(t);"),"wildlife"),("pruneFlightScenery();","scenery"),
           ("drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);","clouds"),
         ]
         for anchor,key in anchors:
             assert source.count(anchor)==1, "Profile section changed: "+key
             source=source.replace(anchor,anchor+f"if(auditState){{auditSections.{key}=performance.now()-auditMark;auditMark=performance.now();}}")
+    terrain_draw="for(const {m,mask} of terrainLeaves)terrainDraw(m,mask,terrainPlanes);" if "terrainDraw(m,mask,terrainPlanes);" in source else "for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);"
+    assert source.count(terrain_draw)==1
+    source=source.replace(terrain_draw,"auditTerrainStart();"+terrain_draw+"auditTerrainEnd();")
     return source
 
 class Quiet(SimpleHTTPRequestHandler):

@@ -48,7 +48,8 @@ function exact(leaves){
   if(expected){
    assert.ok(m.seamIB&&!m.seamIB.deleted,'matched stitched geometry');
    equalTyped(expected.vertices,m.b.data);equalTyped(expected.styleNormals,m.styleB.data);equalTyped(expected.indices,m.ib.data);
-  }else assert.equal(m.b,m.baseB,'base geometry');
+   assert.equal(JSON.stringify(m.seamStage.drawBounds),JSON.stringify(expected.drawBounds),'installed bounds follow the exact staged geometry');
+  }else {assert.equal(m.b,m.baseB,'base geometry');assert.equal(m.seamStage,null,'base geometry restores base bounds');}
   assert.ok(!m.baseB.deleted&&!m.baseStyleB.deleted);
  }
 }

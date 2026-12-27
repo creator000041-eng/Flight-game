@@ -113,6 +113,13 @@ function seamInteriorIndices(s){
  }
  return indices;
 }
+// Main-camera bounds encompass the complete skirted terrain/water tile.
+// Ocean displacement can reach (1.24+.79+.49)*1.42 = 3.58 m vertically
+// and .82 of that horizontally; retain an extra margin for Float32.
+function terrainDrawBounds(x0,z0,size,lo,hi){
+ if(![x0,z0,size,lo,hi].every(Number.isFinite)||lo>hi||size<=0)return null;
+ return [x0-4,lo-4,z0-4,x0+size+4,hi+4,z0+size+4];
+}
 function seamGeometry(m,plan){
  const s=m.segments,n=s+1,step=m.size/s,source=m.baseVertices,normal=m.baseNormals;
  const native=m.nativeEdges,profiles=plan.edges,width=plan.width;
@@ -218,7 +225,11 @@ function seamGeometry(m,plan){
    face(first+k,first+k+1,skirt+k);face(first+k+1,skirt+k+1,skirt+k);
   }
  }
- return {vertices,styleNormals:normals,indices};
+ // The stitched edge and tapered interior may exceed native sampled
+ // heights. Compute the actual staged geometry extent in its producer.
+ let lo=Infinity,hi=-Infinity;
+ for(let i=1;i<vertices.length;i+=6){const y=vertices[i];if(y<lo)lo=y;if(y>hi)hi=y;}
+ return {vertices,styleNormals:normals,indices,drawBounds:terrainDrawBounds(m.x0,m.z0,m.size,lo,hi)};
 }
 // Preserve the immutable base GPU buffers. A new stitched version is
 // built away from the rendered buffers and installed atomically. Ground
@@ -248,7 +259,7 @@ function seamStage(data,withNormals){
  }catch(e){for(const v of [b,styleB,ib])if(v)gl.deleteBuffer(v);throw e;}
  const bytes=data.vertices.byteLength+(withNormals?data.styleNormals.byteLength:0)+data.indices.byteLength;
  meshBytes+=bytes;
- return {b,styleB,ib,n:data.indices.length,bytes};
+ return {b,styleB,ib,n:data.indices.length,bytes,drawBounds:data.drawBounds||null};
 }
 function seamRelease(stage){
  if(!stage)return;

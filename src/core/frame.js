@@ -50,16 +50,21 @@ function visible(tile){
 let terrainLeaves=[];
 let terrainTransitions=0;const transitionBudget=lodTransitionBudget(cfg.quality,realDt);
 const selectionScale=swim?0:currentLodScale(),selectionReach=terrainDetailReach(cfg.quality,grounded,selectionScale),selectionArea=lodAreaMultiplier(cfg.quality,selectionScale);
-function terrainDraw(m,mask=0){
+function terrainDraw(m,mask=0,planes=null){
+ // Reflections collect the original selected partition, even when a
+ // main-view draw is skipped. Never alter seam, residency or ground leaves.
  if(mask>=0)recordReflectionTerrain(m,camera);
+ const land=!planes||detailBoundsVisible(m.seamStage?m.seamStage.drawBounds:m.baseDrawBounds,camera,planes);
+ const water=!!m.water&&(!planes||detailBoundsVisible(m.water.drawBounds,camera,planes));
+ if(!land&&!water)return;
  if(mask!==0)gl.uniform1f(u.lodFade,mask);
- if(m.styleB&&terrainStyleAttribute>=0){
+ if(land&&m.styleB&&terrainStyleAttribute>=0){
   gl.bindBuffer(gl.ARRAY_BUFFER,m.styleB);gl.enableVertexAttribArray(terrainStyleAttribute);
   gl.vertexAttribPointer(terrainStyleAttribute,2,gl.BYTE,true,0,0);
  }
- draw(m);
- if(m.styleB&&terrainStyleAttribute>=0){gl.disableVertexAttribArray(terrainStyleAttribute);gl.vertexAttrib2f(terrainStyleAttribute,0,0);}
- if(m.water)draw(m.water);
+ if(land)draw(m);
+ if(land&&m.styleB&&terrainStyleAttribute>=0){gl.disableVertexAttribArray(terrainStyleAttribute);gl.vertexAttrib2f(terrainStyleAttribute,0,0);}
+ if(water)draw(m.water);
  if(mask!==0)gl.uniform1f(u.lodFade,0);
 }
 function visit(tile,checked=false){
@@ -109,7 +114,7 @@ function visit(tile,checked=false){
 
 let roots=[],rx=Math.floor(lodX/root),rz=Math.floor(lodZ/root),viewDistance=(onGround()?cfg.groundView:cfg.view)*1000,rradius=Math.ceil(viewDistance/root);for(let z=rz-rradius;z<=rz+rradius;z++)for(let x=rx-rradius;x<=rx+rradius;x++){let n=node(x,z,root);if(n.dist<=viewDistance+root*.5&&visible(n))roots.push(n)}roots.sort((a,b)=>a.dist-b.dist);
 // Coarse coverage first, but give near refinements a chance every few frames.
-updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible,camera,cf,cr,cu,w/h);}
+updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);const terrainPlanes=detailFrustum(cf,cr,cu,w/h,viewFocal);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask,terrainPlanes);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible,camera,cf,cr,cu,w/h);}
 // Reclaim a few old GPU buffers at a time, rather than deleting an
 // entire cache in one frame. Keep the active leaf and reflection buffers.
 if(tick%8===4||meshBytes>[48,96,160][cfg.quality]*1048576)
