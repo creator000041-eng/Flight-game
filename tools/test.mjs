@@ -543,6 +543,7 @@ await import('./streaming-stutter-test.mjs')
 await import('./resolution-audit-test.mjs')
 await import('./lighting-audit-test.mjs')
 await import('./water-atmosphere-test.mjs')
+await import('./reflection-runtime-test.mjs')
 await import('./weather-particles-test.mjs')
 
 await import('./lumen-art-test.mjs')

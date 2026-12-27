@@ -27,6 +27,8 @@ from playwright.sync_api import sync_playwright
 SCENES = [
     dict(id="lumen-fast", preset="Balanced", mode="flight", x=6080, z=8000,
          agl=380, yaw=math.pi/2, pitch=-.06, speed=420, day=.5, motion=True, key="Shift"),
+    dict(id="lumen-reflection", preset="High", mode="flight", x=6420, z=7700,
+         agl=140, yaw=math.pi/2, pitch=-.35, speed=130, day=.5, motion=False),
     dict(id="sandstone-high", preset="Balanced", mode="flight", x=-39210, z=21434,
          agl=4200, yaw=math.pi/2, pitch=-.72, speed=130, day=.5, motion=False),
     dict(id="lumen-foot", preset="Low", mode="walk", x=7995, z=8014,
@@ -82,6 +84,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   siteCache:typeof siteMeshStats!=='undefined'?{...siteMeshStats,bytes:siteMeshBytes,entries:siteMeshCache.size,lumenActive:townMeshes.has('lumen')}:null,
   landmarkDraws:[...landmarkMeshes.keys()],
   townFooting:{builds:auditTownBuilds,patches:auditTownPatches,active:[...townMeshes].filter(([_,e])=>e.mesh.footingCells).map(([id,e])=>({id,cells:e.mesh.footingCells.length,current:e.footing===townGroundKey(e.mesh.footingCells)}))},
+  planarReflection:planarView?{draws:planarView.draws,plane:planarView.plane,size:planarTarget?[planarTarget.width,planarTarget.height]:null}:null,
   meshBytes,seamStats:typeof seamStats!=='undefined'?{...seamStats}:null,frameMs:a.previous===null?null:t-a.previous,submitMs:now-auditFrameStart,
   lighting:worldLight,day:expedition.clock,weather:worldWeather.kind,
  };
