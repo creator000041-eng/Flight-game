@@ -1,4 +1,12 @@
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],sub=(a,b)=>a.map((x,i)=>x-b[i]),norm=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)},dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);function tri(arr,a,b,d,col){for(let p of [a,b,d])arr.push(...p,...col)}function mesh(arr){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr instanceof Float32Array?arr:new Float32Array(arr),gl.STATIC_DRAW);return {b,n:arr.length/6}}let currentCamera=[0,0,0];function draw(m,first=0,count=m.n){if(!count)return;gl.uniform3f(u.tileOrigin,m.x0||0,0,m.z0||0);gl.uniform3f(u.tileOffset,(m.x0||0)-currentCamera[0],-currentCamera[1],(m.z0||0)-currentCamera[2]);gl.uniform1f(u.tileMode,m.local||m.ib?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(pa,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(ca,3,gl.FLOAT,false,24,12);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,first*2)}else gl.drawArrays(gl.TRIANGLES,first,count)}
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],sub=(a,b)=>a.map((x,i)=>x-b[i]),norm=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)},dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);function tri(arr,a,b,d,col){
+ // Native meshes use exactly XYZ + RGB (including packed material tags).
+ // Emit all 18 numbers in one fixed push, avoiding three temporary spread
+ // iterators and pushes. Preserve the generic path for unusual inputs.
+ if(a.length===3&&b.length===3&&d.length===3&&col.length===3){
+  const r=col[0],g=col[1],c=col[2];
+  arr.push(a[0],a[1],a[2],r,g,c,b[0],b[1],b[2],r,g,c,d[0],d[1],d[2],r,g,c);
+ }else for(const p of [a,b,d])arr.push(...p,...col);
+}function mesh(arr){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr instanceof Float32Array?arr:new Float32Array(arr),gl.STATIC_DRAW);return {b,n:arr.length/6}}let currentCamera=[0,0,0];function draw(m,first=0,count=m.n){if(!count)return;gl.uniform3f(u.tileOrigin,m.x0||0,0,m.z0||0);gl.uniform3f(u.tileOffset,(m.x0||0)-currentCamera[0],-currentCamera[1],(m.z0||0)-currentCamera[2]);gl.uniform1f(u.tileMode,m.local||m.ib?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(pa,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(ca,3,gl.FLOAT,false,24,12);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,first*2)}else gl.drawArrays(gl.TRIANGLES,first,count)}
 
 // Settlement surface materials: 14 plaster, 16 roofing, 18 boards,
  // 20 packed gravel, 22 asphalt, 24 glazing, 26 carved landmark stone.
@@ -15,3 +23,19 @@ function artTint(color,r,g,b){
  return artMaterial(tag,[(color[0]-tag)*r,color[1]*g,color[2]*b]);
 }
 function artShade(color,f){return artTint(color,f,f,f);}
+// A large fraction of native site geometry consists of five-faced boxes.
+// Emit indexed-by-value quads directly instead of creating eight arrays
+// per box; retain the original winding, missing bottom, and material shade.
+function quadXYZ(arr,ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz,col){
+ const r=col[0],g=col[1],b=col[2];
+ arr.push(ax,ay,az,r,g,b,bx,by,bz,r,g,b,cx,cy,cz,r,g,b,
+          ax,ay,az,r,g,b,cx,cy,cz,r,g,b,dx,dy,dz,r,g,b);
+}
+function meshBlock(arr,x,y,z,sx,h,sz,col,front=.8,right=.65){
+ const x0=x-sx,x1=x+sx,z0=z-sz,z1=z+sz,top=y+h;
+ quadXYZ(arr,x0,y,z0,x1,y,z0,x1,top,z0,x0,top,z0,artShade(col,front));
+ quadXYZ(arr,x1,y,z0,x1,y,z1,x1,top,z1,x1,top,z0,artShade(col,right));
+ quadXYZ(arr,x1,y,z1,x0,y,z1,x0,top,z1,x1,top,z1,artShade(col,.9));
+ quadXYZ(arr,x0,y,z1,x0,y,z0,x0,top,z0,x0,top,z1,artShade(col,.76));
+ quadXYZ(arr,x0,top,z0,x1,top,z0,x1,top,z1,x0,top,z1,col);
+}

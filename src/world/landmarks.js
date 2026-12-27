@@ -3,7 +3,7 @@ function scanLandmarks(t){let i=Math.floor(pos[0]/LM_CELL),j=Math.floor(pos[2]/L
 function landmarkLoot(completed=false){if(mode!=='walk'||swim)return false;let s=lmList.find(s=>lmDist(s)<4);if(!s)return false;if(expedition.sites[s.id]?.looted)return false;
  if(!completed)return beginCacheMotion([s.x,s.y+.96,s.z],'battery');
  expReward(s);return true;}
-function geometryBuilder(arr){const quad=(a,b,c,d,col)=>{tri(arr,a,b,c,col);tri(arr,a,c,d,col);};function block(x,y,z,sx,h,sz,col){let A=[x-sx,y,z-sz],B=[x+sx,y,z-sz],C=[x+sx,y,z+sz],D=[x-sx,y,z+sz],E=[x-sx,y+h,z-sz],F=[x+sx,y+h,z-sz],G=[x+sx,y+h,z+sz],H=[x-sx,y+h,z+sz];quad(A,B,F,E,artShade(col,.8));quad(B,C,G,F,artShade(col,.65));quad(C,D,H,G,artShade(col,.9));quad(D,A,E,H,artShade(col,.76));quad(E,F,G,H,col);}
+function geometryBuilder(arr){const quad=(a,b,c,d,col)=>{tri(arr,a,b,c,col);tri(arr,a,c,d,col);};function block(x,y,z,sx,h,sz,col){meshBlock(arr,x,y,z,sx,h,sz,col);}
 function column(x,y,z,r,h,r2,col,n=8){for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n,A=[x+r*Math.cos(a),y,z+r*Math.sin(a)],B=[x+r*Math.cos(b),y,z+r*Math.sin(b)],C=[x+r2*Math.cos(b),y+h,z+r2*Math.sin(b)],D=[x+r2*Math.cos(a),y+h,z+r2*Math.sin(a)],cc=artShade(col,.72+.28*(.5+.5*Math.sin(a+1)));quad(A,B,C,D,cc);tri(arr,D,C,[x,y+h,z],col);}}
 return {quad,block,column};}
 // Individual sites use regional stone plus a restrained deterministic
