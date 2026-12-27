@@ -59,14 +59,29 @@ function terrainStyleNode(i,j){
  result=[(r-l)/(2*d),(f-b)/(2*d),terrainCavity(h,l,r,b,f,d)*.62];
  return rememberTerrain(terrainStyleCache,key,result,12000);
 }
-function terrainStyleAt(x,z){
+// Fine meshes repeatedly interpolate the same few 96 m shading nodes.
+// Retain immutable node references only for this mesh; the shared bounded
+// world cache remains the source of every first lookup. Coarse tiles have
+// little reuse and keep the original lookup path.
+function terrainStyleLookup(x0,z0,tile,step){
+ if(step>=terrainStyleGrid)return terrainStyleNode;
+ const ix=Math.floor(x0/terrainStyleGrid),iz=Math.floor(z0/terrainStyleGrid),
+  width=Math.ceil(tile/terrainStyleGrid)+2,local=new Array(width*width);
+ return (i,j)=>{
+  const k=(j-iz)*width+i-ix;
+  return local[k]||(local[k]=terrainStyleNode(i,j));
+ };
+}
+function terrainStyleAt(x,z,nodeAt=terrainStyleNode){
  const ix=Math.floor(x/terrainStyleGrid),iz=Math.floor(z/terrainStyleGrid),
   fx=x/terrainStyleGrid-ix,fz=z/terrainStyleGrid-iz;
- const a=terrainStyleNode(ix,iz);
+ const a=nodeAt(ix,iz);
  if(fx===0&&fz===0)return a;
- const b=fx?terrainStyleNode(ix+1,iz):a,c=fz?terrainStyleNode(ix,iz+1):a,
-  d=fx&&fz?terrainStyleNode(ix+1,iz+1):fx?b:c;
- return [0,1,2].map(k=>lerp(lerp(a[k],b[k],fx),lerp(c[k],d[k],fx),fz));
+ const b=fx?nodeAt(ix+1,iz):a,c=fz?nodeAt(ix,iz+1):a,
+  d=fx&&fz?nodeAt(ix+1,iz+1):fx?b:c;
+ return [lerp(lerp(a[0],b[0],fx),lerp(c[0],d[0],fx),fz),
+  lerp(lerp(a[1],b[1],fx),lerp(c[1],d[1],fx),fz),
+  lerp(lerp(a[2],b[2],fx),lerp(c[2],d[2],fx),fz)];
 }
 // BiomeMix already blends height, soil tint and other major attributes.
 // Do the same for steep rock: dominant-biome IDs alone make an abrupt
@@ -97,7 +112,8 @@ function put(x,y,z,c,gx=0,gz=0){let index=vcount++,a=index*6,b=index*2,norm=Math
  vertices[a]=x;vertices[a+1]=y;vertices[a+2]=z;vertices[a+3]=c[0];vertices[a+4]=c[1];vertices[a+5]=c[2];
  styleNormals[b]=Math.round(-gx/norm*127);styleNormals[b+1]=Math.round(-gz/norm*127);
 }function face(a,b,c){indices[icount++]=a;indices[icount++]=b;indices[icount++]=c;}
-for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,p=samples[q],h=ys[q],x=x0+i*step,z=z0+j*step,style=terrainStyleAt(x,z),gx=style[0],gz=style[1],slope=Math.hypot(gx,gz),light=.54+.46*sat((-.61*gx+.78-.23*gz)/Math.hypot(1,gx,gz)),patch=noise(x/1100+3,z/1100-7),fine=noise(x/110,z/110),c=p.col.slice();
+const styleNodeAt=terrainStyleLookup(x0,z0,tile,step);
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,p=samples[q],h=ys[q],x=x0+i*step,z=z0+j*step,style=terrainStyleAt(x,z,styleNodeAt),gx=style[0],gz=style[1],slope=Math.hypot(gx,gz),light=.54+.46*sat((-.61*gx+.78-.23*gz)/Math.hypot(1,gx,gz)),patch=noise(x/1100+3,z/1100-7),fine=noise(x/110,z/110),c=p.col.slice();
 if(p.h<=0){let shall=smooth(-180,0,p.h),deep=[.055,.20,.29],shoal=[.19,.49,.46];c=deep.map((v,k)=>lerp(v,shoal[k],shall));light=1;}else{let cliff=smooth(.32,1.35,slope)*(.75+.25*p.rock)*(1-.7*p.salt),snowline=lerp(4350,1420,p.snow)+650*(patch-.5)+550*p.dry,snow=smooth(snowline-250,snowline+500,h)*(1-.72*smooth(.60,1.9,slope));snow=Math.max(snow,p.ice*.88);let shore=(1-smooth(0,32,h))*(.35+.65*p.wet)*(1-.7*p.salt),band=.94+.11*(patch-.5)+.07*(fine-.5)+p.rock*.065*Math.sin(h*.037+patch*2);let geoStyle=p.lumen?lumenGeology:geologyStyle(p.k),baseStone=[lerp(.416,.63,p.dry),lerp(.443,.386,p.dry),lerp(.49,.26,p.dry)],stone=p.lumen?[.345,.38,.405]:p.geologyMix?null:geologyColor(p.k,baseStone,.61);
 const phase=noise(x/60,z/60)*2.5;let stratum=1+cliff*geoStyle.layer*Math.sin(h*geoStyle.frequency+phase);
 if(!p.lumen&&p.geologyMix)[stone,stratum]=terrainMixedGeology(p.geologyMix,h,phase,baseStone,cliff);for(let k=0;k<3;k++){c[k]=lerp(c[k],stone[k],cliff);c[k]=lerp(c[k],(p.lumen?[.51,.485,.385]:[.71,.63,.46])[k],shore);c[k]=lerp(c[k],[.85,.89,.92][k],snow);c[k]*=band*light*stratum;}}if(p.h>0&&p.waterDepth>0){let muddy=[.23,.22,.16];for(let k=0;k<3;k++)c[k]=lerp(c[k],muddy[k],smooth(0,.7,p.waterDepth)*.82);}if(p.h>0&&light<.87){

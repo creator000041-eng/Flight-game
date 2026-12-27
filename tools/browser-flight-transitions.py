@@ -1,5 +1,5 @@
 """Actual keyboard flight controls, landing and boarding with temporary saves.
-SUNWARD_CHROME=/path/to/chromium python tools/browser-flight-transitions.py --scenario descent|landing
+SUNWARD_CHROME=/path/to/chromium python tools/browser-flight-transitions.py --scenario descent|landing|takeoff
 No production test mode, no user save changes.
 """
 import argparse, json, math, os, shutil, threading
@@ -9,13 +9,30 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parent.parent
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('--scenario',choices=['descent','landing'],required=True)
+p.add_argument('--scenario',choices=['descent','landing','takeoff'],required=True)
 args=p.parse_args()
 landing=args.scenario=='landing'
-location=dict(p=[-39437.54883462758,1392,21434] if landing else [-95163.52337379009,5000,-12044.5910089463],
-              yaw=math.pi/2 if landing else 0,pitch=0,roll=0,speed=280 if landing else 900,mode='flight',wind=[0,0,0,0])
+takeoff=args.scenario=='takeoff'
+location=dict(p=[7928,205,7967] if takeoff else [-39437.54883462758,1392,21434] if landing else [-95163.52337379009,5000,-12044.5910089463],
+              yaw=math.pi/2 if landing or takeoff else 0,pitch=0,roll=0,speed=0 if takeoff else 280 if landing else 900,mode='landed' if takeoff else 'flight',wind=[0,0,0,0])
 hook=r"""
-let flightRes=null;
+let flightRes=null,launchSamples=0,launchHits=0,roofPasses=0,minRoofClearance=Infinity,launchObserved=false;
+const observeLaunch=()=>{
+ if(mode==='takeoff'){
+  launchObserved=true;launchSamples++;
+  if(airSolidObstacle(...pos))launchHits++;
+  const t=townAt(pos[0],pos[2]);
+  if(t)for(const p of t.buildings){
+   if(Math.abs(pos[0]-t.x-p.x)<=p.sx&&Math.abs(pos[2]-t.z-p.z)<=p.sz){
+    roofPasses++;minRoofClearance=Math.min(minRoofClearance,pos[1]-(p.floor+p.h+6));
+   }
+  }
+ }
+ requestAnimationFrame(observeLaunch);
+};
+requestAnimationFrame(observeLaunch);
+window.launchProbe=()=>({launchSamples,launchHits,roofPasses,minRoofClearance,launchObserved});
+window.launchStartLegal=()=>dryFootprint(pos[0],pos[2],9)&&!townObstacle(pos[0],pos[2],ground(pos[0],pos[2]),12)&&!stationBlocked(pos[0],pos[2],ground(pos[0],pos[2]),12);
 window.flightTransitionWarm=()=>{flightRes=[cfg.resolution,cfg.groundResolution];cfg.resolution=cfg.groundResolution=12;};
 window.flightTransitionRestore=()=>{[cfg.resolution,cfg.groundResolution]=flightRes;return tick;};
 window.flightTransitionState=()=>({
@@ -68,6 +85,17 @@ try:
                 t=page.evaluate('flightTransitionRestore()');wait("(t)=>flightTransitionState().tick>t&&flightTransitionState().canvas[0]>32",t)
                 end=state();assert end['speed']>0 and end['pos'][1]>landed['pos'][1]+90,end
                 results={'loaded':loaded,'requested':request,'landed':landed,'exited':exited,'boarded':boarded,'takeoff':end}
+            elif takeoff:
+                wait("flightTransitionState().mode==='landed'&&flightTransitionState().ready")
+                start=state();assert page.evaluate('launchStartLegal()'),start
+                page.keyboard.press('l')
+                wait("flightTransitionState().mode==='takeoff'")
+                wait("flightTransitionState().mode==='flight'",timeout=180000)
+                t=page.evaluate('flightTransitionRestore()');wait("(t)=>flightTransitionState().tick>t&&flightTransitionState().canvas[0]>32",t)
+                end=state();report=page.evaluate('launchProbe()');print('launch probe',report,flush=True)
+                assert report['launchObserved'] and report['launchSamples']>30 and report['roofPasses']>0 and report['launchHits']==0 and report['minRoofClearance']>0,report
+                assert end['speed']>0 and end['pos'][1]>start['pos'][1]+90,end
+                results={'loaded':loaded,'start':start,'takeoff':end}
             else:
                 # Reject an illegal high-speed landing, then verify real
                 # bound S, W and Space controls at high altitude.
