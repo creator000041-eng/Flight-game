@@ -51,7 +51,7 @@ function visible(tile){
  if(grounded&&tile.dist<Math.max(95,tile.size*.72))return true;let m=chunks.get(tile.k),lo=m?m.minY-200-Math.min(900,tile.size*.05):0,hi=m?m.maxY+Math.min(1400,tile.size*.08):16000,dy=(lo+hi)*.5-camera[1],dx=tile.cx-camera[0],dz=tile.cz-camera[2],rad=Math.hypot(tile.size*.71,(hi-lo)*.5),depth=dx*cf[0]+dy*cf[1]+dz*cf[2],side=dx*cr[0]+dy*cr[1]+dz*cr[2],vertical=dx*cu[0]+dy*cu[1]+dz*cu[2];return !(depth+rad<0||Math.abs(side)>Math.max(0,depth)*w/h/viewFocal+rad*(1+w/h)||Math.abs(vertical)>Math.max(0,depth)/viewFocal+rad*1.8)}
 // Only a few airborne quadtree transitions may begin per frame. During
 // landing and ground play the exact selected leaf remains the sole surface.
-const terrainLeaves=[];
+let terrainLeaves=[];
 let terrainTransitions=0;const transitionBudget=lodTransitionBudget(cfg.quality,realDt);
 function terrainDraw(m,mask=0){
  if(mask>=0)recordReflectionTerrain(m,camera);
@@ -112,7 +112,7 @@ function visit(tile,checked=false){
 
 let roots=[],rx=Math.floor(lodX/root),rz=Math.floor(lodZ/root),viewDistance=(onGround()?cfg.groundView:cfg.view)*1000,rradius=Math.ceil(viewDistance/root);for(let z=rz-rradius;z<=rz+rradius;z++)for(let x=rx-rradius;x<=rx+rradius;x++){let n=node(x,z,root);if(n.dist<=viewDistance+root*.5&&visible(n))roots.push(n)}roots.sort((a,b)=>a.dist-b.dist);
 // Coarse coverage first, but give near refinements a chance every few frames.
-updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);updateTerrainSeams(terrainLeaves,grounded);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible);}
+updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible);}
 // Reclaim a few old GPU buffers at a time, rather than deleting an
 // entire cache in one frame. Keep the active leaf and reflection buffers.
 if(tick%8===4||meshBytes>[48,96,160][cfg.quality]*1048576)

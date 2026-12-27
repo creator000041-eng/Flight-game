@@ -220,33 +220,67 @@ function seamGeometry(m,plan){
  }
  return {vertices,styleNormals:normals,indices};
 }
-function restoreTerrainSeam(m){
- if(!m.seamIB)return;
- gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,m.baseVertices,gl.STATIC_DRAW);
- if(m.styleB){gl.bindBuffer(gl.ARRAY_BUFFER,m.styleB);gl.bufferData(gl.ARRAY_BUFFER,m.baseNormals,gl.STATIC_DRAW);}
- gl.deleteBuffer(m.seamIB);m.seamIB=null;m.ib=m.baseIB;m.n=m.baseN;
- meshBytes-=m.seamBytes;m.seamBytes=0;m.seamPlan=null;
+// Preserve the immutable base GPU buffers. A new stitched version is
+// built away from the rendered buffers and installed atomically. Ground
+// and landing restore by swapping handles, not by uploading base arrays.
+function seamPlanSame(a,b){
+ return !!a&&!!b&&a.width.every((w,i)=>w===b.width[i])&&a.edges.every((p,i)=>seamSame(p,b.edges[i]));
 }
+function terrainSeamKey(leaves){
+ const a=[],b=[];
+ for(const {m,mask} of leaves)(mask>=0?a:b).push(m.serial);
+ return a.sort((x,y)=>x-y).join(',')+'|'+b.sort((x,y)=>x-y).join(',');
+}
+function seamBuffer(target,data){
+ const b=gl.createBuffer();
+ if(!b)throw Error('Terrain seam buffer unavailable');
+ try{gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);}
+ catch(e){gl.deleteBuffer(b);throw e;}
+ return b;
+}
+function seamStage(data,withNormals){
+ if(!data)return null;
+ let b=null,styleB=null,ib=null;
+ try{
+  b=seamBuffer(gl.ARRAY_BUFFER,data.vertices);
+  if(withNormals)styleB=seamBuffer(gl.ARRAY_BUFFER,data.styleNormals);
+  ib=seamBuffer(gl.ELEMENT_ARRAY_BUFFER,data.indices);
+ }catch(e){for(const v of [b,styleB,ib])if(v)gl.deleteBuffer(v);throw e;}
+ const bytes=data.vertices.byteLength+(withNormals?data.styleNormals.byteLength:0)+data.indices.byteLength;
+ meshBytes+=bytes;
+ return {b,styleB,ib,n:data.indices.length,bytes};
+}
+function seamRelease(stage){
+ if(!stage)return;
+ gl.deleteBuffer(stage.b);if(stage.styleB)gl.deleteBuffer(stage.styleB);gl.deleteBuffer(stage.ib);
+ meshBytes-=stage.bytes;
+}
+function installTerrainSeam(m,stage,plan=null,version=0){
+ if(!m.baseB){m.baseB=m.b;m.baseStyleB=m.styleB;}
+ seamRelease(m.seamStage);
+ m.seamStage=stage;m.seamIB=stage?.ib||null;
+ m.b=stage?.b||m.baseB;m.styleB=stage?.styleB||m.baseStyleB;
+ m.ib=stage?.ib||m.baseIB;m.n=stage?.n||m.baseN;
+ m.seamBytes=stage?.bytes||0;m.seamPlan=plan;m.seamVersion=version;
+}
+function restoreTerrainSeam(m){
+ if(m.seamStage||m.seamPlan||m.seamVersion)installTerrainSeam(m,null);
+}
+// Correct synchronous fallback for missing workers, uncovered newly visible
+// terrain, and runway refinement. The worker uses these same pure functions.
 function updateTerrainSeams(leaves,grounded){
  if(grounded){
   terrainSeamLayout="";
   for(const {m} of leaves)restoreTerrainSeam(m);
-  return;
+  return leaves;
  }
+ const key=terrainSeamKey(leaves);
+ if(key===terrainSeamLayout)return leaves;
  const primary=leaves.filter(e=>e.mask>=0).map(e=>e.m),overlays=leaves.filter(e=>e.mask<0).map(e=>e.m);
- const key=primary.map(m=>m.serial).sort((a,b)=>a-b).join(',')+'|'+overlays.map(m=>m.serial).sort((a,b)=>a-b).join(',');
- if(key===terrainSeamLayout)return;
- terrainSeamLayout=key;
  for(const [m,plan] of seamPlan(primary,overlays)){
-  if(m.seamPlan&&plan.edges.every((p,i)=>seamSame(p,m.seamPlan.edges[i]))&&plan.width.every((w,i)=>w===m.seamPlan.width[i]))continue;
-  const data=seamGeometry(m,plan);
-  if(!data){restoreTerrainSeam(m);continue;}
-  gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.DYNAMIC_DRAW);
-  if(m.styleB){gl.bindBuffer(gl.ARRAY_BUFFER,m.styleB);gl.bufferData(gl.ARRAY_BUFFER,data.styleNormals,gl.DYNAMIC_DRAW);}
-  if(!m.seamIB)m.seamIB=gl.createBuffer();
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.seamIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.indices,gl.DYNAMIC_DRAW);
-  m.ib=m.seamIB;m.n=data.indices.length;m.seamPlan=plan;
-  const bytes=data.vertices.byteLength+data.styleNormals.byteLength+data.indices.byteLength-m.baseVertices.byteLength-(m.baseNormals?.byteLength||0);
-  meshBytes+=bytes-(m.seamBytes||0);m.seamBytes=bytes;
+  if(seamPlanSame(plan,m.seamPlan))continue;
+  installTerrainSeam(m,seamStage(seamGeometry(m,plan),!!m.styleB),plan);
  }
+ terrainSeamLayout=key;
+ return leaves;
 }

@@ -9,7 +9,7 @@ vm.runInContext(`
 let time=0,tick=0,epoch=1,sceneEpoch=1;
 const performance={now:()=>time},chunks=new Map(),pending=new Map(),finished=[],sceneDone=[],groundScenery=new Map(),detailCache=new Map();
 let meshBytes=0;
-const order=[];
+const order=[];const flushSeamStages=()=>{};
 const uploadTerrain=d=>{order.push('t'+d.key);time+=d.cost||0;meshBytes+=d.vertices.byteLength;return {used:tick,bytes:d.vertices.byteLength};};
 const uploadScene=d=>{order.push('s'+d.key);time+=d.cost||0;return {used:tick,n:d.vertices.length/6};};
 const freeMesh=m=>{meshBytes-=m.bytes;};
@@ -46,7 +46,7 @@ assert.equal(cache.size,4);
 console.log('Shared upload budget: alternating queues, oversized progress, clock cutoff and bounded eviction passed.');
 `,ctx);
 const lod=stream.slice(stream.indexOf('function terrainDetailReach'));
-const branch=frame.slice(frame.indexOf('const terrainLeaves=[];'),frame.indexOf('\nlet roots='));
+const branch=frame.slice(frame.indexOf('let terrainLeaves=[];'),frame.indexOf('\nlet roots='));
 vm.runInContext(`
 const SIZE=960,cfg={quality:1,groundDetail:1,adaptive:0},chunks=new Map(),active=true,swim=false;
 let grounded=false,realDt=.10,tick=1,zoomLOD=1,localVillage=null,nextGroundLeaves=new Map(),groundVisible=[];

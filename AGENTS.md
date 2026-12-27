@@ -86,3 +86,6 @@ Stage 1 covers First Flight and Beyond the Valley (14 missions, 37 checkpoints/s
 
 ## Motion-stutter follow-up
 See [docs/STREAMING_STUTTER.md](docs/STREAMING_STUTTER.md) for the post-audit performance fix and measurements. Flight uses native display cadence (avoid a non-divisor hard FPS cap on high-refresh displays); preserve the configured ground frame cap. Use the shared worker-upload budget, gradual airborne topology switches and bounded cache reclamation. Do not silently reduce configured geometry or weaken ground/runway collision refinement to fix stutter. Actual device performance and residual synchronous seam/settlement peaks still need validation.
+
+## Background terrain seam preparation
+See [docs/ASYNC_TERRAIN.md](docs/ASYNC_TERRAIN.md). Airborne LOD geometry can now be prepared by the lazy seam worker and staged under the shared streaming upload budget. The draw list changes only when a full compatible partition is ready; preserve coverage checks, cancellation, cache ownership, source/GPU byte accounting, immediate runway/ground transitions and exact synchronous fallback. Never lower collision detail or publish mismatched adjacent seam versions to hide latency. Worker source-copy caps are separate from the soft GPU cache budgets; verify actual hardware frame times.

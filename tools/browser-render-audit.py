@@ -70,7 +70,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   groundLeaves:groundLeaves.size,groundMeshes:groundScenery.size,detailMeshes:detailCache.size,
   terrainMaterialsReady,objectMaterialsReady,equipmentMaterialsReady,
   width:c.width,height:c.height,scale,draws:auditDraws,triangles:auditTriangles,otherVertices:auditOther,
-  meshBytes,frameMs:a.previous===null?null:t-a.previous,submitMs:now-auditFrameStart,
+  meshBytes,seamStats:typeof seamStats!=='undefined'?{...seamStats}:null,frameMs:a.previous===null?null:t-a.previous,submitMs:now-auditFrameStart,
   lighting:worldLight,day:expedition.clock,weather:worldWeather.kind,
  };
  a.previous=t;a.last=data;
@@ -161,7 +161,7 @@ def instrument(source,profile_sections=False):
         upload=[("flushWorldStreaming(realDt*1000);","stream_upload")] if "flushWorldStreaming(realDt*1000);" in source else [("flushTerrain(realDt*1000);","terrain_upload"),("flushScenery();tick++;","scenery_upload")]
         anchors=upload+[
           ("updatePlanarReflection(camera,cf,cr,cu,fog,w,h,t/1000,realDt);","simulation_and_reflection"),
-          ("for(let n of roots)visit(n,true);","selection"),("updateTerrainSeams(terrainLeaves,grounded);","seam"),
+          ("for(let n of roots)visit(n,true);","selection"),(("terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" if "terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);" in source else "updateTerrainSeams(terrainLeaves,grounded);"),"seam"),
           ("for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);","terrain_draw"),
           ("drawStations(camera);","towns_stations"),("pruneFlightScenery();","scenery"),
           ("drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);","clouds"),

@@ -23,10 +23,10 @@ function source(name) {
   new Script(code,{filename})
   return code
 }
-for (const key of ['terrain','scenery']) {
+for (const key of ['terrain','scenery','seams']) {
   const code = manifest[key].map(source).join('')
   new Script(code,{filename:key+' worker'})
-  const id = key==='terrain' ? 'WORKER_CODE' : 'SCENERY_CODE'
+  const id = key==='terrain' ? 'WORKER_CODE' : key==='scenery' ? 'SCENERY_CODE' : 'SEAM_CODE'
   generated.set('@'+key,'const '+id+'='+JSON.stringify(code)+';\n')
 }
 // Embed the compressed bank once for Pages and offline play.
@@ -77,4 +77,4 @@ if(process.argv.includes('--dev-tools')){
   if(!devPage.includes('devYardWarp')||!devPage.includes('sunward.dev.'))throw Error('Incomplete developer build')
   writeFileSync('dist/Sunward-Dev.html',devPage)
 }
-console.log('Validated game, terrain and scenery workers, assets and campaign scripts.')
+console.log('Validated game, terrain, scenery and seam workers, assets and campaign scripts.')

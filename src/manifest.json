@@ -19,6 +19,8 @@
     "core/vectors",
     "@terrain",
     "render/terrain-seams",
+    "@seams",
+    "render/seam-streaming",
     "render/streaming",
     "render/reflections",
     "render/bloom",
@@ -107,5 +109,9 @@
     "world/trees",
     "world/details",
     "workers/scenery"
+  ],
+  "seams": [
+    "render/terrain-seams",
+    "workers/seams"
   ]
 }

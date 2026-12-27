@@ -1,0 +1,286 @@
+{
+  "base": {
+    "meta": {
+      "bundleSha256": "378a329d1d9f012a6d6fb6bd85ee904d4d98f1192c6e59e31bd4f5b76905449d",
+      "viewport": [
+        256,
+        144
+      ],
+      "dpr": 1,
+      "options": {
+        "nativeRange": false,
+        "adaptive": false,
+        "minWarm": 35,
+        "maxWarm": 140,
+        "frames": 70,
+        "warmResolution": 12,
+        "view": 40.0,
+        "groundView": 15.0
+      },
+      "hardwareRequested": false,
+      "profileSections": true,
+      "timing": "Rendered-frame intervals and main-thread submission times. Verify adapter; short streaming samples are not steady-state GPU benchmarks."
+    },
+    "scenes": [
+      {
+        "id": "lumen-fast",
+        "pass": true,
+        "summary": {
+          "renderedIntervals": 69,
+          "medianFrameMs": 366.6,
+          "p95FrameMs": 750,
+          "medianSubmitMs": 4.5,
+          "medianDraws": 133.0,
+          "medianSubmittedTriangles": 115221.0,
+          "medianTerrainLeaves": 54.5,
+          "medianMeshBytes": 4760555.0,
+          "canvasSizes": [
+            "256x144"
+          ],
+          "allLocalReady": false,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "medianSeamMs": 1.5,
+        "p95SeamMs": 10,
+        "maxSeamMs": 28.6,
+        "maxSubmitMs": 240.4,
+        "glError": 0,
+        "initial": [
+          6080,
+          598.1724535548022,
+          8000
+        ],
+        "final": [
+          8674.263971370216,
+          469.4913534378524,
+          7999.374284858873
+        ],
+        "warmSeamStats": null,
+        "finalSeamStats": null
+      },
+      {
+        "id": "survey-pass-bike",
+        "pass": true,
+        "summary": {
+          "renderedIntervals": 69,
+          "medianFrameMs": 50,
+          "p95FrameMs": 516.7,
+          "medianSubmitMs": 2.05,
+          "medianDraws": 109.0,
+          "medianSubmittedTriangles": 70869.0,
+          "medianTerrainLeaves": 76.0,
+          "medianMeshBytes": 1933288.0,
+          "canvasSizes": [
+            "166x93"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "walk / bike=True"
+          ]
+        },
+        "medianSeamMs": 0.0,
+        "p95SeamMs": 0,
+        "maxSeamMs": 0.2,
+        "maxSubmitMs": 12,
+        "glError": 0,
+        "initial": [
+          180000,
+          947.72,
+          -289945
+        ],
+        "final": [
+          179977.05038215485,
+          947.3135805274968,
+          -289938.98938580253
+        ],
+        "warmSeamStats": null,
+        "finalSeamStats": null
+      }
+    ]
+  },
+  "new": {
+    "meta": {
+      "bundleSha256": "82d6ecc34f8463e614583bdfd9f12aa86b1380adeb67a007e72926ba53c30980",
+      "viewport": [
+        256,
+        144
+      ],
+      "dpr": 1,
+      "options": {
+        "nativeRange": false,
+        "adaptive": false,
+        "minWarm": 35,
+        "maxWarm": 140,
+        "frames": 70,
+        "warmResolution": 12,
+        "view": 40.0,
+        "groundView": 15.0
+      },
+      "hardwareRequested": false,
+      "profileSections": true,
+      "timing": "Rendered-frame intervals and main-thread submission times. Verify adapter; short streaming samples are not steady-state GPU benchmarks."
+    },
+    "scenes": [
+      {
+        "id": "lumen-fast",
+        "pass": true,
+        "summary": {
+          "renderedIntervals": 69,
+          "medianFrameMs": 283.3,
+          "p95FrameMs": 616.6,
+          "medianSubmitMs": 2.3,
+          "medianDraws": 143.5,
+          "medianSubmittedTriangles": 131635.5,
+          "medianTerrainLeaves": 52.0,
+          "medianMeshBytes": 5527634.0,
+          "canvasSizes": [
+            "256x144"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "flight / bike=False"
+          ]
+        },
+        "medianSeamMs": 0.1,
+        "p95SeamMs": 3.9,
+        "maxSeamMs": 11.6,
+        "maxSubmitMs": 90.8,
+        "glError": 0,
+        "initial": [
+          6080,
+          598.1724535548022,
+          8000
+        ],
+        "final": [
+          8674.263971370216,
+          469.4913534378524,
+          7999.374284858873
+        ],
+        "warmSeamStats": {
+          "requested": 11,
+          "committed": 9,
+          "fallbacks": 13,
+          "cancelled": 1,
+          "staged": 37,
+          "workerFailures": 0,
+          "lastFailure": null
+        },
+        "finalSeamStats": {
+          "requested": 14,
+          "committed": 10,
+          "fallbacks": 17,
+          "cancelled": 3,
+          "staged": 64,
+          "workerFailures": 0,
+          "lastFailure": null
+        }
+      },
+      {
+        "id": "survey-pass-bike",
+        "pass": true,
+        "summary": {
+          "renderedIntervals": 69,
+          "medianFrameMs": 33.4,
+          "p95FrameMs": 483.3,
+          "medianSubmitMs": 2.3,
+          "medianDraws": 112.5,
+          "medianSubmittedTriangles": 72092.0,
+          "medianTerrainLeaves": 79.5,
+          "medianMeshBytes": 2004556.0,
+          "canvasSizes": [
+            "166x93"
+          ],
+          "allLocalReady": true,
+          "modeAndRide": [
+            "walk / bike=True"
+          ]
+        },
+        "medianSeamMs": 0.0,
+        "p95SeamMs": 0.1,
+        "maxSeamMs": 0.2,
+        "maxSubmitMs": 61.4,
+        "glError": 0,
+        "initial": [
+          180000,
+          947.72,
+          -289945
+        ],
+        "final": [
+          179977.05038215485,
+          947.3135805274968,
+          -289938.98938580253
+        ],
+        "warmSeamStats": {
+          "requested": 1,
+          "committed": 0,
+          "fallbacks": 1,
+          "cancelled": 1,
+          "staged": 0,
+          "workerFailures": 0,
+          "lastFailure": null
+        },
+        "finalSeamStats": {
+          "requested": 1,
+          "committed": 0,
+          "fallbacks": 1,
+          "cancelled": 1,
+          "staged": 0,
+          "workerFailures": 0,
+          "lastFailure": null
+        }
+      }
+    ]
+  },
+  "isolated": {
+    "syncMs": [
+      10.79999999993015,
+      8.20000000006985,
+      7.800000000046566,
+      7.5,
+      7.099999999976717
+    ],
+    "medianSyncMs": 7.800000000046566,
+    "maxSyncMs": 10.79999999993015,
+    "asyncFrameCount": 60,
+    "medianAsyncFrameMs": 0.09999999997671694,
+    "maxAsyncFrameMs": 5.5,
+    "asyncTransitions": [
+      {
+        "frames": 20,
+        "ms": 298
+      },
+      {
+        "frames": 2,
+        "ms": 33.199999999953434
+      },
+      {
+        "frames": 17,
+        "ms": 283.30000000004657
+      },
+      {
+        "frames": 2,
+        "ms": 33.199999999953434
+      },
+      {
+        "frames": 17,
+        "ms": 286
+      },
+      {
+        "frames": 2,
+        "ms": 30.70000000006985
+      }
+    ],
+    "stats": {
+      "requested": 6,
+      "committed": 6,
+      "fallbacks": 0,
+      "cancelled": 0,
+      "staged": 48,
+      "workerFailures": 0,
+      "lastFailure": null
+    },
+    "glError": 0
+  }
+}

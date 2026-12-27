@@ -2221,35 +2221,220 @@ function seamGeometry(m,plan){
  }
  return {vertices,styleNormals:normals,indices};
 }
-function restoreTerrainSeam(m){
- if(!m.seamIB)return;
- gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,m.baseVertices,gl.STATIC_DRAW);
- if(m.styleB){gl.bindBuffer(gl.ARRAY_BUFFER,m.styleB);gl.bufferData(gl.ARRAY_BUFFER,m.baseNormals,gl.STATIC_DRAW);}
- gl.deleteBuffer(m.seamIB);m.seamIB=null;m.ib=m.baseIB;m.n=m.baseN;
- meshBytes-=m.seamBytes;m.seamBytes=0;m.seamPlan=null;
+// Preserve the immutable base GPU buffers. A new stitched version is
+// built away from the rendered buffers and installed atomically. Ground
+// and landing restore by swapping handles, not by uploading base arrays.
+function seamPlanSame(a,b){
+ return !!a&&!!b&&a.width.every((w,i)=>w===b.width[i])&&a.edges.every((p,i)=>seamSame(p,b.edges[i]));
 }
+function terrainSeamKey(leaves){
+ const a=[],b=[];
+ for(const {m,mask} of leaves)(mask>=0?a:b).push(m.serial);
+ return a.sort((x,y)=>x-y).join(',')+'|'+b.sort((x,y)=>x-y).join(',');
+}
+function seamBuffer(target,data){
+ const b=gl.createBuffer();
+ if(!b)throw Error('Terrain seam buffer unavailable');
+ try{gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);}
+ catch(e){gl.deleteBuffer(b);throw e;}
+ return b;
+}
+function seamStage(data,withNormals){
+ if(!data)return null;
+ let b=null,styleB=null,ib=null;
+ try{
+  b=seamBuffer(gl.ARRAY_BUFFER,data.vertices);
+  if(withNormals)styleB=seamBuffer(gl.ARRAY_BUFFER,data.styleNormals);
+  ib=seamBuffer(gl.ELEMENT_ARRAY_BUFFER,data.indices);
+ }catch(e){for(const v of [b,styleB,ib])if(v)gl.deleteBuffer(v);throw e;}
+ const bytes=data.vertices.byteLength+(withNormals?data.styleNormals.byteLength:0)+data.indices.byteLength;
+ meshBytes+=bytes;
+ return {b,styleB,ib,n:data.indices.length,bytes};
+}
+function seamRelease(stage){
+ if(!stage)return;
+ gl.deleteBuffer(stage.b);if(stage.styleB)gl.deleteBuffer(stage.styleB);gl.deleteBuffer(stage.ib);
+ meshBytes-=stage.bytes;
+}
+function installTerrainSeam(m,stage,plan=null,version=0){
+ if(!m.baseB){m.baseB=m.b;m.baseStyleB=m.styleB;}
+ seamRelease(m.seamStage);
+ m.seamStage=stage;m.seamIB=stage?.ib||null;
+ m.b=stage?.b||m.baseB;m.styleB=stage?.styleB||m.baseStyleB;
+ m.ib=stage?.ib||m.baseIB;m.n=stage?.n||m.baseN;
+ m.seamBytes=stage?.bytes||0;m.seamPlan=plan;m.seamVersion=version;
+}
+function restoreTerrainSeam(m){
+ if(m.seamStage||m.seamPlan||m.seamVersion)installTerrainSeam(m,null);
+}
+// Correct synchronous fallback for missing workers, uncovered newly visible
+// terrain, and runway refinement. The worker uses these same pure functions.
 function updateTerrainSeams(leaves,grounded){
  if(grounded){
   terrainSeamLayout="";
   for(const {m} of leaves)restoreTerrainSeam(m);
-  return;
+  return leaves;
  }
+ const key=terrainSeamKey(leaves);
+ if(key===terrainSeamLayout)return leaves;
  const primary=leaves.filter(e=>e.mask>=0).map(e=>e.m),overlays=leaves.filter(e=>e.mask<0).map(e=>e.m);
- const key=primary.map(m=>m.serial).sort((a,b)=>a-b).join(',')+'|'+overlays.map(m=>m.serial).sort((a,b)=>a-b).join(',');
- if(key===terrainSeamLayout)return;
- terrainSeamLayout=key;
  for(const [m,plan] of seamPlan(primary,overlays)){
-  if(m.seamPlan&&plan.edges.every((p,i)=>seamSame(p,m.seamPlan.edges[i]))&&plan.width.every((w,i)=>w===m.seamPlan.width[i]))continue;
-  const data=seamGeometry(m,plan);
-  if(!data){restoreTerrainSeam(m);continue;}
-  gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.DYNAMIC_DRAW);
-  if(m.styleB){gl.bindBuffer(gl.ARRAY_BUFFER,m.styleB);gl.bufferData(gl.ARRAY_BUFFER,data.styleNormals,gl.DYNAMIC_DRAW);}
-  if(!m.seamIB)m.seamIB=gl.createBuffer();
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.seamIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.indices,gl.DYNAMIC_DRAW);
-  m.ib=m.seamIB;m.n=data.indices.length;m.seamPlan=plan;
-  const bytes=data.vertices.byteLength+data.styleNormals.byteLength+data.indices.byteLength-m.baseVertices.byteLength-(m.baseNormals?.byteLength||0);
-  meshBytes+=bytes-(m.seamBytes||0);m.seamBytes=bytes;
+  if(seamPlanSame(plan,m.seamPlan))continue;
+  installTerrainSeam(m,seamStage(seamGeometry(m,plan),!!m.styleB),plan);
  }
+ terrainSeamLayout=key;
+ return leaves;
+}
+const SEAM_CODE="// Stitch the *selected* quadtree leaves, not the requested tiles. A tile may\n// be waiting for a worker, have a river-refined grid, or border several smaller\n// leaves. Give the larger leaf (or a river-refined leaf) ownership of the common edge.\n// Include every breakpoint on the adjoining mesh, even for odd grid counts.\n// The original terrain (and its walking/river/collision samples) stays intact.\nlet terrainMeshSerial=0,terrainSeamLayout=\"\";\nconst seamOpposite=[1,0,3,2];\nfunction seamEdge(m,e){\n const axis=e<2?0:1,start=e<2?m.x0:m.z0,line=e<2?m.z0+(e===1?m.size:0):m.x0+(e===3?m.size:0);\n return {axis,start,end:start+m.size,line,e};\n}\nfunction seamNative(m,e){\n const s=m.segments,n=s+1,base=seamEdge(m,e),v=m.baseVertices,norm=m.baseNormals,points=[];\n for(let i=0;i<=s;i++){\n  const q=e===0?i:e===1?s*n+i:e===2?i*n:i*n+s,a=q*6;\n  points.push([base.start+v[a+(e<2?0:2)],v[a+1],v[a+3],v[a+4],v[a+5],norm?.[q*2]||0,norm?.[q*2+1]||0]);\n }\n return points;\n}\n// Red is packed on ocean vertices. Interpolate the actual tint and wave\n// exposure, never the packed integers as if they were RGB.\nfunction seamInterpolate(a,b,t){\n if(t<=a[0])return a;if(t>=b[0])return b;\n const f=(t-a[0])/(b[0]-a[0]),p=[t];\n for(let i=1;i<7;i++)p[i]=a[i]+(b[i]-a[i])*f;\n if(a[2]<0||b[2]<0){\n  const A=Math.abs(a[2]),B=Math.abs(b[2]),r=(A%1)*(1-f)+(B%1)*f;\n  const wet=f<.5?a[2]<0:b[2]<0;\n  p[2]=wet?-(2+Math.round(Math.max(0,Math.floor(A)-2)*(1-f)+Math.max(0,Math.floor(B)-2)*f)+r):r;\n }\n p[5]=Math.round(p[5]);p[6]=Math.round(p[6]);\n return p;\n}\nfunction seamAt(p,t){\n let lo=0,hi=p.length-1;\n while(hi-lo>1){const mid=(lo+hi)>>1;if(p[mid][0]<=t)lo=mid;else hi=mid;}\n return seamInterpolate(p[lo],p[hi],t);\n}\nfunction seamSlice(p,a,b){\n return [seamAt(p,a),...p.filter(v=>v[0]>a+1e-6&&v[0]<b-1e-6),seamAt(p,b)];\n}\nfunction seamSame(a,b){\n return a.length===b.length&&a.every((p,i)=>p.every((v,j)=>Math.abs(v-b[i][j])<1e-6));\n}\nfunction seamLineKey(e){return e.axis+','+e.line;}\nfunction seamCorner(lines,x,z,axis){\n // Any prior edge crossing the corner supplies the same endpoint, including\n // a T-junction halfway along a larger tile. Prefer the earliest owner.\n let found=null;\n for(const [a,line,t] of [[0,z,x],[1,x,z]])for(const p of lines.get(a+','+line)||[]){\n  if(t>=p.start-1e-6&&t<=p.end+1e-6&&(!found||p.order<found.order))found={order:p.order,point:seamAt(p.points,t)};\n }\n return found?[axis===0?x:z,...found.point.slice(1)]:null;\n}\nfunction seamPlan(meshes,overlays=[]){\n const lines=new Map(),out=new Map(),ordered=[...meshes].sort((a,b)=>Number(!!b.runwayProtected)-Number(!!a.runwayProtected)||Number(!!b.water)-Number(!!a.water)||b.size-a.size||a.segments-b.segments||a.x0-b.x0||a.z0-b.z0);\n function plan(m,order,register){\n  const native=m.nativeEdges||(m.nativeEdges=[0,1,2,3].map(e=>seamNative(m,e))),edges=[],width=[];\n  for(let e=0;e<4;e++){\n   const edge=seamEdge(m,e),raw=native[e],pts=raw.slice(),{axis,line,start,end}=edge;\n   const corner=t=>seamCorner(lines,axis===0?t:line,axis===0?line:t,axis);\n   pts[0]=corner(start)||pts[0];pts[pts.length-1]=corner(end)||pts[pts.length-1];\n   const other=(lines.get(seamLineKey(edge))||[]).filter(p=>p.e===seamOpposite[e]&&p.start<end-1e-6&&p.end>start+1e-6).sort((a,b)=>a.start-b.start);\n   let scale=m.size/m.segments;\n   let profile=pts;\n   for(const p of other){\n    const a=Math.max(start,p.start),b=Math.min(end,p.end);\n    profile=[...profile.filter(v=>v[0]<a-1e-6),...seamSlice(p.points,a,b),...profile.filter(v=>v[0]>b+1e-6)];\n    scale=Math.max(scale,p.step);\n   }\n   // An unowned edge still has its shared corner corrected. Apply the\n   // correction across a band instead of making a sharp one-cell cliff.\n   edges.push({...edge,points:profile,order,step:m.size/m.segments});\n   width.push(seamSame(profile,raw)?0:Math.min(m.size/3,Math.max(2*m.size/m.segments,scale*1.5)));\n  }\n  if(register)for(const edge of edges){\n   const key=seamLineKey(edge);\n   if(!lines.has(key))lines.set(key,[]);\n   lines.get(key).push(edge);\n  }\n  out.set(m,{edges:edges.map(e=>e.points),width});\n }\n ordered.forEach((m,i)=>plan(m,i,true));\n // Inland water tiles take precedence where possible to preserve channel\n // cuts. Their separately rendered water surfaces are not regenerated.\n // A dithered parent overlaps its children. Match its *outside* edges to\n // the primary partition without treating it as another neighboring leaf.\n overlays.forEach((m,i)=>plan(m,ordered.length+i,false));\n return out;\n}\n// The interior grid indices depend only on segment count; the zipper and\n// skirts alone change with neighboring leaves. Keep a bounded cache so dense\n// river variants cannot grow it without limit.\nconst seamInteriorCache=new Map();\nlet seamInteriorBytes=0;\nfunction seamInteriorIndices(s){\n let result=seamInteriorCache.get(s);\n if(result)return result;\n const n=s+1,indices=new Uint16Array(6*(s-2)*(s-2));let k=0;\n for(let j=1;j<s-1;j++)for(let i=1;i<s-1;i++){\n  const a=j*n+i,b=a+1,c=a+n,d=c+1;\n  indices[k++]=a;indices[k++]=b;indices[k++]=c;\n  indices[k++]=b;indices[k++]=d;indices[k++]=c;\n }\n const limit=1024*1024;\n if(indices.byteLength<=limit){\n  while(seamInteriorBytes+indices.byteLength>limit){\n   const key=seamInteriorCache.keys().next().value;\n   seamInteriorBytes-=seamInteriorCache.get(key).byteLength;\n   seamInteriorCache.delete(key);\n  }\n  seamInteriorCache.set(s,indices);seamInteriorBytes+=indices.byteLength;\n }\n return indices;\n}\nfunction seamGeometry(m,plan){\n const s=m.segments,n=s+1,step=m.size/s,source=m.baseVertices,normal=m.baseNormals;\n const native=m.nativeEdges,profiles=plan.edges,width=plan.width;\n if(width.every(w=>!w))return null;\n const surface=n*n,extra=profiles.reduce((a,p)=>a+p.length*2,0);\n if(surface+extra>65535)return null; // WebGL1 unsigned-short index budget.\n const vertices=new Float32Array((surface+extra)*6),normals=new Int8Array((surface+extra)*2);\n const indexCount=3*(2*(s-2)*(s-2)+profiles.reduce((sum,p)=>sum+3*(p.length-1)+s-2,0));\n const indices=new Uint16Array(indexCount);let nextIndex=0;\n vertices.set(source.subarray(0,surface*6));if(normal)normals.set(normal.subarray(0,surface*2));\n // Precompute each edge's correction at the original grid coordinates.\n // A layout change only touches its tapered border band; no new samples\n // of the procedural world and no per-vertex profile search are required.\n if(!m.runwayProtected){\n  const deltas=[],weights=[],bands=[];\n  for(let e=0;e<4;e++){\n   const d=new Float32Array(n*7),w=new Float32Array(n);let band=0;\n   if(width[e])for(let i=1;i<s;i++){\n    const q=e<2?i:i*n,t=source[q*6+(e<2?0:2)]+(e<2?m.x0:m.z0);\n    const a=seamAt(profiles[e],t),b=seamAt(native[e],t),k=i*7;\n    d[k]=a[1]-b[1];\n    if(a[2]>=0&&b[2]>=0){\n     for(let j=0;j<3;j++)d[k+1+j]=a[j+2]-b[j+2];d[k+4]=1;\n    }\n    d[k+5]=a[5]-b[5];d[k+6]=a[6]-b[6];\n    const f=Math.max(0,1-i*step/width[e]);w[i]=f*f*(3-2*f);if(w[i]>0)band=i;\n   }\n   deltas.push(d);weights.push(w);bands.push(band);\n  }\n  // The tapered correction is identically zero outside the active bands.\n  // Skip the untouched interior and avoid a temporary JS weight array on\n  // every grid point. Keep the same edge accumulation order and Float32\n  // correction tables, preserving the exact stitched vertex data.\n  const [top,bottom,left,right]=weights,[dt,db,dl,dr]=deltas;\n  for(let j=1;j<s;j++){\n   const wt=top[j],wb=bottom[s-j],horizontal=wt>0||wb>0;\n   const leftEnd=horizontal?s-1:bands[2],rightStart=horizontal?s:s-bands[3];\n   const kz=j*7;\n   for(let i=1;i<s;i++){\n    if(i>leftEnd&&i<rightStart){i=rightStart-1;continue;}\n    const q=j*n+i,a=q*6;\n    if(vertices[a+3]<0)continue; // Do not lift the sea surface.\n    const wl=left[i],wr=right[s-i],weight=wt+wb+wl+wr;\n    if(weight<=0)continue;\n    let sum=0,r=0,g=0,b=0,colorWeight=0,nx=0,nz=0;\n    const kx=i*7;\n    if(wt){\n     sum+=dt[kx]*wt;r+=dt[kx+1]*wt;g+=dt[kx+2]*wt;b+=dt[kx+3]*wt;colorWeight+=dt[kx+4]*wt;\n     nx+=dt[kx+5]*wt;nz+=dt[kx+6]*wt;\n    }\n    if(wb){\n     sum+=db[kx]*wb;r+=db[kx+1]*wb;g+=db[kx+2]*wb;b+=db[kx+3]*wb;colorWeight+=db[kx+4]*wb;\n     nx+=db[kx+5]*wb;nz+=db[kx+6]*wb;\n    }\n    if(wl){\n     sum+=dl[kz]*wl;r+=dl[kz+1]*wl;g+=dl[kz+2]*wl;b+=dl[kz+3]*wl;colorWeight+=dl[kz+4]*wl;\n     nx+=dl[kz+5]*wl;nz+=dl[kz+6]*wl;\n    }\n    if(wr){\n     sum+=dr[kz]*wr;r+=dr[kz+1]*wr;g+=dr[kz+2]*wr;b+=dr[kz+3]*wr;colorWeight+=dr[kz+4]*wr;\n     nx+=dr[kz+5]*wr;nz+=dr[kz+6]*wr;\n    }\n    const total=Math.max(1,weight),col=Math.max(1,colorWeight);\n    vertices[a+1]=Math.max(0,vertices[a+1]+sum/total);\n    vertices[a+3]=Math.max(0,Math.min(1,vertices[a+3]+r/col));\n    vertices[a+4]=Math.max(0,Math.min(1,vertices[a+4]+g/col));\n    vertices[a+5]=Math.max(0,Math.min(1,vertices[a+5]+b/col));\n    normals[q*2]=Math.round(Math.max(-127,Math.min(127,normals[q*2]+nx/total)));\n    normals[q*2+1]=Math.round(Math.max(-127,Math.min(127,normals[q*2+1]+nz/total)));\n   }\n  }\n }\n function face(a,b,c){indices[nextIndex++]=a;indices[nextIndex++]=b;indices[nextIndex++]=c;}\n // Interior grid is unchanged topologically; only its outer ring is replaced.\n const interior=seamInteriorIndices(s);\n indices.set(interior);nextIndex=interior.length;\n let count=surface;\n for(let e=0;e<4;e++){\n  const p=profiles[e],edge=seamEdge(m,e),first=count;\n  function add(v,drop=0){\n   const q=count++,a=q*6,t=v[0]-edge.start;\n   vertices[a]=e<2?t:e===2?0:m.size;\n   vertices[a+1]=v[1]-drop;\n   vertices[a+2]=e<2?(e===0?0:m.size):t;\n   vertices[a+3]=v[2];vertices[a+4]=v[3];vertices[a+5]=v[4];\n   normals[q*2]=v[5];normals[q*2+1]=v[6];\n  }\n  for(const v of p)add(v);\n  const skirt=count;\n  for(const v of p)add(v,Math.max(m.size>=960?120:2.5,step*2.5));\n  // Zipper triangulation between the common outer profile and the original\n  // inner grid row. It accepts any ratio, including non-divisible grids.\n  const inner=k=>e===0?n+k:e===1?(s-1)*n+k:e===2?k*n+1:k*n+s-1;\n  const flip=e===1||e===2;\n  const tri=(a,b,c)=>flip?face(a,c,b):face(a,b,c);\n  let a=0,b=1;\n  while(a<p.length-1||b<s-1){\n   if(b===s-1||a<p.length-1&&p[a+1][0]-edge.start<=(b+1)*step){\n    tri(first+a,first+a+1,inner(b));a++;\n   }else{tri(first+a,inner(b+1),inner(b));b++;}\n  }\n  for(let k=0;k<p.length-1;k++){\n   face(first+k,first+k+1,skirt+k);face(first+k+1,skirt+k+1,skirt+k);\n  }\n }\n return {vertices,styleNormals:normals,indices};\n}\n// Preserve the immutable base GPU buffers. A new stitched version is\n// built away from the rendered buffers and installed atomically. Ground\n// and landing restore by swapping handles, not by uploading base arrays.\nfunction seamPlanSame(a,b){\n return !!a&&!!b&&a.width.every((w,i)=>w===b.width[i])&&a.edges.every((p,i)=>seamSame(p,b.edges[i]));\n}\nfunction terrainSeamKey(leaves){\n const a=[],b=[];\n for(const {m,mask} of leaves)(mask>=0?a:b).push(m.serial);\n return a.sort((x,y)=>x-y).join(',')+'|'+b.sort((x,y)=>x-y).join(',');\n}\nfunction seamBuffer(target,data){\n const b=gl.createBuffer();\n if(!b)throw Error('Terrain seam buffer unavailable');\n try{gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);}\n catch(e){gl.deleteBuffer(b);throw e;}\n return b;\n}\nfunction seamStage(data,withNormals){\n if(!data)return null;\n let b=null,styleB=null,ib=null;\n try{\n  b=seamBuffer(gl.ARRAY_BUFFER,data.vertices);\n  if(withNormals)styleB=seamBuffer(gl.ARRAY_BUFFER,data.styleNormals);\n  ib=seamBuffer(gl.ELEMENT_ARRAY_BUFFER,data.indices);\n }catch(e){for(const v of [b,styleB,ib])if(v)gl.deleteBuffer(v);throw e;}\n const bytes=data.vertices.byteLength+(withNormals?data.styleNormals.byteLength:0)+data.indices.byteLength;\n meshBytes+=bytes;\n return {b,styleB,ib,n:data.indices.length,bytes};\n}\nfunction seamRelease(stage){\n if(!stage)return;\n gl.deleteBuffer(stage.b);if(stage.styleB)gl.deleteBuffer(stage.styleB);gl.deleteBuffer(stage.ib);\n meshBytes-=stage.bytes;\n}\nfunction installTerrainSeam(m,stage,plan=null,version=0){\n if(!m.baseB){m.baseB=m.b;m.baseStyleB=m.styleB;}\n seamRelease(m.seamStage);\n m.seamStage=stage;m.seamIB=stage?.ib||null;\n m.b=stage?.b||m.baseB;m.styleB=stage?.styleB||m.baseStyleB;\n m.ib=stage?.ib||m.baseIB;m.n=stage?.n||m.baseN;\n m.seamBytes=stage?.bytes||0;m.seamPlan=plan;m.seamVersion=version;\n}\nfunction restoreTerrainSeam(m){\n if(m.seamStage||m.seamPlan||m.seamVersion)installTerrainSeam(m,null);\n}\n// Correct synchronous fallback for missing workers, uncovered newly visible\n// terrain, and runway refinement. The worker uses these same pure functions.\nfunction updateTerrainSeams(leaves,grounded){\n if(grounded){\n  terrainSeamLayout=\"\";\n  for(const {m} of leaves)restoreTerrainSeam(m);\n  return leaves;\n }\n const key=terrainSeamKey(leaves);\n if(key===terrainSeamLayout)return leaves;\n const primary=leaves.filter(e=>e.mask>=0).map(e=>e.m),overlays=leaves.filter(e=>e.mask<0).map(e=>e.m);\n for(const [m,plan] of seamPlan(primary,overlays)){\n  if(seamPlanSame(plan,m.seamPlan))continue;\n  installTerrainSeam(m,seamStage(seamGeometry(m,plan),!!m.styleB),plan);\n }\n terrainSeamLayout=key;\n return leaves;\n}\n// One transaction at a time. Cache immutable source arrays only for the\n// latest requested set, and remember the last plan/version for each tile.\nconst seamSources=new Map();\nonmessage=({data:job})=>{\n try{\n  const keep=new Set(job.tiles.map(t=>t.serial));\n  for(const id of seamSources.keys())if(!keep.has(id))seamSources.delete(id);\n  for(const t of job.tiles)if(t.source)seamSources.set(t.serial,{...t.source,serial:t.serial,version:-1});\n  const primary=[],overlays=[],records=new Map();\n  for(const t of job.tiles){\n   const m=seamSources.get(t.serial);\n   if(!m)throw Error('Missing seam source');\n   records.set(m,t);\n   (t.overlay?overlays:primary).push(m);\n  }\n  const changes=[],transfer=[];\n  for(const [m,plan] of seamPlan(primary,overlays)){\n   const t=records.get(m);\n   const previous=t.version>0&&m.version===t.version?m.plan:t.previousPlan;\n   if(seamPlanSame(previous,plan)){\n    // Retain the actual applied profile when approximately equal;\n    // do not accumulate sub-epsilon changes across transactions.\n    m.plan=previous;m.version=job.id;continue;\n   }\n   const data=seamGeometry(m,plan);\n   if(data)transfer.push(data.vertices.buffer,data.styleNormals.buffer,data.indices.buffer);\n   changes.push({serial:m.serial,plan,data});\n   m.plan=plan;m.version=job.id;\n  }\n  postMessage({id:job.id,changes},transfer);\n }catch(e){postMessage({id:job.id,error:String(e)});}\n};\n";
+// CPU stitching runs in a single lazy Worker. Keep rendering the previous
+// valid partition while the new one is planned, built, and uploaded.
+// Never mix old/new edge versions in one rendered partition.
+let seamWorker=null,seamWorkerURL=null,seamWorkerFailed=false,seamKnown=new Set(),seamJob=null,seamSequence=0,seamCommitted=[];
+const seamStats={requested:0,committed:0,fallbacks:0,cancelled:0,staged:0,workerFailures:0,lastFailure:null};
+function seamFoot(m){return m.x0+','+m.z0+','+m.size;}
+function seamCovers(cover,wanted){
+ const have=new Set(cover.filter(e=>e.mask>=0).map(e=>seamFoot(e.m)));
+ // Quadtree leaves are aligned even for negative world coordinates.
+ function covered(x,z,size){
+  for(let s=size;s<=15360;s*=2){
+   if(have.has(Math.floor(x/s)*s+','+Math.floor(z/s)*s+','+s))return true;
+  }
+  if(size<=960)return false;
+  const h=size/2;
+  return covered(x,z,h)&&covered(x+h,z,h)&&covered(x,z+h,h)&&covered(x+h,z+h,h);
+ }
+ for(const {m,mask} of wanted)if(mask>=0&&!covered(m.x0,m.z0,m.size))return false;
+ return true;
+}
+function seamRunwayNeeded(cover,wanted){
+ const ids=new Set(cover.map(e=>e.m.serial));
+ return wanted.some(e=>e.m.runwayProtected&&!ids.has(e.m.serial));
+}
+function seamDropJob(job){
+ if(!job||job.cancelled)return;
+ job.cancelled=true;seamStats.cancelled++;
+ for(const c of job.stages)seamRelease(c.stage);
+ job.stages=[];job.changes=null;
+ if(!job.waiting&&seamJob===job)seamJob=null;
+}
+function resetSeamStreaming(){
+ seamDropJob(seamJob);
+ if(seamWorker)seamWorker.terminate();
+ if(seamWorkerURL)URL.revokeObjectURL(seamWorkerURL);
+ seamWorkerURL=null;seamWorker=null;seamJob=null;seamKnown.clear();seamCommitted=[];
+ terrainSeamLayout="";
+}
+function failSeamWorker(reason){
+ seamStats.workerFailures++;seamStats.lastFailure=String(reason||"worker error");
+ resetSeamStreaming();seamWorkerFailed=true;
+}
+function ensureSeamWorker(){
+ if(seamWorkerFailed)return false;
+ if(seamWorker)return true;
+ try{
+  seamWorkerURL=URL.createObjectURL(new Blob([SEAM_CODE],{type:'text/javascript'}));
+  seamWorker=new Worker(seamWorkerURL);const owner=seamWorker;
+  seamWorker.onmessage=({data})=>{
+   const j=seamJob;
+   if(seamWorker!==owner||!j||j.id!==data.id)return;
+   j.waiting=false;
+   if(j.cancelled){seamJob=null;return;}
+   if(data.error){failSeamWorker(data.error);return;}
+   j.changes=data.changes;j.index=0;
+  };
+  seamWorker.onerror=seamWorker.onmessageerror=e=>{if(seamWorker===owner)failSeamWorker(e?.message||"worker message error");};
+  return true;
+ }catch(e){failSeamWorker(e);return false;}
+}
+function requestSeamJob(leaves,key){
+ if(seamJob)return false;
+ const sourceBytes=leaves.reduce((n,{m})=>n+(m.baseVertices?.byteLength||0)+(m.baseNormals?.byteLength||0),0);
+ // A worker needs its own immutable copies; don't make a second unbounded
+ // terrain cache on low-memory systems. Rare huge selections stay exact
+ // through the existing synchronous path.
+ if(sourceBytes>[8,16,24][cfg.quality]*1048576){resetSeamStreaming();return false;}
+ if(!ensureSeamWorker())return false;
+ const id=++seamSequence,tiles=[],known=new Set(),byId=new Map();
+ for(const {m,mask} of leaves){
+  const fresh=!seamKnown.has(m.serial);
+  known.add(m.serial);byId.set(m.serial,m);
+  const tile={serial:m.serial,overlay:mask<0,version:m.seamVersion||0};
+  if(fresh)tile.source={x0:m.x0,z0:m.z0,size:m.size,segments:m.segments,
+   runwayProtected:m.runwayProtected,water:!!m.water,baseVertices:m.baseVertices,baseNormals:m.baseNormals};
+  // A synchronous fallback has no worker version, but can still reuse
+  // an identical plan. Cloning is restricted to newly known/reset tiles.
+  if((fresh||!tile.version)&&m.seamPlan)tile.previousPlan=m.seamPlan;
+  tiles.push(tile);
+ }
+ seamJob={id,key,leaves:leaves.map(e=>({...e})),byId,waiting:true,started:performance.now(),stages:[],changes:null,index:0,cancelled:false};
+ try{seamWorker.postMessage({id,tiles});seamKnown=known;seamStats.requested++;return true;}
+ catch(e){failSeamWorker(e);return false;}
+}
+// Stage at most one changed mesh per call using the existing combined
+// terrain/scenery upload budget. Pure metadata/restores are inexpensive.
+function flushSeamStages(batch){
+ const j=seamJob;
+ if(!j||j.waiting||j.cancelled||!j.changes)return;
+ while(j.index<j.changes.length){
+  const c=j.changes[j.index],m=j.byId.get(c.serial);
+  if(!m||m.disposed){seamDropJob(j);return;}
+  const d=c.data,bytes=d?d.vertices.byteLength+(m.baseStyleB||m.styleB?d.styleNormals.byteLength:0)+d.indices.byteLength:0;
+  if(d&&!canStreamUpload(batch,bytes))return;
+  let stage=null;
+  try{stage=seamStage(d,!!(m.baseStyleB||m.styleB));}
+  catch(e){failSeamWorker(e);return;}
+  j.stages.push({m,stage,plan:c.plan});j.index++;c.data=null;
+  if(d){spendStreamUpload(batch,bytes);seamStats.staged++;return;}
+ }
+}
+function seamReady(j){return j&&!j.cancelled&&!j.waiting&&j.changes&&j.index===j.changes.length;}
+function seamTouch(leaves){for(const {m} of leaves)m.used=tick;}
+function selectTerrainSeams(leaves,grounded){
+ // Ground/landing uses the authoritative original mesh immediately.
+ if(grounded){
+  if(seamWorker||seamJob)resetSeamStreaming();else seamCommitted=[];
+  return updateTerrainSeams(leaves,true);
+ }
+ const key=terrainSeamKey(leaves);
+ if(key===terrainSeamLayout){
+  seamCommitted=leaves;seamTouch(leaves);
+  // If the camera reverted to the already rendered layout, discard the
+  // obsolete transaction instead of applying its staged buffers later.
+  if(seamJob&&seamJob.key!==key)seamDropJob(seamJob);
+  return leaves;
+ }
+ // A camera entering new territory cannot wait with missing terrain.
+ // Also preserve immediate runway refinement and the no-worker fallback.
+ if(!seamCommitted.length||seamWorkerFailed||!seamCovers(seamCommitted,leaves)||seamRunwayNeeded(seamCommitted,leaves)){
+  seamDropJob(seamJob);seamStats.fallbacks++;
+  seamCommitted=updateTerrainSeams(leaves,false);seamTouch(seamCommitted);return seamCommitted;
+ }
+ let j=seamJob;
+ if(j&&j.waiting&&performance.now()-j.started>5000){
+  failSeamWorker("worker response timed out");seamStats.fallbacks++;
+  seamCommitted=updateTerrainSeams(leaves,false);seamTouch(leaves);return seamCommitted;
+ }
+ if(seamReady(j)){
+  // While a job was being built the desired LOD may have moved again.
+  // Apply it only if its partition still covers the whole desired region.
+  if(seamCovers(j.leaves,leaves)&&!seamRunwayNeeded(j.leaves,leaves)){
+   for(const c of j.stages)installTerrainSeam(c.m,c.stage,c.plan,j.id);
+   for(const {m} of j.leaves)m.seamVersion=j.id;
+   terrainSeamLayout=j.key;
+   seamCommitted=j.key===key?leaves:j.leaves;
+   seamStats.committed++;seamJob=null;
+  }else seamDropJob(j);
+ }
+ if(!seamJob&&terrainSeamLayout!==key){
+  if(!requestSeamJob(leaves,key)){
+   seamStats.fallbacks++;seamCommitted=updateTerrainSeams(leaves,false);
+  }
+ }
+ // Protect both the old displayed geometry and the pending selection from
+ // cache eviction until a transaction is published or cancelled.
+ if(seamJob&&!seamJob.cancelled)seamTouch(seamJob.leaves);
+ seamTouch(seamCommitted);
+ return seamCommitted;
 }
 
 const chunks=new Map(),SIZE=960,pending=new Map(),finished=[];let tick=0,renderScale=1,fps=60,epoch=0,worker=null,workerURL=null,meshBytes=0;
@@ -2264,11 +2449,18 @@ function gridBuffer(data,segments){
  }
  shared.refs++;return shared.ib;
 }
-function freeMesh(m){gl.deleteBuffer(m.b);if(m.styleB)gl.deleteBuffer(m.styleB);if(m.water)gl.deleteBuffer(m.water.b);if(m.seamIB)gl.deleteBuffer(m.seamIB);if(m.baseIB){const shared=terrainIndices.get(m.segments);
- if(shared&&!--shared.refs){gl.deleteBuffer(shared.ib);terrainIndices.delete(m.segments);meshBytes-=shared.bytes}
- meshBytes-=(m.bytes||0)+(m.seamBytes||0);}}
-function clearTerrain(){terrainSeamLayout="";if(!begun)prepareValley();epoch++;pending.clear();finished.length=0;for(let m of chunks.values())freeMesh(m);chunks.clear();}
-function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let styleB=null;if(data.styleNormals){styleB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,styleB);gl.bufferData(gl.ARRAY_BUFFER,data.styleNormals,gl.STATIC_DRAW);}let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let size=data.vertices[segments*6],air=size>=SIZE,sourceBytes=data.vertices.byteLength+(data.styleNormals?.byteLength||0),bytes=sourceBytes*(air?2:1)+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,ib,baseIB:ib,baseN:data.indices.length,runwayProtected:air&&size<=SIZE&&runwayTile(data.x0+size*.5,data.z0+size*.5,size),baseVertices:air?data.vertices:null,baseNormals:air?data.styleNormals:null,serial:++terrainMeshSerial,styleB,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size,reflectionSamples:waterPlaneSamples(data,segments)};}
+function freeMesh(m){
+ m.disposed=true;
+ if(m.seamStage)seamRelease(m.seamStage);
+ gl.deleteBuffer(m.baseB||m.b);if(m.baseStyleB||m.styleB)gl.deleteBuffer(m.baseStyleB||m.styleB);
+ if(m.water)gl.deleteBuffer(m.water.b);
+ if(m.baseIB){const shared=terrainIndices.get(m.segments);
+  if(shared&&!--shared.refs){gl.deleteBuffer(shared.ib);terrainIndices.delete(m.segments);meshBytes-=shared.bytes}
+  meshBytes-=m.bytes||0;
+ }
+}
+function clearTerrain(){resetSeamStreaming();if(!begun)prepareValley();epoch++;pending.clear();finished.length=0;for(let m of chunks.values())freeMesh(m);chunks.clear();}
+function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let styleB=null;if(data.styleNormals){styleB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,styleB);gl.bufferData(gl.ARRAY_BUFFER,data.styleNormals,gl.STATIC_DRAW);}let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let size=data.vertices[segments*6],air=size>=SIZE,sourceBytes=data.vertices.byteLength+(data.styleNormals?.byteLength||0),bytes=sourceBytes*(air?2:1)+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,baseB:b,baseStyleB:styleB,ib,baseIB:ib,baseN:data.indices.length,runwayProtected:air&&size<=SIZE&&runwayTile(data.x0+size*.5,data.z0+size*.5,size),baseVertices:air?data.vertices:null,baseNormals:air?data.styleNormals:null,serial:++terrainMeshSerial,styleB,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size,reflectionSamples:waterPlaneSamples(data,segments)};}
 function makeWorker(){try{workerURL=URL.createObjectURL(new Blob([WORKER_CODE],{type:'text/javascript'}));worker=new Worker(workerURL);worker.onmessage=e=>{let d=e.data;if(d.epoch!==epoch)return;if(d.error){worker.terminate();worker=null;pending.clear();return}finished.push(d)};worker.onerror=()=>{worker.terminate();worker=null;pending.clear()};}catch(e){worker=null;}}
 makeWorker();
 // Texture/buffer creation on the render thread is bounded across BOTH
@@ -2303,10 +2495,12 @@ function flushTerrain(ms=16,batch=beginStreamBatch(ms)){
 }
 function flushWorldStreaming(ms){
  const batch=beginStreamBatch(ms);
- // Alternate the first slot so terrain cannot starve scenery/colliders
- // and a large scenery tile cannot stall terrain streaming indefinitely.
+ // Alternate the first slot among all active queues. When no seam job
+ // is ready, terrain and scenery retain their previous priority rotation.
+ if(tick%3===0)flushSeamStages(batch);
  if(tick%2===0){flushTerrain(ms,batch);flushScenery(batch);}
  else{flushScenery(batch);flushTerrain(ms,batch);}
+ if(tick%3!==0)flushSeamStages(batch);
  return batch;
 }
 function pruneTerrainCache(now,budget,maxRemove=6){
@@ -8496,7 +8690,7 @@ function visible(tile){
  if(grounded&&tile.dist<Math.max(95,tile.size*.72))return true;let m=chunks.get(tile.k),lo=m?m.minY-200-Math.min(900,tile.size*.05):0,hi=m?m.maxY+Math.min(1400,tile.size*.08):16000,dy=(lo+hi)*.5-camera[1],dx=tile.cx-camera[0],dz=tile.cz-camera[2],rad=Math.hypot(tile.size*.71,(hi-lo)*.5),depth=dx*cf[0]+dy*cf[1]+dz*cf[2],side=dx*cr[0]+dy*cr[1]+dz*cr[2],vertical=dx*cu[0]+dy*cu[1]+dz*cu[2];return !(depth+rad<0||Math.abs(side)>Math.max(0,depth)*w/h/viewFocal+rad*(1+w/h)||Math.abs(vertical)>Math.max(0,depth)/viewFocal+rad*1.8)}
 // Only a few airborne quadtree transitions may begin per frame. During
 // landing and ground play the exact selected leaf remains the sole surface.
-const terrainLeaves=[];
+let terrainLeaves=[];
 let terrainTransitions=0;const transitionBudget=lodTransitionBudget(cfg.quality,realDt);
 function terrainDraw(m,mask=0){
  if(mask>=0)recordReflectionTerrain(m,camera);
@@ -8557,7 +8751,7 @@ function visit(tile,checked=false){
 
 let roots=[],rx=Math.floor(lodX/root),rz=Math.floor(lodZ/root),viewDistance=(onGround()?cfg.groundView:cfg.view)*1000,rradius=Math.ceil(viewDistance/root);for(let z=rz-rradius;z<=rz+rradius;z++)for(let x=rx-rradius;x<=rx+rradius;x++){let n=node(x,z,root);if(n.dist<=viewDistance+root*.5&&visible(n))roots.push(n)}roots.sort((a,b)=>a.dist-b.dist);
 // Coarse coverage first, but give near refinements a chance every few frames.
-updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);updateTerrainSeams(terrainLeaves,grounded);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible);}
+updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);if(grounded){groundLeaves=nextGroundLeaves;if(!swim)drawGroundScenery(groundVisible);}
 // Reclaim a few old GPU buffers at a time, rather than deleting an
 // entire cache in one frame. Keep the active leaf and reflection buffers.
 if(tick%8===4||meshBytes>[48,96,160][cfg.quality]*1048576)

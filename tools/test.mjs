@@ -235,7 +235,7 @@ console.log('Terrain cavity and foundation contact checks passed.')
 // Exercise the real quadtree presentation branch for split, merge and
 // grounding, not just the interpolation helper.
 const frameSource=readFileSync('src/core/frame.js','utf8')
-const frameLod=frameSource.slice(frameSource.indexOf('const terrainLeaves=[];'),frameSource.indexOf('\nlet roots='))
+const frameLod=frameSource.slice(frameSource.indexOf('let terrainLeaves=[];'),frameSource.indexOf('\nlet roots='))
 const parent={x:0,z:0,size:1920,dist:1000,cx:960,cz:960,k:'0,0,1920'}
 const chunksLod=new Map(),events=[]
 let currentMask=0
@@ -536,6 +536,7 @@ await import('./particles-test.mjs')
 await import('./terrain-materials-test.mjs')
 await import('./terrain-style-test.mjs')
 await import('./terrain-seams-test.mjs')
+await import('./seam-streaming-test.mjs')
 await import('./terrain-biome-test.mjs')
 await import('./scenery-budget-test.mjs')
 await import('./streaming-stutter-test.mjs')

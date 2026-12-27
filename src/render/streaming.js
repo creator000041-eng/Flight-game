@@ -11,11 +11,18 @@ function gridBuffer(data,segments){
  }
  shared.refs++;return shared.ib;
 }
-function freeMesh(m){gl.deleteBuffer(m.b);if(m.styleB)gl.deleteBuffer(m.styleB);if(m.water)gl.deleteBuffer(m.water.b);if(m.seamIB)gl.deleteBuffer(m.seamIB);if(m.baseIB){const shared=terrainIndices.get(m.segments);
- if(shared&&!--shared.refs){gl.deleteBuffer(shared.ib);terrainIndices.delete(m.segments);meshBytes-=shared.bytes}
- meshBytes-=(m.bytes||0)+(m.seamBytes||0);}}
-function clearTerrain(){terrainSeamLayout="";if(!begun)prepareValley();epoch++;pending.clear();finished.length=0;for(let m of chunks.values())freeMesh(m);chunks.clear();}
-function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let styleB=null;if(data.styleNormals){styleB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,styleB);gl.bufferData(gl.ARRAY_BUFFER,data.styleNormals,gl.STATIC_DRAW);}let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let size=data.vertices[segments*6],air=size>=SIZE,sourceBytes=data.vertices.byteLength+(data.styleNormals?.byteLength||0),bytes=sourceBytes*(air?2:1)+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,ib,baseIB:ib,baseN:data.indices.length,runwayProtected:air&&size<=SIZE&&runwayTile(data.x0+size*.5,data.z0+size*.5,size),baseVertices:air?data.vertices:null,baseNormals:air?data.styleNormals:null,serial:++terrainMeshSerial,styleB,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size,reflectionSamples:waterPlaneSamples(data,segments)};}
+function freeMesh(m){
+ m.disposed=true;
+ if(m.seamStage)seamRelease(m.seamStage);
+ gl.deleteBuffer(m.baseB||m.b);if(m.baseStyleB||m.styleB)gl.deleteBuffer(m.baseStyleB||m.styleB);
+ if(m.water)gl.deleteBuffer(m.water.b);
+ if(m.baseIB){const shared=terrainIndices.get(m.segments);
+  if(shared&&!--shared.refs){gl.deleteBuffer(shared.ib);terrainIndices.delete(m.segments);meshBytes-=shared.bytes}
+  meshBytes-=m.bytes||0;
+ }
+}
+function clearTerrain(){resetSeamStreaming();if(!begun)prepareValley();epoch++;pending.clear();finished.length=0;for(let m of chunks.values())freeMesh(m);chunks.clear();}
+function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.length/6+4)-2));let N=segments+1,heights=new Float32Array(N*N);for(let i=0;i<heights.length;i++)heights[i]=data.vertices[i*6+1];let b=gl.createBuffer(),ib=gridBuffer(data,segments);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);let styleB=null;if(data.styleNormals){styleB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,styleB);gl.bufferData(gl.ARRAY_BUFFER,data.styleNormals,gl.STATIC_DRAW);}let water=null;if(data.water&&data.water.length){water=mesh(data.water);Object.assign(water,{x0:data.x0,z0:data.z0,local:true});}let size=data.vertices[segments*6],air=size>=SIZE,sourceBytes=data.vertices.byteLength+(data.styleNormals?.byteLength||0),bytes=sourceBytes*(air?2:1)+heights.byteLength+(data.water?data.water.byteLength:0);meshBytes+=bytes;return {b,baseB:b,baseStyleB:styleB,ib,baseIB:ib,baseN:data.indices.length,runwayProtected:air&&size<=SIZE&&runwayTile(data.x0+size*.5,data.z0+size*.5,size),baseVertices:air?data.vertices:null,baseNormals:air?data.styleNormals:null,serial:++terrainMeshSerial,styleB,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size,reflectionSamples:waterPlaneSamples(data,segments)};}
 function makeWorker(){try{workerURL=URL.createObjectURL(new Blob([WORKER_CODE],{type:'text/javascript'}));worker=new Worker(workerURL);worker.onmessage=e=>{let d=e.data;if(d.epoch!==epoch)return;if(d.error){worker.terminate();worker=null;pending.clear();return}finished.push(d)};worker.onerror=()=>{worker.terminate();worker=null;pending.clear()};}catch(e){worker=null;}}
 makeWorker();
 // Texture/buffer creation on the render thread is bounded across BOTH
@@ -50,10 +57,12 @@ function flushTerrain(ms=16,batch=beginStreamBatch(ms)){
 }
 function flushWorldStreaming(ms){
  const batch=beginStreamBatch(ms);
- // Alternate the first slot so terrain cannot starve scenery/colliders
- // and a large scenery tile cannot stall terrain streaming indefinitely.
+ // Alternate the first slot among all active queues. When no seam job
+ // is ready, terrain and scenery retain their previous priority rotation.
+ if(tick%3===0)flushSeamStages(batch);
  if(tick%2===0){flushTerrain(ms,batch);flushScenery(batch);}
  else{flushScenery(batch);flushTerrain(ms,batch);}
+ if(tick%3!==0)flushSeamStages(batch);
  return batch;
 }
 function pruneTerrainCache(now,budget,maxRemove=6){
