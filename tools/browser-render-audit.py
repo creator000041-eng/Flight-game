@@ -73,6 +73,12 @@ for(const name of ['drawElements','drawArrays']){
  const original=gl[name].bind(gl);
  gl[name]=function(...args){if(auditState&&auditState.phase!=='done')auditCount(args[0],name==='drawElements'?args[1]:args[2]);return original(...args)};
 }
+let auditMainDraws=0,auditOriginWrites=0,auditOffsetWrites=0,auditModeWrites=0;
+const auditMainDraw=draw;
+draw=function(m,first=0,count=m.n){if(auditState&&count)auditMainDraws++;return auditMainDraw(m,first,count);};
+const auditUniform3f=gl.uniform3f.bind(gl),auditUniform1f=gl.uniform1f.bind(gl);
+gl.uniform3f=function(loc,...v){if(auditState){if(loc===u.tileOrigin)auditOriginWrites++;if(loc===u.tileOffset)auditOffsetWrites++;}return auditUniform3f(loc,...v);};
+gl.uniform1f=function(loc,v){if(auditState&&loc===u.tileMode)auditModeWrites++;return auditUniform1f(loc,v);};
 const auditWildlife=drawWildlife;
 drawWildlife=function(...args){const before=auditDraws,triangles=auditTriangles;const result=auditWildlife(...args);auditWildlifeDraws=auditDraws-before;auditWildlifeTriangles=auditTriangles-triangles;return result;};
 const auditHeroTile=drawHeroTile;
@@ -83,6 +89,7 @@ function auditTerrainStart(){auditTerrainBefore=auditDraws;auditTerrainBeforeTri
 function auditTerrainEnd(){auditTerrainDraws=auditDraws-auditTerrainBefore;auditTerrainTriangles=auditTriangles-auditTerrainBeforeTriangles;}
 function auditBegin(t){
  if(!auditState||auditState.phase==='done')return;
+ auditMainDraws=auditOriginWrites=auditOffsetWrites=auditModeWrites=0;
  auditFrameStart=performance.now();auditDraws=auditTriangles=auditOther=auditGroundDraws=auditGroundTriangles=auditGroundCpu=auditVirtualGroundDraws=auditVirtualGroundTriangles=0;
  expedition.clock=auditState.scene.day;weatherScan=Infinity;mouse=[0,0];
 }
@@ -98,6 +105,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   groundSceneryDraws:{draws:auditGroundDraws,triangles:auditGroundTriangles,virtualDraws:auditVirtualGroundDraws,virtualTriangles:auditVirtualGroundTriangles,cpu:auditGroundCpu},
   wildlife:{land:wildlifeSeen.size,groups:wildlifeGroups.length,flocks:birdFlocks.size,draws:auditWildlifeDraws,triangles:auditWildlifeTriangles},
   terrainMaterialsReady,objectMaterialsReady,equipmentMaterialsReady,
+  tileUniforms:{mainDraws:auditMainDraws,virtualWrites:auditMainDraws*3,origin:auditOriginWrites,offset:auditOffsetWrites,mode:auditModeWrites},
   width:c.width,height:c.height,scale,draws:auditDraws,triangles:auditTriangles,otherVertices:auditOther,
   siteSurvey:typeof siteSurveyStats!=='undefined'?{...siteSurveyStats,pending:!!siteSurveyPending}:null,
   siteCache:typeof siteMeshStats!=='undefined'?{...siteMeshStats,bytes:siteMeshBytes,entries:siteMeshCache.size,lumenActive:townMeshes.has('lumen')}:null,

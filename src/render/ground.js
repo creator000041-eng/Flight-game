@@ -147,7 +147,42 @@ function drawHeroTile(g,heroes,submit=true){
  if(first<g.n){if(submit)draw(g,first,g.n-first);triangles+=(g.n-first)/3;draws++;}
  return {triangles,draws};
 }
-function drawGroundScenery(leaves,camera,cf,cr,cu,aspect){const planes=cf?detailFrustum(cf,cr,cu,aspect,viewFocal):null,sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);const heroPlan=groundHeroPlan(leaves,nearRange,sceneTime);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){if(sceneWorkAvailable()&&requestScene("ground",key,tile,m))made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)for(let p of g.colliders)if(Math.abs(p.x-pos[0])<nearRange&&Math.abs(p.z-pos[2])<nearRange)groundColliders.push(p);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
+// Worker collider arrays are immutable for the lifetime of the uploaded
+// ground tile. Cache small consecutive groups to preserve exact list order
+// (including overlapping obstacles and the original narrow-phase tests).
+const groundColliderGroups=new WeakMap();
+function appendNearGroundColliders(list,x,z,radius,out){
+ const n=list.length;
+ if(n<24){for(const p of list)if(Math.abs(p.x-x)<radius&&Math.abs(p.z-z)<radius)out.push(p);return;}
+ const group=4;
+ let data=groundColliderGroups.get(list);
+ if(!data||data.length!==n){
+  const bounds=new Float64Array(Math.ceil(n/group)*4);
+  for(let i=0,k=0;i<n;i+=group,k+=4){
+   let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+   for(let j=i;j<Math.min(n,i+group);j++){
+    const p=list[j];
+    if(!Number.isFinite(p.x)||!Number.isFinite(p.z)){x0=z0=-Infinity;x1=z1=Infinity;break;}
+    if(p.x<x0)x0=p.x;if(p.x>x1)x1=p.x;if(p.z<z0)z0=p.z;if(p.z>z1)z1=p.z;
+   }
+   bounds[k]=x0;bounds[k+1]=z0;bounds[k+2]=x1;bounds[k+3]=z1;
+  }
+  data={length:n,bounds};groundColliderGroups.set(list,data);
+ }
+ const bounds=data.bounds;
+ for(let i=0,k=0;i<n;i+=group,k+=4){
+  const a=bounds[k],b=bounds[k+1],c=bounds[k+2],d=bounds[k+3];
+  // Use the original subtraction/strict radius, not rounded cell edges.
+  if(a-x>=radius||x-c>=radius||b-z>=radius||z-d>=radius)continue;
+  const end=i+group<n?i+group:n;
+  if(x-a<radius&&c-x<radius&&z-b<radius&&d-z<radius){
+   for(let j=i;j<end;j++)out.push(list[j]);
+  }else for(let j=i;j<end;j++){
+   const p=list[j];if(Math.abs(p.x-x)<radius&&Math.abs(p.z-z)<radius)out.push(p);
+  }
+ }
+}
+function drawGroundScenery(leaves,camera,cf,cr,cu,aspect){const planes=cf?detailFrustum(cf,cr,cu,aspect,viewFocal):null,sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);const heroPlan=groundHeroPlan(leaves,nearRange,sceneTime);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){if(sceneWorkAvailable()&&requestScene("ground",key,tile,m))made++}if(g){g.used=tick;if(tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)appendNearGroundColliders(g.colliders,pos[0],pos[2],nearRange,groundColliders);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
  const fraction=fade*Math.min(1,(sceneTime-g.revealStart)/650);
  const heroes=heroPlan.get(key),submit=groundTileVisible(g,heroes,camera,planes);
  // Keep the virtual budget and reveal/collider/streaming state exactly

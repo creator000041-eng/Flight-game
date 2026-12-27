@@ -578,6 +578,7 @@ await import('./hud-refresh-test.mjs')
 await import('./wildlife-frustum-test.mjs')
 
 await import('./ground-frustum-test.mjs')
+await import('./ground-collider-index-test.mjs')
 
 await import('./terrain-frustum-test.mjs')
 

@@ -6,7 +6,18 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
   const r=col[0],g=col[1],c=col[2];
   arr.push(a[0],a[1],a[2],r,g,c,b[0],b[1],b[2],r,g,c,d[0],d[1],d[2],r,g,c);
  }else for(const p of [a,b,d])arr.push(...p,...col);
-}function mesh(arr){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr instanceof Float32Array?arr:new Float32Array(arr),gl.STATIC_DRAW);return {b,n:arr.length/6}}let currentCamera=[0,0,0];function draw(m,first=0,count=m.n){if(!count)return;gl.uniform3f(u.tileOrigin,m.x0||0,0,m.z0||0);gl.uniform3f(u.tileOffset,(m.x0||0)-currentCamera[0],-currentCamera[1],(m.z0||0)-currentCamera[2]);gl.uniform1f(u.tileMode,m.local||m.ib?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(pa,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(ca,3,gl.FLOAT,false,24,12);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,first*2)}else gl.drawArrays(gl.TRIANGLES,first,count)}
+}function mesh(arr){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr instanceof Float32Array?arr:new Float32Array(arr),gl.STATIC_DRAW);return {b,n:arr.length/6}}let currentCamera=[0,0,0];
+// Only draw() owns these three uniforms in the main program. WebGL retains
+// them when another shader is used; other passes own different locations.
+// Cache the actual values (not the mesh/camera object) so movement, seams
+// and reflected or photo views cannot reuse stale coordinates.
+let drawOriginX=NaN,drawOriginZ=NaN,drawOffsetX=NaN,drawOffsetY=NaN,drawOffsetZ=NaN,drawTileMode=-1;
+function draw(m,first=0,count=m.n){if(!count)return;
+ const x=m.x0||0,z=m.z0||0,ox=x-currentCamera[0],oy=-currentCamera[1],oz=z-currentCamera[2],mode=m.local||m.ib?1:0;
+ if(x!==drawOriginX||z!==drawOriginZ){gl.uniform3f(u.tileOrigin,x,0,z);drawOriginX=x;drawOriginZ=z;}
+ if(ox!==drawOffsetX||oy!==drawOffsetY||oz!==drawOffsetZ){gl.uniform3f(u.tileOffset,ox,oy,oz);drawOffsetX=ox;drawOffsetY=oy;drawOffsetZ=oz;}
+ if(mode!==drawTileMode){gl.uniform1f(u.tileMode,mode);drawTileMode=mode;}
+gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(pa,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(ca,3,gl.FLOAT,false,24,12);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,first*2)}else gl.drawArrays(gl.TRIANGLES,first,count)}
 
 // Settlement surface materials: 14 plaster, 16 roofing, 18 boards,
  // 20 packed gravel, 22 asphalt, 24 glazing, 26 carved landmark stone.
