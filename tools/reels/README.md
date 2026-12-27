@@ -26,12 +26,21 @@ Replace the example repository path with your actual folder path. Run as your no
 
 ## Files and results
 
-Each run creates a unique subfolder in `tools/reels/output/` (ignored by Git):
+Each run creates a readable dated batch folder in `tools/reels/output/` (ignored by Git), using your PC's local date. Example:
 
-- `Sunward-Raw-1080p30.webm`: 24 seconds, 720 rendered frames, silent.
-- `Sunward-01-Cinematic.mp4`, `Sunward-02-Speed.mp4`, `Sunward-03-Exploration.mp4`: 8 seconds each, with original music and captions.
-- `capture.log`: renderer and capture progress.
-- `output/last-run.json` identifies the latest job, status, and absolute file paths.
+```text
+output/
+  2026-12-27 - Batch 01/
+    01 - Sunward Dawn Flight.mp4
+    02 - Sunward Lake and Canyon Run.mp4
+    03 - Sunward Hidden Landscapes.mp4
+    Source/
+      Raw Gameplay.webm
+      Recording Log.txt
+  last-run.json
+```
+
+The three finished reels are 8 seconds each, with original music and captions. The raw footage is 24 seconds, 720 frames, silent. The recording log reports the renderer and progress. A new run on the same date takes the next available batch number; earlier batches are never overwritten. `last-run.json` identifies the latest job, status, and absolute file paths. Existing older batches keep their original filenames; `Finish-Reels.cmd` can still edit their raw footage.
 
 The recorder prefers NVIDIA NVENC for the MP4 export, with CPU libx264 as fallback. Native capture uses WebCodecs and frame-indexed camera positions, so slower rendering does not change video duration. It rejects known software WebGL renderers. MP4s are decoded for validation; with ffprobe, resolution, duration, frame count, and audio are also checked. The browser uses a dedicated temporary profile, and the upload route is restricted to the local loopback interface with a random job token and fixed destination. The videos stay on your PC; the trigger only returns status text. Upload an MP4 to ChatGPT if you want feedback.
 

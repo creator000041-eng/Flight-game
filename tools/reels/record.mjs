@@ -13,12 +13,27 @@ import { assembleCapture } from './assemble.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url)), ASSETS=path.join(ROOT,'assets'), OUTPUT=path.join(ROOT,'output');
 const REELS=[
- {slug:'01-Cinematic',gain:4.8},
- {slug:'02-Speed',gain:3.7},
- {slug:'03-Exploration',gain:4.1},
+ {slug:'01-Cinematic',title:'01 - Sunward Dawn Flight',gain:4.8},
+ {slug:'02-Speed',title:'02 - Sunward Lake and Canyon Run',gain:3.7},
+ {slug:'03-Exploration',title:'03 - Sunward Hidden Landscapes',gain:4.1},
 ];
 const W=1080,H=1920,FPS=30,FRAMES_PER_REEL=240,MAX_BYTES=256*1024*1024,MAX_CAPTURE_MS=20*60*1000;
-const nameFor=slug=>'Sunward-'+slug+'.mp4';
+const nameFor=reel=>reel.title+'.mp4';
+const legacyNameFor=reel=>'Sunward-'+reel.slug+'.mp4';
+const rawName='Raw Gameplay.webm';
+const legacyRawName='Sunward-Raw-1080p30.webm';
+
+// Local date, human-readable sequence, atomic folder reservation. Never reuse a
+// folder from another run, even if the recorder is launched twice in one second.
+export async function createBatchFolder(output,now=new Date()){
+ const pad=n=>String(n).padStart(2,'0');
+ const date=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+ for(let n=1;n<=9999;n++){
+  const job=path.join(output,date+' - Batch '+pad(n));
+  try{await fsp.mkdir(job);return job;}catch(e){if(e.code!=='EEXIST')throw e;}
+ }
+ throw Error('No available batch folder for '+date);
+}
 function exists(p){try{return fs.statSync(p).isFile()}catch{return false}}
 function tryCommand(program,args){return spawnSync(program,args,{encoding:'utf8',windowsHide:true,timeout:12000,maxBuffer:4*1024*1024})}
 function canRun(program,args){const r=tryCommand(program,args);return r.status===0}
@@ -83,12 +98,12 @@ export async function renderReels(ffmpeg,raw,output,logger=console.log){
  logger('Encoder: '+(nvenc?'NVIDIA NVENC':'CPU libx264 (fallback)'));
  let files=[];
  for(let i=0;i<REELS.length;i++){
-  const reel=REELS[i],start=i*FRAMES_PER_REEL,end=start+FRAMES_PER_REEL,target=path.join(output,nameFor(reel.slug));
+  const reel=REELS[i],start=i*FRAMES_PER_REEL,end=start+FRAMES_PER_REEL,target=path.join(output,nameFor(reel));
   const partial=target+'.part.mp4';
   const filter=`[0:v]trim=start_frame=${start}:end_frame=${end},setpts=N/(${FPS}*TB),fps=${FPS},setsar=1,eq=contrast=1.025:saturation=1.035,ass=${reel.slug}.ass[v];[1:a]volume=${reel.gain}dB,afade=t=in:st=0:d=0.10,afade=t=out:st=7.66:d=0.34[a]`;
   let args=['-hide_banner','-loglevel','error','-y','-i',raw,'-i',path.join(ASSETS,reel.slug+'.m4a'),'-filter_complex_threads','2','-filter_complex',filter,'-map','[v]','-map','[a]','-pix_fmt','yuv420p'];
   const tail=['-c:a','aac','-b:a','192k','-ar','48000','-t','8','-movflags','+faststart',partial];
-  logger('Editing '+reel.slug);
+  logger('Editing '+reel.title);
   if(nvenc){
    try{await execFile(ffmpeg,[...args,'-c:v','h264_nvenc','-preset','p4','-rc','vbr','-cq','19','-b:v','0',...tail],{cwd:ASSETS})}
    catch(e){logger('NVENC unavailable for this clip; exporting using CPU.');await execFile(ffmpeg,[...args,'-c:v','libx264','-preset','fast','-crf','19',...tail],{cwd:ASSETS})}
@@ -152,25 +167,25 @@ async function main(){
  if(checking){console.log('RECORD_READY='+Boolean(info.chrome)+'; MP4_READY='+Boolean(info.ffmpeg));return}
  if(!info.chrome)throw Error('Install Google Chrome or Microsoft Edge from its official website.');
  await fsp.mkdir(OUTPUT,{recursive:true});
+ let lock=path.join(OUTPUT,'capture.lock'),lockFd;
+ try{lockFd=fs.openSync(lock,'wx');fs.writeFileSync(lockFd,String(process.pid))}catch(e){if(e.code==='EEXIST')throw Error('A capture may already be running. Check output/capture.lock and the open capture window.');throw e}
+ let browser,profile,server,timer,writeState;
+ try{
  // New directory for every run; never overwrite existing reels.
- const job=path.join(OUTPUT,new Date().toISOString().replace(/[:.]/g,'-')+'-'+crypto.randomBytes(3).toString('hex'));
- await fsp.mkdir(job);
- const statusFile=path.join(OUTPUT,'last-run.json'),logFile=path.join(job,'capture.log');
- const writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,updated:new Date().toISOString(),...extra},null,2));
+ const job=await createBatchFolder(OUTPUT),sourceDir=path.join(job,'Source');
+ await fsp.mkdir(sourceDir);
+ const statusFile=path.join(OUTPUT,'last-run.json'),logFile=path.join(sourceDir,'Recording Log.txt');
+ writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,updated:new Date().toISOString(),...extra},null,2));
  const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) 0[1-6]|prepar|complete|error|verified|encoder|editing|upload/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
    if(!/Capturing|Preparing shot/.test(s)||Date.now()-(logger.last||0)>5000){console.log(s);logger.last=Date.now()}
  }};
- let lock=path.join(OUTPUT,'capture.lock'),lockFd;
- try{lockFd=fs.openSync(lock,'wx');fs.writeFileSync(lockFd,String(process.pid))}catch(e){if(e.code==='EEXIST')throw Error('A capture may already be running. Check output/capture.lock and the open capture window.');throw e}
- let browser,profile,server,timer;
- try{
   await writeState('recording');
-  const raw=path.join(job,'Sunward-Raw-1080p30.webm'),token=crypto.randomBytes(24).toString('hex');
+  const raw=path.join(sourceDir,rawName),token=crypto.randomBytes(24).toString('hex');
   const capture=await createCaptureServer({raw,html,token,logger});server=capture.server;
   profile=await fsp.mkdtemp(path.join(os.tmpdir(),'Sunward-Reels-'));
   browser=spawn(info.chrome,[`--user-data-dir=${profile}`,`--app=${capture.origin}/?job=${token}`,'--window-size=900,950','--no-first-run','--no-default-browser-check','--enable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding'],{stdio:'ignore',windowsHide:false,shell:false});
   const browserFailed=new Promise((_,reject)=>{browser.once('error',reject);browser.once('exit',code=>reject(Error('Capture browser exited before the recording was saved (code '+code+'). Leave the dedicated window open.')))});
-  const timedOut=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Timed out waiting for the local capture. See capture.log.')),MAX_CAPTURE_MS)});
+  const timedOut=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Timed out waiting for the local capture. See Source/Recording Log.txt.')),MAX_CAPTURE_MS)});
   console.log('Recording native 1080 × 1920, 30 fps. Keep the capture window visible. Output: '+job);
   await Promise.race([capture.result,browserFailed,timedOut]);
   clearTimeout(timer);server.close();server.closeAllConnections?.();server=null;
@@ -187,7 +202,7 @@ async function main(){
   const files=await renderReels(info.ffmpeg,raw,job,logger);
   await writeState('complete',{files,raw});
   console.log('SUCCESS: verified '+files.length+' MP4s in '+job);
- }catch(e){await writeState('failed',{error:e.message});throw e}
+ }catch(e){if(writeState)await writeState('failed',{error:e.message});throw e}
  finally{clearTimeout(timer);server?.close();server?.closeAllConnections?.();browser?.kill();if(lockFd!==undefined)fs.closeSync(lockFd);await fsp.rm(lock,{force:true});if(profile){try{await fsp.rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:300})}catch{/* Browser may still be shutting down; temporary profile is isolated. */}}}
 }
 async function finishExisting(){
@@ -196,9 +211,9 @@ async function finishExisting(){
  const state=JSON.parse(await fsp.readFile(statePath,'utf8'));
  const job=path.resolve(state.job),relative=path.relative(OUTPUT,job);
  if(!relative||relative.startsWith('..')||path.isAbsolute(relative))throw Error('Invalid job directory');
- const raw=path.join(job,'Sunward-Raw-1080p30.webm');
- if(!exists(raw))throw Error('No completed raw capture in latest job');
- if(REELS.some(r=>exists(path.join(job,nameFor(r.slug)))))throw Error('Existing finished MP4s present; keep them and run a fresh batch instead of overwriting.');
+ const raw=[path.join(job,'Source',rawName),path.join(job,legacyRawName)].find(exists);
+ if(!raw)throw Error('No completed raw capture in latest job');
+ if(REELS.some(r=>exists(path.join(job,nameFor(r)))||exists(path.join(job,legacyNameFor(r)))))throw Error('Existing finished MP4s present; keep them and run a fresh batch instead of overwriting.');
  const lock=path.join(OUTPUT,'capture.lock');let fd;
  try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const files=await renderReels(info.ffmpeg,raw,job);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
  finally{if(fd!==undefined){fs.closeSync(fd);await fsp.rm(lock,{force:true})}}
