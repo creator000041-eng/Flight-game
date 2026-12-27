@@ -245,6 +245,22 @@ float equipmentSignal(vec3 q,vec3 w,float tag,float footprint){
  vec4 channel=tag==30.?vec4(1,0,0,0):tag==32.?vec4(0,1,0,0):tag==34.?vec4(0,0,1,0):vec4(0,0,0,1);
  return dot(value-vec4(128./255.),channel);
 }
+// Small controls and narrow framing were previously sampling maps intended
+// for whole building walls or ship hulls. Use actual centimetre-scale grain
+// for buttons/knobs and decimetre-scale finish for joinery/painted trim.
+float fixtureSignal(vec3 q,vec3 w,float tag,float footprint){
+ float scale=tag==42.?.055:tag==44.?.19:tag==46.?.48:.55;
+ float broad=tag>=46.?smoothstep(.025,.45,footprint):0.;
+ vec4 value;
+ if(tag==46.){
+  if(broad>.999)value=objectPhotoProjection(q,w,scale*4.,false);
+  else{value=objectPhotoProjection(q,w,scale,false);if(broad>.001)value=mix(value,objectPhotoProjection(q,w,scale*4.,false),broad);}
+  return value.g-128./255.;
+ }
+ if(broad>.999)value=equipmentProjection(q,w,scale*4.);
+ else{value=equipmentProjection(q,w,scale);if(broad>.001)value=mix(value,equipmentProjection(q,w,scale*4.),broad);}
+ return (tag==42.?value.b:tag==44.?value.r:value.g)-128./255.;
+}
 // Surface gradient in world space: reconstruct a small normal perturbation
 // from screen derivatives of the *existing* procedural height samples.
 // The determinant handles reversed screen winding; cap slopes at silhouettes.
@@ -332,7 +348,7 @@ if(d>90.&&qualityFX>.5&&underSea<.5&&rangeM*density<5.30){
  density+=(a+b)*.5*smoothstep(90.,400.,rangeM)*mix(1.,.30,clearView);
 }
 float f=1.-exp(-rangeM*density);bool imported=v.r>=28.&&v.r<29.;float timber=imported?13.:(v.r>=8.&&v.r<14.?v.r:0.);
-float artTag=(v.r>=14.&&v.r<28.||v.r>=30.&&v.r<42.)?2.*floor(v.r*.5):0.;
+float artTag=(v.r>=14.&&v.r<28.||v.r>=30.&&v.r<50.)?2.*floor(v.r*.5):0.;
 vec3 surface=v;float fragmentAlpha=effectAlpha;
 if(timber>0.||artTag>0.)surface.r=mod(v.r,2.);
  // Imported materials use packed UVs and one shared cutout texture.
@@ -544,11 +560,18 @@ if(landPass<.5&&artTag>=30.&&groundTextures>.5&&waterMask<.05&&opticalD<(groundT
  vec3 ow=length(nn)>.0000001?terrainProjectionWeights(normalize(nn)):vec3(0.,1.,0.);
  float op=max(.001,max(length(dx),length(dy)));`:`vec3 ow=vec3(0.,1.,0.);float op=pixelFoot;`}
  float reach=groundTextures>1.5?1800.:900.;
- float fade=artTag<34.?1.-smoothstep(reach*.35,reach,opticalD):1.-smoothstep(35.,180.,opticalD);
+ float fade=(artTag<34.||artTag>=46.)?1.-smoothstep(reach*.35,reach,opticalD):artTag==42.?1.-smoothstep(8.,40.,opticalD):1.-smoothstep(35.,180.,opticalD);
  fade*=1.-smoothstep(1.,4.,op);
  if(fade>.001){
   float signal=0.;
-  if(artTag<38.){
+  if(artTag>=42.){
+   bool ready=artTag==46.?objectMaterialsReady>.5:equipmentMaterialsReady>.5;
+   float detailFade=artTag==42.?1.-smoothstep(.011,.060,op):artTag==44.?1.-smoothstep(.035,.22,op):1.;
+   signal=ready?fixtureSignal(local,ow,artTag,op):(n(local.xz*45.+local.y*17.)-.5)*.23;
+   float contrast=artTag==42.?1.35:artTag==44.?1.18:artTag==46.?1.38:1.13;
+   surface*=1.+signal*contrast*fade*detailFade;
+   if(artTag==42.||artTag==44.)surface+=vec3(max(0.,signal)*.025)*fade*detailFade;
+  }else if(artTag<38.){
    signal=equipmentMaterialsReady>.5?equipmentSignal(local,ow,artTag,op):(n(local.xz*8.+local.y*3.)-.5)*.20;
    float contrast=artTag==30.?1.20:artTag==32.?.90:artTag==34.?1.25:1.12;
    surface*=1.+signal*contrast*fade;

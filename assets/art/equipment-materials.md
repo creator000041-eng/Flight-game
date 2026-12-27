@@ -13,3 +13,5 @@ The metal and rubber crops exclude manufactured tile joints; mirrored edges repe
 
 Regenerate with `python tools/art/pack-equipment-materials.py <directory>` after downloading the named original JPGs.
 The game embeds the result, with no runtime network requests. Wildlife grain is procedural, not adapted equipment imagery.
+
+Fine fixtures reuse these banks with separate centimetre/decimetre scales: tag 42 molded rubber/plastic controls, 44 small metal hardware, 46 wood joinery (boards channel of the object bank), 48 painted framing. Preserve indicator lenses and printed markings as clean surfaces.

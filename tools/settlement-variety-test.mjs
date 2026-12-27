@@ -44,6 +44,7 @@ for(const [i,j] of [[0,0],[1,2],[-5,5],[7,-3],[-2,-7],[12,5],[3,3],[9,-8],[11,7]
   assert.ok(built.vertices.length>0&&built.vertices.length%18===0&&built.vertices.every(Number.isFinite));
   assert.deepEqual(built.vertices,again.vertices);
   assert.ok(built.vertices.some((r,i)=>i%6===3&&r>=30&&r<33),'textured mast / street furniture');
+  assert.ok(built.vertices.some((r,i)=>i%6===3&&r>=46&&r<49),'close-scale timber / painted framing');
   if(grounded)assert.ok(built.vertices.some((r,i)=>i%6===3&&r>=36&&r<37),'woven rugs');
   assert.equal(built.x0,town.x);assert.equal(built.z0,town.z);
   const count=built.vertices.length/18/town.buildings.length;

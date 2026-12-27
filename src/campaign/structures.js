@@ -48,7 +48,7 @@ function makeStation(s,detail,lights=false,submerged=false){
  const box=(x,b,z,w,h,d,c)=>block(x,y+b,z,w,h,d,c);
  const pole=(x,b,z,r,h,c,r2=r)=>column(x,y+b,z,r,h,r2,c,8);
  function house(x,b,z,w,d,roof){
-  const rise=style.rise,wall=artMaterial(18,style.wall),rim=artMaterial(16,style.trim);
+  const rise=style.rise,wall=artMaterial(18,style.wall),frame=artMaterial(s.sea||s.weather||s.y>1900?48:46,style.trim),rim=frame;
   box(x,b-.9,z,w,1.35,d,iron);
   box(x,b+.45,z,w,3.7,d,wall);
   for(const side of [-1,1]){
@@ -59,12 +59,12 @@ function makeStation(s,detail,lights=false,submerged=false){
    if(detail){
     // The visible front and end elevations get trim, divided glazing,
     // and a slim fascia. All decorations hug existing wall/roof faces.
-    box(x+side*w*.58,b+1.55,z-d-.09,w*.23,1.5,.09,slate);
+    box(x+side*w*.58,b+1.55,z-d-.09,w*.23,1.5,.09,artRetag(48,slate));
     for(const k of [-1,1])box(x+side*w*.58+k*w*.105,b+1.68,z-d-.2,w*.092,1.22,.04,artMaterial(24,[.43,.59,.59]));
-    box(x+side*(w-.18),b+.45,z-d-.05,.14,3.6,.05,style.trim);
-    box(x+side*(w+.03),b+1.7,z,d*.025,1.35,d*.23,style.trim);
+    box(x+side*(w-.18),b+.45,z-d-.05,.14,3.6,.05,frame);
+    box(x+side*(w+.03),b+1.7,z,d*.025,1.35,d*.23,frame);
     box(x+side*(w+.063),b+1.81,z,.018,1.10,d*.19,artMaterial(24,glass));
-    box(x+side*(w+.081),b+1.81,z,.015,1.10,.045,style.trim);
+    box(x+side*(w+.081),b+1.81,z,.015,1.10,.045,frame);
     box(x,b+3.9,z+side*(d+.58),w+.58,.13,.035,rim);
     for(let j=-2;j<=2;j++){
      const px=x+j*w*.36,rz=z+side*(d+.57);
@@ -77,9 +77,9 @@ function makeStation(s,detail,lights=false,submerged=false){
   box(x,b-.24,z-d-.65,1.45,.7,.55,wood);
   box(x+w*.6,b+4,z+1,.45,2.4,.4,iron);
   if(detail){
-   box(x,b+3.12,z-d-.17,1.17,.16,.11,style.trim);
-   for(const k of [-1,1])box(x+k*1.10,b+.4,z-d-.18,.055,2.72,.04,style.trim);
-   for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,artShade(style.wall,.75));
+   box(x,b+3.12,z-d-.17,1.17,.16,.11,frame);
+   for(const k of [-1,1])box(x+k*1.10,b+.4,z-d-.18,.055,2.72,.04,frame);
+   for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,artShade(artMaterial(46,style.wall),.75));
   }
  }
  function crate(x,b,z,w){
@@ -128,7 +128,7 @@ function makeStation(s,detail,lights=false,submerged=false){
    box(x,3.36,38.6,1.9,.13,.56,iron);
   }
   box(28,.9,40,1.54,.22,1.2,iron);
-  for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,amber);
+  for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,artMaterial(44,amber));
  }
  if(s.strip){
   box(0,-.45,0,runwayHalfLength,.56,18,artMaterial(22,[.20,.23,.24]));
@@ -161,8 +161,8 @@ function makeStation(s,detail,lights=false,submerged=false){
  }
  house(-12,0,44,7,5,style.roof);
  box(-54,-.2,34,2,2.7,1.5,iron);
- box(-54,.08,32.4,1.9,.58,.16,amber);
- for(let i=-3;i<=3;i++)box(-54+i*.43,.92,32.45,.09,1.2,.08,slate);
+ box(-54,.08,32.4,1.9,.58,.16,artMaterial(48,amber));
+ for(let i=-3;i<=3;i++)box(-54+i*.43,.92,32.45,.09,1.2,.08,artRetag(44,slate));
  // Segmented radio tower with signal cabinet and aerial.
  for(let i=0;i<8;i++)pole(-30,i*2,36,.5-i*.04,2,i%2?artMaterial(32,chalk):rust,.46-i*.04);
  box(-30,0,36,1.4,2.2,1.3,slate); box(-30,1,34.68,.83,.82,.06,sea);
@@ -175,12 +175,12 @@ function makeStation(s,detail,lights=false,submerged=false){
   crate(28+side*4.3,.8,40,1.31);
  }
  box(28,.7,36.98,7,.23,.09,amber);
- if(detail)for(const side of [-1,1])box(28,5.05,41+side*4.61,7.55,.16,.045,style.trim);
+ if(detail)for(const side of [-1,1])box(28,5.05,41+side*4.61,7.55,.16,.045,artMaterial(48,style.trim));
  for(let i=-2;i<=2;i++)box(10+i*.91,0,41,.06,1.1,.55,iron);
  box(10,1,41,2,.12,.62,sea);
  if(detail){
   for(let k=0;k<5;k++)box(24+k*2,.76,36.84,.28,.17,.05,slate);
-  for(let k=0;k<6;k++)box(-31+k*.36,1.32,34.59,.10,.19,.04,k%3?amber:chalk);
+  for(let k=0;k<6;k++)box(-31+k*.36,1.32,34.59,.10,.19,.04,artMaterial(42,k%3?amber:chalk));
  }
  if(s.trail){
   const trailDirt=artMaterial(20,geologyColor(region(s.x,s.z),[.47,.35,.22],.32));
@@ -256,8 +256,8 @@ function makeStation(s,detail,lights=false,submerged=false){
   }
   if(s!==stations.vault){
    box(0,0,-33,2,5,1.15,slate);
-   for(const x of [-1.35,0,1.35])box(x,.39,-31.84,.055,4.32,.018,r.trim);
-   box(0,1,-31.8,.55,.9,.15,amber);
+   for(const x of [-1.35,0,1.35])box(x,.39,-31.84,.055,4.32,.018,artMaterial(44,r.trim));
+   box(0,1,-31.8,.55,.9,.15,artMaterial(44,amber));
    if(detail)box(0,2.3,-31.81,1.21,.13,.026,r.accent);
   }
  }

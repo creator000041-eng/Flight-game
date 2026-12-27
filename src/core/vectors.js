@@ -4,8 +4,11 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
  // 20 packed gravel, 22 asphalt, 24 glazing, 26 carved landmark stone.
  // 28 is reserved for imported UVs; 30 metal, 32 paint, 34 rubber,
  // 36 fabric, 38 fur/feathers, 40 scales and shell.
+ // 42 molded controls, 44 small metal fittings, 46 wood joinery,
+ // 48 painted framing. Small surfaces use their own texture scales.
 function artMaterial(kind,color){return [kind+Math.max(0,Math.min(.999,color[0])),color[1],color[2]];}
-function artTagOf(color){const r=color[0];return (r>=14&&r<28||r>=30&&r<42)?2*Math.floor(r/2):0;}
+function artTagOf(color){const r=color[0];return (r>=14&&r<28||r>=30&&r<50)?2*Math.floor(r/2):0;}
+function artRetag(kind,color){return artMaterial(kind,[color[0]-artTagOf(color),color[1],color[2]]);}
 function artTint(color,r,g,b){
  const tag=artTagOf(color);
  if(!tag)return [color[0]*r,color[1]*g,color[2]*b];

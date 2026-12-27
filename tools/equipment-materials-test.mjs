@@ -28,7 +28,7 @@ for(const [id,a] of Object.entries(current)){
  }
  const counts={};for(let i=0;i<a.length;i+=18){
   let tags=[];for(let j=0;j<3;j++){
-   const r=a[i+j*6+3],tag=(r>=14&&r<28||r>=30&&r<42)?2*Math.floor(r/2):0;
+   const r=a[i+j*6+3],tag=(r>=14&&r<28||r>=30&&r<50)?2*Math.floor(r/2):0;
    tags.push(tag);
    if(tag){assert.ok(r-tag<1.001,id+' valid RGB packing');counts[tag]=(counts[tag]||0)+1;tagged++;}
    verts++;

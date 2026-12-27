@@ -16,7 +16,7 @@ function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walk
 let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;const architecture=townArchitecture(s,p);
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
-  const face=z-side*(sz+.15),beam=artMaterial(18,[.29,.195,.13]);
+  const face=z-side*(sz+.15),beam=artMaterial(46,[.29,.195,.13]);
   for(const k of [-1,1]){
    block(x+k*2.88,y,face,.15,4.25,.22,beam);
    block(x+k*2.88,y+3.8,face-side*.32,.19,.22,.57,beam);
@@ -25,11 +25,11 @@ let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58]
   if(architecture.type===0||architecture.type===2){
     const a=[x-3.28,y+4.28,face-side*1.08],b=[x+3.28,y+4.28,face-side*1.08],c=[x,y+4.78,face-side*1.08];
     const r=[x,y+4.78,face];
-    tri(arr,a,b,c,architecture.trim);
+    tri(arr,a,b,c,artMaterial(architecture.type===1||architecture.type===3?48:46,architecture.trim));
     quad([x-3.28,y+4.28,face],a,c,r,artMaterial(16,architecture.roof));
     quad(r,c,b,[x+3.28,y+4.28,face],artMaterial(16,architecture.roof));
   }
-  block(x,y+4.05,face-side*1.1,3.31,.13,.055,[.56,.35,.17]);
+  block(x,y+4.05,face-side*1.1,3.31,.13,.055,artMaterial(46,[.56,.35,.17]));
  }
 roof=[[.13,.245,.293],[.64,.228,.13],[.15,.345,.325]][style];
  const accent=[[.146,.29,.239],[.63,.255,.143],[.68,.55,.39],[.18,.24,.31],[.33,.48,.44]][p.district];
@@ -40,7 +40,7 @@ let color=walls[Math.floor(hash(s.i+p.index*113,s.j+97)*walls.length)];const pla
  const localPlaster=geologyColor(biome,plaster,.23);
  const localWall=s.id==='lumen'?(p.index%3===0?[.62,.56,.45]:[.55,.49,.39]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16);color=artMaterial(14,localWall.map((v,i)=>v*.68+architecture.wall[i]*.32));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
  for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
- block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,artMaterial(18,[.32,.29,.25]));block(x-sx+1.1,floor,z,.55,1.15,1.8,artMaterial(18,[.33,.25,.17]));block(x+sx-1.2,floor,z,.65,.72,1.25,artMaterial(18,[.38,.31,.23]));}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6];const timber=artMaterial(18,architecture.timber),trim=artMaterial(18,architecture.trim),windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
+ block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,artMaterial(18,[.32,.29,.25]));block(x-sx+1.1,floor,z,.55,1.15,1.8,artMaterial(18,[.33,.25,.17]));block(x+sx-1.2,floor,z,.65,.72,1.25,artMaterial(18,[.38,.31,.23]));}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6];const timber=artMaterial(46,architecture.timber),trim=artMaterial(architecture.type===1||architecture.type===3?48:46,architecture.trim),windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
 if(p.roofKind===0){
  // A mix of broad side gables, cross-facing gables and asymmetric
  // saltbox rooflines. Every apex remains under the original roof envelope.
@@ -80,7 +80,7 @@ if(p.roofKind===0){
 }
 // Painted bands and shallow panel reveals read well from above and on foot.
 // They are attached to walls, not freestanding collision-free obstacles.
-const facade= z-side*(sz+.028),panel=artMaterial(18,architecture.timber),facing=side;
+const facade= z-side*(sz+.028),panel=artMaterial(46,architecture.timber),facing=side;
 function frontPanel(cx,cy,w,h,col,off=0){
  const q=facade-facing*off;quad([cx-w,cy,q],[cx+w,cy,q],[cx+w,cy+h,q],[cx-w,cy+h,q],col);
 }
@@ -119,7 +119,7 @@ if(p.trimType!==2){
 }
 if(grounded&&p.storeys===2){
  const f=houseFloor(s,p),deck=f+deckRise,ax=x+stairX(p),lo=ax-stairHalf,hi=ax+stairHalf;
- const wood=shade(timber,1.6);
+ const wood=shade(artMaterial(18,architecture.timber),1.6);
  // Closed slab sections leave a rectangular opening above the steps.
  function slab(a,b,c,d){
   block((a+b)/2,deck-.22,(c+d)/2,(b-a)/2,.22,(d-c)/2,wood);
@@ -161,7 +161,7 @@ if(grounded&&p.storeys===2){
  for(let d of [-1,1]){
   block(x-1,deck+.022,z+d*1.87,2.42,.008,.052,trim);
   const back=z+side*(sz-.405);
-  block(x+3*d,deck+1.24,back,1.47,2.24,.028,accent);
+  block(x+3*d,deck+1.24,back,1.47,2.24,.028,artMaterial(46,accent));
   block(x+3*d,deck+1.39,back-side*.04,1.23,1.94,.024,windowColor);
   block(x+3*d,deck+1.32,back-side*.082,.055,2.08,.025,timber);
  }
@@ -169,14 +169,14 @@ if(grounded&&p.storeys===2){
 if(grounded&&p.trimType!==0){
  for(let d of [-1,1]){
   const zz=z-side*(sz+.03);
-  block(x+d*sx*.68,y+4.61,zz,2.19,.16,p.trimType===1?.68:1.02,accent);
+  block(x+d*sx*.68,y+4.61,zz,2.19,.16,p.trimType===1?.68:1.02,artMaterial(46,accent));
   if(p.trimType===2)for(let u=-2;u<=2;u++)block(x+d*sx*.68+u*.81,y+4.47,zz-side*.96,.4,.14,.049,u%2===0?trim:timber);
  }
 }
 // Local joinery, window recesses and wall furnishings stay inside the
 // existing collision envelope. Long walls are divided into framed bays.
 if(grounded){
- const glow=p.trimType===1?[.98,.705,.373]:[.45,.614,.66],edge=artMaterial(18,[.385,.28,.192]);
+ const glow=p.trimType===1?[.98,.705,.373]:[.45,.614,.66],edge=artMaterial(46,[.385,.28,.192]);
  const back=z+side*(sz+.049),inner=z+side*(sz-.414),frontIn=z-side*(sz-.418);
  const floor=houseFloor(s,p);
  for(let d of [-1,1]){
@@ -194,7 +194,7 @@ if(grounded){
    block(xx,center-1.09,back,1.65,.16,.38,trim);
    block(xx,center-1,back+side*.13,.055,2.1,.038,timber);
    block(xx,center+.1,back+side*.13,1.34,.088,.038,timber);
-   if(p.trimType===2)for(let a of [-1,1])block(xx+a*1.81,center-.96,back,.34,2.11,.12,accent);
+   if(p.trimType===2)for(let a of [-1,1])block(xx+a*1.81,center-.96,back,.34,2.11,.12,artMaterial(48,accent));
    const xx2=x+d*(sx+doorHalf)*.51;
    block(xx2,center-1,frontIn,1.23,2.2,.047,edge);
    block(xx2,center-.86,frontIn+side*.055,1.09,1.94,.046,glow);
@@ -280,7 +280,7 @@ if(grounded){
  for(let i=-2;i<=2;i++)block(x+i*.6,f+2.1,z+side*(sz-.42),.28,.8+.32*(i===0),.05,i%2?trim:roof);
  for(let j=1;j<sz*2-1;j++)block(x,f+.001,z-sz+j,sx-.4,.002,.014,timber);
  // Recessed upper storey, shutters, copper eaves, lintel light.
- const depth=fz-side*.04,copper=artMaterial(30,[.79,.45,.215]),pane=[.97,.727,.385];
+ const depth=fz-side*.04,copper=artMaterial(44,[.79,.45,.215]),pane=[.97,.727,.385];
  block(x,y+4.45,depth,sx+.15,.24,.18,timber);
  block(x,y+4.26,depth,doorHalf+.79,.18,1.02,roof);
  block(x,y+3.92,depth-side*.4,.53,.21,.07,pane);
@@ -288,7 +288,7 @@ if(grounded){
   block(x+sign*(sx-.24),y,depth,.245,h,.17,timber);
   block(x+sign*(sx-.24),y+h-1.1,depth,.32,.13,.2,copper);
   block(x+sign*(doorHalf+.2),y+.18,fz,.23,.43,.42,shade(timber,1.14));
-  for(let j=1;j<5;j++)block(x+sign*(sx+.015),y+j*.43,z,.069,.095,sz,[.41,.34,.28]);
+  for(let j=1;j<5;j++)block(x+sign*(sx+.015),y+j*.43,z,.069,.095,sz,artMaterial(46,[.41,.34,.28]));
  }
  if(p.storeys===2)for(let n=-1;n<=1;n++){
   const xx=x+n*sx*.55,yy=y+4.79+(h-5)*.23;
@@ -311,14 +311,14 @@ if(grounded){
 // collision. Far meshes preserve silhouettes with a bounded number of faces.
 for(const q of townOutdoorProps(s)){
  const {x,z,side,sx,sz}=q,y=at(x,z),a=townArchitecture(s,s.buildings[q.lot]);
- const wood=artMaterial(18,a.timber),cap=artMaterial(18,a.trim),metal=artMaterial(30,[.22,.27,.27]),stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
+ const wood=artMaterial(18,a.timber),cap=artMaterial(46,a.trim),metal=artMaterial(30,[.22,.27,.27]),stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
  const put=(dx,b,dz,w,h,d,col)=>block(x+dx,y+b,z+dz,w,h,d,col);
  if(q.kind==='bench'){
   put(0,.46,0,sx,.13,sz,wood);
   put(0,.61,side*.36,sx,.38,.09,wood);
   for(let k of [-1,1])put(k*1.02,-.15,0,.13,.61,.32,metal);
   if(grounded){
-   for(let k of [-1,1]){put(k*1.02,.57,side*.34,.07,.48,.07,metal);put(k*1.02,.80,0,.07,.09,.37,cap);}
+   for(let k of [-1,1]){put(k*1.02,.57,side*.34,.07,.48,.07,artRetag(44,metal));put(k*1.02,.80,0,.07,.09,.37,cap);}
    for(let k of [-1,0,1])put(0,.592,k*.24,sx-.035,.012,.018,cap);
   }
  }else if(q.kind==='fence'){
@@ -329,7 +329,7 @@ for(const q of townOutdoorProps(s)){
   put(0,-.16,0,.22,.43,.22,stone);put(0,.25,0,.092,2.65,.092,metal);
   put(0,2.9,0,.26,.12,.26,metal);put(0,3.02,0,.23,.31,.23,artMaterial(24,[.95,.77,.45]));
   put(0,3.33,0,.28,.12,.28,metal);
-  if(grounded)for(const k of [-1,1])for(const j of [-1,1])put(k*.213,3.02,j*.213,.026,.31,.026,metal);
+  if(grounded)for(const k of [-1,1])for(const j of [-1,1])put(k*.213,3.02,j*.213,.026,.31,.026,artRetag(44,metal));
  }else{
   put(0,-.13,0,sx-.06,.63,sz-.05,stone);put(0,.49,0,sx,.11,sz,cap);
   // Compact foliage tufts at the rim, with the solid planter underneath.
@@ -404,9 +404,9 @@ let my=at(21,0);
 for(let d of [-1,1]){
  block(cx+d*.41,y+.02,cz,.045,.75,.49,artMaterial(30,[.47,.48,.44]));
  block(cx,y+.29,cz+d*.45,.19,.16,.025,color);
- block(cx+d*.24,y+.755,cz,.07,.105,.045,artMaterial(30,[.12,.15,.16]));
+ block(cx+d*.24,y+.755,cz,.07,.105,.045,artMaterial(42,[.12,.15,.16]));
 }
-block(cx,y+.83,cz,.3,.055,.045,artMaterial(30,[.25,.27,.26]));
+block(cx,y+.83,cz,.3,.055,.045,artMaterial(44,[.25,.27,.26]));
 block(cx,y,cz,.60,.62,.43,artMaterial(32,[.19,.23,.24]));block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
 let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;return m;}
 function townGroundKey(s){let m=groundLeaves.get(Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60');return m?'fine'+m.segments:'coarse';}

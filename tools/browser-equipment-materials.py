@@ -24,12 +24,25 @@ window.eqPreview=(kind,textured)=>{
  u3('right',[1,0,0]);u3('up',[0,1,0]);u3('forward',[0,0,1]);u3('eye',[0,200,0]);u3('sunDir',[-.45,.82,.35]);u3('fog',[.55,.65,.7]);
  const th=.55,cs=Math.cos(th),sn=Math.sin(th);u3('shipR',[cs,0,-sn]);u3('shipU',[0,1,0]);u3('shipF',[sn,0,cs]);
  let m,offset;
+ const fixtures=(a,min=42,max=50)=>{const list=[];for(let i=0;i<a.length;i+=18)if(a[i+3]>=min&&a[i+3]<max)list.push(...a.slice(i,i+18));return list;};
  if(kind==='ship'){
   m=mesh(buildRelicShip('stock'));offset=[0,-1,28];u3('forward',[0,-.26,.966]);u3('up',[0,.966,.26]);offset[1]=-7.2;
  }else if(kind==='bike'){
   if(!bikeModel)buildBike();m=bikeWheel;offset=[0,0,1.5];u3('shipR',[.5,0,-.866]);u3('shipF',[.866,0,.5]);
  }else if(kind==='radio'){
   m=mesh(partGeometry('radio'));offset=[0,-.27,1.35];
+ }else if(kind==='radio-controls'||kind==='recorder-controls'){
+  m=mesh(fixtures(partGeometry(kind.split('-')[0]),42,43));offset=[0,-.27,1.06];u3('shipR',[.98,0,-.199]);u3('shipF',[.199,0,.98]);
+ }else if(kind==='house-frames'){
+  // Use the actual generated opening-settlement house, but isolate the
+  // framing triangles so a difference cannot come from wall materials.
+  const s=townSite(townCandidate(0,0)),p=s.buildings[0],originalMesh=mesh;
+  let data;
+  try{mesh=a=>({vertices:a});data=townGeometry(s,true);}finally{mesh=originalMesh;}
+  const f=fixtures(data.vertices,46,50);
+  m=mesh(f);Object.assign(m,{local:true,x0:s.x,z0:s.z});u1('shipMode',0);
+  currentCamera=[s.x+p.x,p.floor+2.4,s.z+p.z-p.side*(p.sz+7)];
+  u3('eye',currentCamera);u3('right',[p.side,0,0]);u3('forward',[0,0,p.side]);u3('up',[0,1,0]);
  }else if(kind==='deer'){
   m=creatureMesh('deer',0);offset=[0,-.8,4.5];
  }else if(kind==='station'){
@@ -38,7 +51,7 @@ window.eqPreview=(kind,textured)=>{
  }else throw Error(kind);
  if(offset)u3('shipOffset',offset);
  draw(m);const data=c.toDataURL();const err=gl.getError();
- if(['ship','radio','station'].includes(kind))gl.deleteBuffer(m.b);
+ if(['ship','radio','station','radio-controls','recorder-controls','house-frames'].includes(kind))gl.deleteBuffer(m.b);
  u1('shipMode',0);return {data,err};
 };
 """
@@ -52,8 +65,9 @@ with sync_playwright() as p:
  page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
  page.wait_for_function('typeof eqReady==="function"&&eqReady().equipmentMaterialsReady&&eqReady().objectMaterialsReady&&eqReady().terrainMaterialsReady',timeout=120000)
  print('Production banks ready',page.evaluate('eqReady()'),flush=True)
- montage=Image.new('RGB',(1200,2000))
- for i,kind in enumerate(['ship','bike','radio','deer','station']):
+ kinds=['ship','bike','radio','deer','station','radio-controls','recorder-controls','house-frames']
+ montage=Image.new('RGB',(1200,400*len(kinds)))
+ for i,kind in enumerate(kinds):
   images=[]
   for j,enabled in enumerate([False,True]):
    r=page.evaluate('([k,e])=>eqPreview(k,e)',[kind,enabled])

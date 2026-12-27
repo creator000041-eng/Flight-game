@@ -43,7 +43,7 @@ uniform float aspect,focal;varying vec3 tint;varying float altitude,depth,water,
 void main(){
  vec3 d=p+origin-viewEye;altitude=p.y;depth=dot(d,viewForward);water=color.r<0.||color.b<0.?1.:0.;
  tint=abs(color);fir=2.*step(28.,color.r)*step(color.r,28.999);firUV=floor(color.gb-2.)*.0009765625;
- if(tint.r>=8.&&tint.r<28.||tint.r>=30.&&tint.r<42.)tint.r=mod(tint.r,2.);
+ if(tint.r>=8.&&tint.r<28.||tint.r>=30.&&tint.r<50.)tint.r=mod(tint.r,2.);
  if(((color.r>=12.&&color.r<13.)||(color.r>=28.&&color.r<29.))&&color.g>=2.&&color.b>=2.)tint.gb=fract(color.gb);
  else if(tint.g>2.)tint.g=.714*tint.r;
  float z=depth;gl_Position=vec4(dot(d,viewRight)*focal/aspect,dot(d,viewUp)*focal,${projection},z);

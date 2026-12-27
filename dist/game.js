@@ -258,6 +258,22 @@ float equipmentSignal(vec3 q,vec3 w,float tag,float footprint){
  vec4 channel=tag==30.?vec4(1,0,0,0):tag==32.?vec4(0,1,0,0):tag==34.?vec4(0,0,1,0):vec4(0,0,0,1);
  return dot(value-vec4(128./255.),channel);
 }
+// Small controls and narrow framing were previously sampling maps intended
+// for whole building walls or ship hulls. Use actual centimetre-scale grain
+// for buttons/knobs and decimetre-scale finish for joinery/painted trim.
+float fixtureSignal(vec3 q,vec3 w,float tag,float footprint){
+ float scale=tag==42.?.055:tag==44.?.19:tag==46.?.48:.55;
+ float broad=tag>=46.?smoothstep(.025,.45,footprint):0.;
+ vec4 value;
+ if(tag==46.){
+  if(broad>.999)value=objectPhotoProjection(q,w,scale*4.,false);
+  else{value=objectPhotoProjection(q,w,scale,false);if(broad>.001)value=mix(value,objectPhotoProjection(q,w,scale*4.,false),broad);}
+  return value.g-128./255.;
+ }
+ if(broad>.999)value=equipmentProjection(q,w,scale*4.);
+ else{value=equipmentProjection(q,w,scale);if(broad>.001)value=mix(value,equipmentProjection(q,w,scale*4.),broad);}
+ return (tag==42.?value.b:tag==44.?value.r:value.g)-128./255.;
+}
 // Surface gradient in world space: reconstruct a small normal perturbation
 // from screen derivatives of the *existing* procedural height samples.
 // The determinant handles reversed screen winding; cap slopes at silhouettes.
@@ -345,7 +361,7 @@ if(d>90.&&qualityFX>.5&&underSea<.5&&rangeM*density<5.30){
  density+=(a+b)*.5*smoothstep(90.,400.,rangeM)*mix(1.,.30,clearView);
 }
 float f=1.-exp(-rangeM*density);bool imported=v.r>=28.&&v.r<29.;float timber=imported?13.:(v.r>=8.&&v.r<14.?v.r:0.);
-float artTag=(v.r>=14.&&v.r<28.||v.r>=30.&&v.r<42.)?2.*floor(v.r*.5):0.;
+float artTag=(v.r>=14.&&v.r<28.||v.r>=30.&&v.r<50.)?2.*floor(v.r*.5):0.;
 vec3 surface=v;float fragmentAlpha=effectAlpha;
 if(timber>0.||artTag>0.)surface.r=mod(v.r,2.);
  // Imported materials use packed UVs and one shared cutout texture.
@@ -557,11 +573,18 @@ if(landPass<.5&&artTag>=30.&&groundTextures>.5&&waterMask<.05&&opticalD<(groundT
  vec3 ow=length(nn)>.0000001?terrainProjectionWeights(normalize(nn)):vec3(0.,1.,0.);
  float op=max(.001,max(length(dx),length(dy)));`:`vec3 ow=vec3(0.,1.,0.);float op=pixelFoot;`}
  float reach=groundTextures>1.5?1800.:900.;
- float fade=artTag<34.?1.-smoothstep(reach*.35,reach,opticalD):1.-smoothstep(35.,180.,opticalD);
+ float fade=(artTag<34.||artTag>=46.)?1.-smoothstep(reach*.35,reach,opticalD):artTag==42.?1.-smoothstep(8.,40.,opticalD):1.-smoothstep(35.,180.,opticalD);
  fade*=1.-smoothstep(1.,4.,op);
  if(fade>.001){
   float signal=0.;
-  if(artTag<38.){
+  if(artTag>=42.){
+   bool ready=artTag==46.?objectMaterialsReady>.5:equipmentMaterialsReady>.5;
+   float detailFade=artTag==42.?1.-smoothstep(.011,.060,op):artTag==44.?1.-smoothstep(.035,.22,op):1.;
+   signal=ready?fixtureSignal(local,ow,artTag,op):(n(local.xz*45.+local.y*17.)-.5)*.23;
+   float contrast=artTag==42.?1.35:artTag==44.?1.18:artTag==46.?1.38:1.13;
+   surface*=1.+signal*contrast*fade*detailFade;
+   if(artTag==42.||artTag==44.)surface+=vec3(max(0.,signal)*.025)*fade*detailFade;
+  }else if(artTag<38.){
    signal=equipmentMaterialsReady>.5?equipmentSignal(local,ow,artTag,op):(n(local.xz*8.+local.y*3.)-.5)*.20;
    float contrast=artTag==30.?1.20:artTag==32.?.90:artTag==34.?1.25:1.12;
    surface*=1.+signal*contrast*fade;
@@ -1891,8 +1914,11 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
  // 20 packed gravel, 22 asphalt, 24 glazing, 26 carved landmark stone.
  // 28 is reserved for imported UVs; 30 metal, 32 paint, 34 rubber,
  // 36 fabric, 38 fur/feathers, 40 scales and shell.
+ // 42 molded controls, 44 small metal fittings, 46 wood joinery,
+ // 48 painted framing. Small surfaces use their own texture scales.
 function artMaterial(kind,color){return [kind+Math.max(0,Math.min(.999,color[0])),color[1],color[2]];}
-function artTagOf(color){const r=color[0];return (r>=14&&r<28||r>=30&&r<42)?2*Math.floor(r/2):0;}
+function artTagOf(color){const r=color[0];return (r>=14&&r<28||r>=30&&r<50)?2*Math.floor(r/2):0;}
+function artRetag(kind,color){return artMaterial(kind,[color[0]-artTagOf(color),color[1],color[2]]);}
 function artTint(color,r,g,b){
  const tag=artTagOf(color);
  if(!tag)return [color[0]*r,color[1]*g,color[2]*b];
@@ -2218,7 +2244,7 @@ uniform float aspect,focal;varying vec3 tint;varying float altitude,depth,water,
 void main(){
  vec3 d=p+origin-viewEye;altitude=p.y;depth=dot(d,viewForward);water=color.r<0.||color.b<0.?1.:0.;
  tint=abs(color);fir=2.*step(28.,color.r)*step(color.r,28.999);firUV=floor(color.gb-2.)*.0009765625;
- if(tint.r>=8.&&tint.r<28.||tint.r>=30.&&tint.r<42.)tint.r=mod(tint.r,2.);
+ if(tint.r>=8.&&tint.r<28.||tint.r>=30.&&tint.r<50.)tint.r=mod(tint.r,2.);
  if(((color.r>=12.&&color.r<13.)||(color.r>=28.&&color.r<29.))&&color.g>=2.&&color.b>=2.)tint.gb=fract(color.gb);
  else if(tint.g>2.)tint.g=.714*tint.r;
  float z=depth;gl_Position=vec4(dot(d,viewRight)*focal/aspect,dot(d,viewUp)*focal,${projection},z);
@@ -2619,7 +2645,7 @@ function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,at=(x,z)=>grounded?walk
 let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])base=Math.min(base,at(x+dx,z+dz));let style=p.trimType;const architecture=townArchitecture(s,p);
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
-  const face=z-side*(sz+.15),beam=artMaterial(18,[.29,.195,.13]);
+  const face=z-side*(sz+.15),beam=artMaterial(46,[.29,.195,.13]);
   for(const k of [-1,1]){
    block(x+k*2.88,y,face,.15,4.25,.22,beam);
    block(x+k*2.88,y+3.8,face-side*.32,.19,.22,.57,beam);
@@ -2628,11 +2654,11 @@ let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58]
   if(architecture.type===0||architecture.type===2){
     const a=[x-3.28,y+4.28,face-side*1.08],b=[x+3.28,y+4.28,face-side*1.08],c=[x,y+4.78,face-side*1.08];
     const r=[x,y+4.78,face];
-    tri(arr,a,b,c,architecture.trim);
+    tri(arr,a,b,c,artMaterial(architecture.type===1||architecture.type===3?48:46,architecture.trim));
     quad([x-3.28,y+4.28,face],a,c,r,artMaterial(16,architecture.roof));
     quad(r,c,b,[x+3.28,y+4.28,face],artMaterial(16,architecture.roof));
   }
-  block(x,y+4.05,face-side*1.1,3.31,.13,.055,[.56,.35,.17]);
+  block(x,y+4.05,face-side*1.1,3.31,.13,.055,artMaterial(46,[.56,.35,.17]));
  }
 roof=[[.13,.245,.293],[.64,.228,.13],[.15,.345,.325]][style];
  const accent=[[.146,.29,.239],[.63,.255,.143],[.68,.55,.39],[.18,.24,.31],[.33,.48,.44]][p.district];
@@ -2643,7 +2669,7 @@ let color=walls[Math.floor(hash(s.i+p.index*113,s.j+97)*walls.length)];const pla
  const localPlaster=geologyColor(biome,plaster,.23);
  const localWall=s.id==='lumen'?(p.index%3===0?[.62,.56,.45]:[.55,.49,.39]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16);color=artMaterial(14,localWall.map((v,i)=>v*.68+architecture.wall[i]*.32));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
  for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
- block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,artMaterial(18,[.32,.29,.25]));block(x-sx+1.1,floor,z,.55,1.15,1.8,artMaterial(18,[.33,.25,.17]));block(x+sx-1.2,floor,z,.65,.72,1.25,artMaterial(18,[.38,.31,.23]));}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6];const timber=artMaterial(18,architecture.timber),trim=artMaterial(18,architecture.trim),windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
+ block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,artMaterial(18,[.32,.29,.25]));block(x-sx+1.1,floor,z,.55,1.15,1.8,artMaterial(18,[.33,.25,.17]));block(x+sx-1.2,floor,z,.65,.72,1.25,artMaterial(18,[.38,.31,.23]));}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6];const timber=artMaterial(46,architecture.timber),trim=artMaterial(architecture.type===1||architecture.type===3?48:46,architecture.trim),windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
 if(p.roofKind===0){
  // A mix of broad side gables, cross-facing gables and asymmetric
  // saltbox rooflines. Every apex remains under the original roof envelope.
@@ -2683,7 +2709,7 @@ if(p.roofKind===0){
 }
 // Painted bands and shallow panel reveals read well from above and on foot.
 // They are attached to walls, not freestanding collision-free obstacles.
-const facade= z-side*(sz+.028),panel=artMaterial(18,architecture.timber),facing=side;
+const facade= z-side*(sz+.028),panel=artMaterial(46,architecture.timber),facing=side;
 function frontPanel(cx,cy,w,h,col,off=0){
  const q=facade-facing*off;quad([cx-w,cy,q],[cx+w,cy,q],[cx+w,cy+h,q],[cx-w,cy+h,q],col);
 }
@@ -2722,7 +2748,7 @@ if(p.trimType!==2){
 }
 if(grounded&&p.storeys===2){
  const f=houseFloor(s,p),deck=f+deckRise,ax=x+stairX(p),lo=ax-stairHalf,hi=ax+stairHalf;
- const wood=shade(timber,1.6);
+ const wood=shade(artMaterial(18,architecture.timber),1.6);
  // Closed slab sections leave a rectangular opening above the steps.
  function slab(a,b,c,d){
   block((a+b)/2,deck-.22,(c+d)/2,(b-a)/2,.22,(d-c)/2,wood);
@@ -2764,7 +2790,7 @@ if(grounded&&p.storeys===2){
  for(let d of [-1,1]){
   block(x-1,deck+.022,z+d*1.87,2.42,.008,.052,trim);
   const back=z+side*(sz-.405);
-  block(x+3*d,deck+1.24,back,1.47,2.24,.028,accent);
+  block(x+3*d,deck+1.24,back,1.47,2.24,.028,artMaterial(46,accent));
   block(x+3*d,deck+1.39,back-side*.04,1.23,1.94,.024,windowColor);
   block(x+3*d,deck+1.32,back-side*.082,.055,2.08,.025,timber);
  }
@@ -2772,14 +2798,14 @@ if(grounded&&p.storeys===2){
 if(grounded&&p.trimType!==0){
  for(let d of [-1,1]){
   const zz=z-side*(sz+.03);
-  block(x+d*sx*.68,y+4.61,zz,2.19,.16,p.trimType===1?.68:1.02,accent);
+  block(x+d*sx*.68,y+4.61,zz,2.19,.16,p.trimType===1?.68:1.02,artMaterial(46,accent));
   if(p.trimType===2)for(let u=-2;u<=2;u++)block(x+d*sx*.68+u*.81,y+4.47,zz-side*.96,.4,.14,.049,u%2===0?trim:timber);
  }
 }
 // Local joinery, window recesses and wall furnishings stay inside the
 // existing collision envelope. Long walls are divided into framed bays.
 if(grounded){
- const glow=p.trimType===1?[.98,.705,.373]:[.45,.614,.66],edge=artMaterial(18,[.385,.28,.192]);
+ const glow=p.trimType===1?[.98,.705,.373]:[.45,.614,.66],edge=artMaterial(46,[.385,.28,.192]);
  const back=z+side*(sz+.049),inner=z+side*(sz-.414),frontIn=z-side*(sz-.418);
  const floor=houseFloor(s,p);
  for(let d of [-1,1]){
@@ -2797,7 +2823,7 @@ if(grounded){
    block(xx,center-1.09,back,1.65,.16,.38,trim);
    block(xx,center-1,back+side*.13,.055,2.1,.038,timber);
    block(xx,center+.1,back+side*.13,1.34,.088,.038,timber);
-   if(p.trimType===2)for(let a of [-1,1])block(xx+a*1.81,center-.96,back,.34,2.11,.12,accent);
+   if(p.trimType===2)for(let a of [-1,1])block(xx+a*1.81,center-.96,back,.34,2.11,.12,artMaterial(48,accent));
    const xx2=x+d*(sx+doorHalf)*.51;
    block(xx2,center-1,frontIn,1.23,2.2,.047,edge);
    block(xx2,center-.86,frontIn+side*.055,1.09,1.94,.046,glow);
@@ -2883,7 +2909,7 @@ if(grounded){
  for(let i=-2;i<=2;i++)block(x+i*.6,f+2.1,z+side*(sz-.42),.28,.8+.32*(i===0),.05,i%2?trim:roof);
  for(let j=1;j<sz*2-1;j++)block(x,f+.001,z-sz+j,sx-.4,.002,.014,timber);
  // Recessed upper storey, shutters, copper eaves, lintel light.
- const depth=fz-side*.04,copper=artMaterial(30,[.79,.45,.215]),pane=[.97,.727,.385];
+ const depth=fz-side*.04,copper=artMaterial(44,[.79,.45,.215]),pane=[.97,.727,.385];
  block(x,y+4.45,depth,sx+.15,.24,.18,timber);
  block(x,y+4.26,depth,doorHalf+.79,.18,1.02,roof);
  block(x,y+3.92,depth-side*.4,.53,.21,.07,pane);
@@ -2891,7 +2917,7 @@ if(grounded){
   block(x+sign*(sx-.24),y,depth,.245,h,.17,timber);
   block(x+sign*(sx-.24),y+h-1.1,depth,.32,.13,.2,copper);
   block(x+sign*(doorHalf+.2),y+.18,fz,.23,.43,.42,shade(timber,1.14));
-  for(let j=1;j<5;j++)block(x+sign*(sx+.015),y+j*.43,z,.069,.095,sz,[.41,.34,.28]);
+  for(let j=1;j<5;j++)block(x+sign*(sx+.015),y+j*.43,z,.069,.095,sz,artMaterial(46,[.41,.34,.28]));
  }
  if(p.storeys===2)for(let n=-1;n<=1;n++){
   const xx=x+n*sx*.55,yy=y+4.79+(h-5)*.23;
@@ -2914,14 +2940,14 @@ if(grounded){
 // collision. Far meshes preserve silhouettes with a bounded number of faces.
 for(const q of townOutdoorProps(s)){
  const {x,z,side,sx,sz}=q,y=at(x,z),a=townArchitecture(s,s.buildings[q.lot]);
- const wood=artMaterial(18,a.timber),cap=artMaterial(18,a.trim),metal=artMaterial(30,[.22,.27,.27]),stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
+ const wood=artMaterial(18,a.timber),cap=artMaterial(46,a.trim),metal=artMaterial(30,[.22,.27,.27]),stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
  const put=(dx,b,dz,w,h,d,col)=>block(x+dx,y+b,z+dz,w,h,d,col);
  if(q.kind==='bench'){
   put(0,.46,0,sx,.13,sz,wood);
   put(0,.61,side*.36,sx,.38,.09,wood);
   for(let k of [-1,1])put(k*1.02,-.15,0,.13,.61,.32,metal);
   if(grounded){
-   for(let k of [-1,1]){put(k*1.02,.57,side*.34,.07,.48,.07,metal);put(k*1.02,.80,0,.07,.09,.37,cap);}
+   for(let k of [-1,1]){put(k*1.02,.57,side*.34,.07,.48,.07,artRetag(44,metal));put(k*1.02,.80,0,.07,.09,.37,cap);}
    for(let k of [-1,0,1])put(0,.592,k*.24,sx-.035,.012,.018,cap);
   }
  }else if(q.kind==='fence'){
@@ -2932,7 +2958,7 @@ for(const q of townOutdoorProps(s)){
   put(0,-.16,0,.22,.43,.22,stone);put(0,.25,0,.092,2.65,.092,metal);
   put(0,2.9,0,.26,.12,.26,metal);put(0,3.02,0,.23,.31,.23,artMaterial(24,[.95,.77,.45]));
   put(0,3.33,0,.28,.12,.28,metal);
-  if(grounded)for(const k of [-1,1])for(const j of [-1,1])put(k*.213,3.02,j*.213,.026,.31,.026,metal);
+  if(grounded)for(const k of [-1,1])for(const j of [-1,1])put(k*.213,3.02,j*.213,.026,.31,.026,artRetag(44,metal));
  }else{
   put(0,-.13,0,sx-.06,.63,sz-.05,stone);put(0,.49,0,sx,.11,sz,cap);
   // Compact foliage tufts at the rim, with the solid planter underneath.
@@ -3007,9 +3033,9 @@ let my=at(21,0);
 for(let d of [-1,1]){
  block(cx+d*.41,y+.02,cz,.045,.75,.49,artMaterial(30,[.47,.48,.44]));
  block(cx,y+.29,cz+d*.45,.19,.16,.025,color);
- block(cx+d*.24,y+.755,cz,.07,.105,.045,artMaterial(30,[.12,.15,.16]));
+ block(cx+d*.24,y+.755,cz,.07,.105,.045,artMaterial(42,[.12,.15,.16]));
 }
-block(cx,y+.83,cz,.3,.055,.045,artMaterial(30,[.25,.27,.26]));
+block(cx,y+.83,cz,.3,.055,.045,artMaterial(44,[.25,.27,.26]));
 block(cx,y,cz,.60,.62,.43,artMaterial(32,[.19,.23,.24]));block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
 let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;return m;}
 function townGroundKey(s){let m=groundLeaves.get(Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60');return m?'fine'+m.segments:'coarse';}
@@ -6567,7 +6593,7 @@ function buildVault(s){
  const add=(...args)=>siteBox(s,...args);
  // Porch, paired shutters and a covered reading room, open after both locks.
  add(0,0,-33,2,5,.48,siteGreen,{hide:1});
- add(0,1.3,-32.44,.42,.85,.1,siteGold,{hide:1});
+ add(0,1.3,-32.44,.42,.85,.1,siteSurface(44,siteGold),{hide:1});
  for(const k of [-1,1]){
   add(k*6,0,-42,.65,6,9,siteStone);
   add(k*4,0,-33,2,5,.75,siteStone);
@@ -6580,7 +6606,7 @@ function buildVault(s){
  add(0,0,-51,6,6,.7,siteStone);
  add(0,0,-48,1.3,1.1,.75,siteDark);
  add(0,1.1,-48,1.2,.14,.7,siteGold);
- for(let j=-3;j<=3;j++)add(j*.28,1.24,-48,.08,.035,.43,siteGreen,{trim:true});
+ for(let j=-3;j<=3;j++)add(j*.28,1.24,-48,.08,.035,.43,siteSurface(42,siteGreen),{trim:true});
 }
 function buildSalvage(s,offset){
  const b=salvagePoint(s,offset)[1]-s.y-1.3;
@@ -6617,14 +6643,14 @@ function buildSalvage(s,offset){
  const hardware={hide,trim:true};
  for(const k of [-1,1]){
   add(0,1.06+k*.51,0,.84,.09,.68,siteDark,hardware);
-  add(k*.52,1.38,-.72,.105,.19,.04,siteStone,hardware);
-  add(k*.29,1.73,0,.05,.18,.08,siteDark,hardware);
+  add(k*.52,1.38,-.72,.105,.19,.04,siteSurface(44,siteStone),hardware);
+  add(k*.29,1.73,0,.05,.18,.08,siteSurface(44,siteDark),hardware);
  }
- add(0,1.88,0,.34,.08,.08,siteDark,hardware);
- add(0,.82,-.67,.37,.47,.04,siteDark,hardware);
- add(0,.88,-.72,.3,.34,.02,siteGreen,hardware);
+ add(0,1.88,0,.34,.08,.08,siteSurface(42,siteDark),hardware);
+ add(0,.82,-.67,.37,.47,.04,siteSurface(48,siteDark),hardware);
+ add(0,.88,-.72,.3,.34,.02,siteSurface(24,siteGreen),hardware);
  for(let i=-2;i<=2;i++)add(.103*i,.92,-.75,.024,.12+.12*Math.cos(i),.013,siteSnow,hardware);
- for(let j=0;j<4;j++)add(.15*j-.24,1.35,-.66,.038,.078,.025,j===3?siteGold:siteSnow,hardware);
+ for(let j=0;j<4;j++)add(.15*j-.24,1.35,-.66,.038,.078,.025,siteSurface(42,j===3?siteGold:siteSnow),hardware);
  for(const k of [-1,1])add(k*.52,.43,0,.065,1.34,.69,siteGold,{hide});
 }
 function buildTrailLandmarks(s){
@@ -6703,13 +6729,13 @@ function fieldLandmarks(){
    siteBox(s,39,4+j,-36,r,1,r,siteSurface(16,siteTint(roof,j%2?.92:1.04)));
   }
   siteBox(s,39,-1,-36,7,5,7,siteSurface(14,wall));
-  siteBox(s,39,4,-29,1.1,5,.18,accent);
+  siteBox(s,39,4,-29,1.1,5,.18,siteSurface(48,accent));
   siteBox(s,39,7,-27,1,1.7,3,siteDark);
   for(const side of [-1,1]){
-   siteBox(s,39,3.52,-36+side*7.01,6.97,.24,.025,accent,{trim:true});
-   for(const j of [-1,1])siteBox(s,39+j*4,.7,-36+side*7.018,1.32,1.72,.026,siteDark,{trim:true});
+   siteBox(s,39,3.52,-36+side*7.01,6.97,.24,.025,siteSurface(48,accent),{trim:true});
+   for(const j of [-1,1])siteBox(s,39+j*4,.7,-36+side*7.018,1.32,1.72,.026,siteSurface(48,siteDark),{trim:true});
    siteBox(s,39+side*7.012,.92,-36,.026,1.47,4.3,siteSurface(24,[.25,.39,.43]),{trim:true});
-   for(let j=-2;j<=2;j++)siteBox(s,39+side*7.04,.92,-36+j*1.65,.022,1.47,.045,accent,{trim:true});
+   for(let j=-2;j<=2;j++)siteBox(s,39+side*7.04,.92,-36+j*1.65,.022,1.47,.045,siteSurface(48,accent),{trim:true});
   }
  }
  for(const s of [stations.bay,stations.wreck]){
@@ -6793,9 +6819,9 @@ function drawScopeBase(box){
   const a=j*Math.PI/12;
   box(2.42*Math.sin(a),.4,-33+2.42*Math.cos(a),.06,.045,.06,j%6?siteStone:siteGold);
  }
- box(0,.56,-31.12,.64,.6,.14,siteDark);
- box(0,.66,-30.97,.5,.37,.03,siteGreen);
- for(let j=-3;j<=3;j++)box(.12*j,.77,-30.92,.024,j===0?.24:.12,.025,siteGold);
+ box(0,.56,-31.12,.64,.6,.14,artMaterial(48,siteDark));
+ box(0,.66,-30.97,.5,.37,.03,artMaterial(24,siteGreen));
+ for(let j=-3;j<=3;j++)box(.12*j,.77,-30.92,.024,j===0?.24:.12,.025,artMaterial(42,siteGold));
 }
 
 // The five bearings on the back wall point to the tide chart. The design
@@ -6805,8 +6831,8 @@ function atlasRoom(box,quad,y,detail){
  box(0,.22,-50.18,4,4.58,.18,siteDark);
  box(0,.41,-49.98,3.75,4.19,.04,lapis);
  for(const k of [-1,1]){
-  box(k*3.7,.38,-49.91,.055,4.22,.04,gold);
-  box(0,2.48+k*2.08,-49.91,3.72,.085,.04,gold);
+  box(k*3.7,.38,-49.91,.055,4.22,.04,artMaterial(44,gold));
+  box(0,2.48+k*2.08,-49.91,3.72,.085,.04,artMaterial(44,gold));
   for(let j=0;j<3;j++)box(k*(2.4+j*.34),1.88+j*.23,-49.87,.058,1.25-j*.46,.04,bone);
  }
  function vertex(a,r,z=-49.84){return [r*Math.sin(a),y+2.55+r*Math.cos(a),z]}
@@ -6827,11 +6853,11 @@ function atlasRoom(box,quad,y,detail){
  }
  for(const k of [-1,1]){
   box(0,.15+k*.09,-48,1.38,.1,.83,siteStone);
-  box(k*.96,.26,-47.25,.085,.76,.025,gold);
+  box(k*.96,.26,-47.25,.085,.76,.025,artMaterial(44,gold));
   box(k*1.08,1.24,-48,.08,.13,.69,bone);
  }
  box(0,.46,-47.24,.61,.38,.035,lapis);
- for(let i=-2;i<=2;i++)box(i*.17,.57,-47.19,.04,i%2?.23:.15,.025,gold);
+ for(let i=-2;i<=2;i++)box(i*.17,.57,-47.19,.04,i%2?.23:.15,.025,artMaterial(42,gold));
 }
 // Coordinates stay local to the station for precision. The solid footprints
 // are shared by landing, walking and both bicycle contact solvers.
@@ -6883,7 +6909,7 @@ function makeStation(s,detail,lights=false,submerged=false){
  const box=(x,b,z,w,h,d,c)=>block(x,y+b,z,w,h,d,c);
  const pole=(x,b,z,r,h,c,r2=r)=>column(x,y+b,z,r,h,r2,c,8);
  function house(x,b,z,w,d,roof){
-  const rise=style.rise,wall=artMaterial(18,style.wall),rim=artMaterial(16,style.trim);
+  const rise=style.rise,wall=artMaterial(18,style.wall),frame=artMaterial(s.sea||s.weather||s.y>1900?48:46,style.trim),rim=frame;
   box(x,b-.9,z,w,1.35,d,iron);
   box(x,b+.45,z,w,3.7,d,wall);
   for(const side of [-1,1]){
@@ -6894,12 +6920,12 @@ function makeStation(s,detail,lights=false,submerged=false){
    if(detail){
     // The visible front and end elevations get trim, divided glazing,
     // and a slim fascia. All decorations hug existing wall/roof faces.
-    box(x+side*w*.58,b+1.55,z-d-.09,w*.23,1.5,.09,slate);
+    box(x+side*w*.58,b+1.55,z-d-.09,w*.23,1.5,.09,artRetag(48,slate));
     for(const k of [-1,1])box(x+side*w*.58+k*w*.105,b+1.68,z-d-.2,w*.092,1.22,.04,artMaterial(24,[.43,.59,.59]));
-    box(x+side*(w-.18),b+.45,z-d-.05,.14,3.6,.05,style.trim);
-    box(x+side*(w+.03),b+1.7,z,d*.025,1.35,d*.23,style.trim);
+    box(x+side*(w-.18),b+.45,z-d-.05,.14,3.6,.05,frame);
+    box(x+side*(w+.03),b+1.7,z,d*.025,1.35,d*.23,frame);
     box(x+side*(w+.063),b+1.81,z,.018,1.10,d*.19,artMaterial(24,glass));
-    box(x+side*(w+.081),b+1.81,z,.015,1.10,.045,style.trim);
+    box(x+side*(w+.081),b+1.81,z,.015,1.10,.045,frame);
     box(x,b+3.9,z+side*(d+.58),w+.58,.13,.035,rim);
     for(let j=-2;j<=2;j++){
      const px=x+j*w*.36,rz=z+side*(d+.57);
@@ -6912,9 +6938,9 @@ function makeStation(s,detail,lights=false,submerged=false){
   box(x,b-.24,z-d-.65,1.45,.7,.55,wood);
   box(x+w*.6,b+4,z+1,.45,2.4,.4,iron);
   if(detail){
-   box(x,b+3.12,z-d-.17,1.17,.16,.11,style.trim);
-   for(const k of [-1,1])box(x+k*1.10,b+.4,z-d-.18,.055,2.72,.04,style.trim);
-   for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,artShade(style.wall,.75));
+   box(x,b+3.12,z-d-.17,1.17,.16,.11,frame);
+   for(const k of [-1,1])box(x+k*1.10,b+.4,z-d-.18,.055,2.72,.04,frame);
+   for(let j=1;j<8;j++)box(x,b+j*.51,z-d-.016,w,.045,.016,artShade(artMaterial(46,style.wall),.75));
   }
  }
  function crate(x,b,z,w){
@@ -6963,7 +6989,7 @@ function makeStation(s,detail,lights=false,submerged=false){
    box(x,3.36,38.6,1.9,.13,.56,iron);
   }
   box(28,.9,40,1.54,.22,1.2,iron);
-  for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,amber);
+  for(let i=0;i<4;i++)box(22.3+i*.27,1.25,37.1,.075,1.1,.04,artMaterial(44,amber));
  }
  if(s.strip){
   box(0,-.45,0,runwayHalfLength,.56,18,artMaterial(22,[.20,.23,.24]));
@@ -6996,8 +7022,8 @@ function makeStation(s,detail,lights=false,submerged=false){
  }
  house(-12,0,44,7,5,style.roof);
  box(-54,-.2,34,2,2.7,1.5,iron);
- box(-54,.08,32.4,1.9,.58,.16,amber);
- for(let i=-3;i<=3;i++)box(-54+i*.43,.92,32.45,.09,1.2,.08,slate);
+ box(-54,.08,32.4,1.9,.58,.16,artMaterial(48,amber));
+ for(let i=-3;i<=3;i++)box(-54+i*.43,.92,32.45,.09,1.2,.08,artRetag(44,slate));
  // Segmented radio tower with signal cabinet and aerial.
  for(let i=0;i<8;i++)pole(-30,i*2,36,.5-i*.04,2,i%2?artMaterial(32,chalk):rust,.46-i*.04);
  box(-30,0,36,1.4,2.2,1.3,slate); box(-30,1,34.68,.83,.82,.06,sea);
@@ -7010,12 +7036,12 @@ function makeStation(s,detail,lights=false,submerged=false){
   crate(28+side*4.3,.8,40,1.31);
  }
  box(28,.7,36.98,7,.23,.09,amber);
- if(detail)for(const side of [-1,1])box(28,5.05,41+side*4.61,7.55,.16,.045,style.trim);
+ if(detail)for(const side of [-1,1])box(28,5.05,41+side*4.61,7.55,.16,.045,artMaterial(48,style.trim));
  for(let i=-2;i<=2;i++)box(10+i*.91,0,41,.06,1.1,.55,iron);
  box(10,1,41,2,.12,.62,sea);
  if(detail){
   for(let k=0;k<5;k++)box(24+k*2,.76,36.84,.28,.17,.05,slate);
-  for(let k=0;k<6;k++)box(-31+k*.36,1.32,34.59,.10,.19,.04,k%3?amber:chalk);
+  for(let k=0;k<6;k++)box(-31+k*.36,1.32,34.59,.10,.19,.04,artMaterial(42,k%3?amber:chalk));
  }
  if(s.trail){
   const trailDirt=artMaterial(20,geologyColor(region(s.x,s.z),[.47,.35,.22],.32));
@@ -7091,8 +7117,8 @@ function makeStation(s,detail,lights=false,submerged=false){
   }
   if(s!==stations.vault){
    box(0,0,-33,2,5,1.15,slate);
-   for(const x of [-1.35,0,1.35])box(x,.39,-31.84,.055,4.32,.018,r.trim);
-   box(0,1,-31.8,.55,.9,.15,amber);
+   for(const x of [-1.35,0,1.35])box(x,.39,-31.84,.055,4.32,.018,artMaterial(44,r.trim));
+   box(0,1,-31.8,.55,.9,.15,artMaterial(44,amber));
    if(detail)box(0,2.3,-31.81,1.21,.13,.026,r.accent);
   }
  }
@@ -7261,7 +7287,8 @@ function fieldPart(camera,id,p,turn=0,tilt=0,size=1,spin=0){
 }
 function partGeometry(id){
  const arr=[],{block:B,column:C,quad}=geometryBuilder(arr);
- const ink=artMaterial(30,siteDark),gold=artMaterial(30,siteGold),white=siteSnow,teal=artMaterial(32,siteGreen),red=artMaterial(32,[.87,.22,.07]),paper=[.92,.81,.57];
+ const ink=artMaterial(44,siteDark),gold=artMaterial(44,siteGold),white=siteSnow,teal=artMaterial(32,siteGreen),red=artMaterial(32,[.87,.22,.07]),paper=[.92,.81,.57];
+ const button=c=>artRetag(42,c),frame=c=>artRetag(48,c);
  switch(id){
  case 'scope':scopeTube(quad,-3.55,0,20);break;
  case 'shutter':
@@ -7275,17 +7302,17 @@ function partGeometry(id){
   break;
  }
  case 'lever':
-  B(0,0,0,.055,.52,.055,ink);B(0,.41,0,.27,.15,.09,red);
-  for(const k of [-1,1])B(k*.24,.42,0,.025,.13,.1,white);
+  B(0,0,0,.055,.52,.055,ink);B(0,.41,0,.27,.15,.09,button(red));
+  for(const k of [-1,1])B(k*.24,.42,0,.025,.13,.1,button(white));
   break;
  case 'needle':
   B(0,-.09,0,.032,.49,.04,white);B(0,.34,0,.063,.09,.043,red);break;
  case 'needleBase':
-  B(0,-.22,0,.29,.28,.33,ink);B(0,0,0,.27,.09,.31,gold);break;
+  B(0,-.22,0,.29,.28,.33,ink);B(0,0,0,.27,.09,.31,button(gold));break;
  case 'dial':
   C(0,0,0,.46,.08,.46,gold,24);C(0,.08,0,.4,.04,.4,ink,24);
   for(let j=0;j<12;j++)B(.32*Math.cos(j*Math.PI/6),.12,.32*Math.sin(j*Math.PI/6),.023,.03,.023,white);
-  B(0,.15,.14,.04,.045,.21,red);B(0,.15,-.14,.04,.045,.15,white);
+  B(0,.15,.14,.04,.045,.21,button(red));B(0,.15,-.14,.04,.045,.15,button(white));
   break;
  case 'page':
   B(.28,0,0,.28,.035,.35,paper);
@@ -7294,7 +7321,7 @@ function partGeometry(id){
  case 'tray':
   B(0,-.1,0,.65,.1,.60,ink);B(0,-.09,-.435,.52,.055,.012,gold);
   for(const k of [-1,1])B(k*.59,-.018,0,.025,.021,.52,teal);
-  for(const k of [-1,1])B(k*.45,0,-.51,.075,.018,.045,white);
+  for(const k of [-1,1])B(k*.45,0,-.51,.075,.018,.045,button(white));
   break;
  case 'glass':
   C(0,0,0,.33,.11,.33,gold,20);C(0,.11,0,.29,.12,.21,artMaterial(24,[.16,.62,.72]),20);
@@ -7309,29 +7336,29 @@ function partGeometry(id){
   for(const k of [-1,1]){
    B(k*.352,0,0,.036,.51,.23,ink);
    B(0,.055,k*.223,.345,.045,.012,ink);
-   B(0,.457,k*.223,.345,.035,.012,id==='kit'?white:ink);
+   B(0,.457,k*.223,.345,.035,.012,id==='kit'?frame(white):ink);
   }
   for(const k of [-1,1])B(k*.15,.51,0,.035,.11,.035,ink);
-  B(0,.62,0,.19,.05,.035,ink);
+  B(0,.62,0,.19,.05,.035,button(ink));
   for(const k of [-1,1]){
    if(id==='kit'){
     B(0,.26,k*.23,.15,.085,.014,white);B(0,.15,k*.23,.043,.3,.014,white);
    }else{
     B(0,.23,k*.23,.29,.2,.015,ink);
-    for(let j=0;j<5;j++)B(j*.09-.2,.26,k*.25,.022,.1,.014,j<3?gold:white);
+    for(let j=0;j<5;j++)B(j*.09-.2,.26,k*.25,.022,.1,.014,button(j<3?gold:white));
    }
   }
   if(id==='radio'){
    C(.31,.5,0,.023,.52,.012,ink);
-   B(-.16,.31,-.254,.12,.105,.016,[.21,.57,.58]);
-   for(let j=0;j<4;j++)B(.11+j*.043,.29,-.254,.013,.126,.014,white);
-   C(-.26,.52,0,.055,.045,.055,gold,10);
+   B(-.16,.31,-.254,.12,.105,.016,artMaterial(24,[.21,.57,.58]));
+   for(let j=0;j<4;j++)B(.11+j*.043,.29,-.254,.013,.126,.014,button(white));
+   C(-.26,.52,0,.055,.045,.055,button(gold),10);
   }else if(id==='battery'){
-   for(const k of [-1,1])C(k*.25,.51,0,.06,.035,.06,k<0?red:white,10);
-   for(let j=0;j<5;j++)B(.08*j-.16,.33,-.254,.024,.035,.012,j<3?gold:ink);
+   for(const k of [-1,1])C(k*.25,.51,0,.06,.035,.06,button(k<0?red:white),10);
+   for(let j=0;j<5;j++)B(.08*j-.16,.33,-.254,.024,.035,.012,button(j<3?gold:ink));
   }else{
-   for(const k of [-1,1])B(k*.29,.17,-.254,.037,.24,.012,white);
-   B(0,.34,-.254,.16,.038,.012,gold);
+   for(const k of [-1,1])B(k*.29,.17,-.254,.037,.24,.012,frame(white));
+   B(0,.34,-.254,.16,.038,.012,button(gold));
   }
   break;
  case 'flag':
@@ -7346,12 +7373,12 @@ function partGeometry(id){
  case 'recorder':
   B(0,0,0,.48,.44,.27,artMaterial(32,[.22,.41,.40]));B(0,.02,-.27,.44,.39,.022,ink);
   for(const k of [-1,1]){B(k*.43,.015,0,.045,.42,.28,gold);B(k*.18,.435,0,.065,.043,.11,ink);}
-  B(0,.235,-.295,.37,.145,.014,[.18,.37,.35]);
+  B(0,.235,-.295,.37,.145,.014,artMaterial(24,[.18,.37,.35]));
   for(let i=-5;i<=5;i++)B(i*.061,.255,-.312,.012,.025+.065*Math.abs(Math.sin(i*2.1)),.011,white);
-  for(let j=0;j<5;j++)B(.09*j-.18,.03,-.3,.026,.05,.02,j===4?red:white);
+  for(let j=0;j<5;j++)B(.09*j-.18,.03,-.3,.026,.05,.02,button(j===4?red:white));
   break;
  case 'spool':
-  C(0,0,0,.14,.04,.14,white,16);B(0,.04,0,.024,.014,.115,ink);
+  C(0,0,0,.14,.04,.14,button(white),16);B(0,.04,0,.024,.014,.115,ink);
   C(0,.054,0,.043,.014,.043,gold);break;
  case 'vane':
   B(0,0,0,.82,.075,.62,ink);B(0,.075,-.4,.81,.03,.11,gold);

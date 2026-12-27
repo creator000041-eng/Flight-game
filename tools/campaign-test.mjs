@@ -57,6 +57,7 @@ runInNewContext([
     for(const detail of [false,true]){
       const a=makeStation(s,detail),b=makeStation(s,detail);
       assert.deepEqual(a,b,'deterministic station art: '+s.name);
+      if(detail&&!s.rescue)assert.ok(a.some((v,i)=>i%6===3&&v>=46&&v<49),s.name+' material-specific framing');
       maxStationTris=Math.max(maxStationTris,a.length/18);
       if(s.trail){
         const style=bridgeArt(s),tag=style.tag;
@@ -83,6 +84,12 @@ runInNewContext([
     const a=partGeometry(id),b=partGeometry(id);
     assert.ok(a.length>0&&a.length%18===0&&a.every(Number.isFinite),id);
     assert.deepEqual(a,b,id);assert.ok(a.length/18<2500,id+' triangle budget');
+    if(['radio','battery','kit','recorder','lever','dial','salvage'].includes(id)){
+      assert.ok(a.some((v,i)=>i%6===3&&v>=42&&v<43),id+' close-scale physical control material');
+    }
+    if(['radio','battery','kit','recorder','lever','dial','salvage'].includes(id)){
+      assert.ok(a.some((v,i)=>i%6===3&&v>=44&&v<45),id+' close-scale metal fittings');
+    }
     if(['radio','battery','kit','motor','recorder','scope','shutter','flag','salvage'].includes(id))assert.ok(a.some((v,i)=>i%6===3&&v>=30&&v<38),id+' equipment materials');
   }
   for(const load of ['Medicine','Beacon','River charts','Motor']){
