@@ -6,7 +6,7 @@ const derivatives=!!gl.getExtension("OES_standard_derivatives");const terrainTex
 // moves the far clip plane through large triangles that straddle the camera.
 // The fragment shader still writes logarithmic depth when supported.
 const projection="z*1.0000005-0.16";
-const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta;uniform float weatherHaze;
+const vs=`uniform float worldTime,groundTextures,groundMaterial;attribute vec3 p;attribute vec3 color;attribute vec2 terrainStyleNormal;varying vec2 styleNormalXZ;uniform vec3 eye,right,up,forward;uniform float aspect,focal;uniform vec3 shipOffset,tileOrigin,tileOffset,shipR,shipU,shipF;uniform float shipMode,tileMode;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta;uniform float weatherHaze;
 varying vec3 swell;
 // Integer wave vectors repeat exactly at the 8192 m detail-coordinate wrap.
 // Accumulate the two surface tangents along with the trochoidal displacement.
@@ -28,7 +28,7 @@ void oceanSurface(vec2 at,float strength,inout vec3 delta){
  gerstner(at,vec2(33.,81.),strength*.45,4.31,delta,tx,tz);
  swell=vec3(normalize(cross(tz,tx)).xz,delta.y);
 }
-void main(){vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&color.r<14.&&groundTextures>1.5&&dot(d,d)<40000.){
+void main(){styleNormalXZ=terrainStyleNormal;vec3 pp=shipMode>.5?shipR*p.x+shipU*p.y+shipF*p.z:p;altitude=shipMode>0.5?eye.y+shipOffset.y+pp.y:p.y;worldXZ=shipMode>0.5?eye.xz+shipOffset.xz+pp.xz:(tileMode>.5?p.xz+tileOrigin.xz:p.xz);detailXZ=p.xz+mod(tileOrigin.xz,8192.);vec3 d=shipMode>0.5?pp+shipOffset:(tileMode>.5?p+tileOffset:p-eye);if(color.r>=10.&&color.r<14.&&groundTextures>1.5&&dot(d,d)<40000.){
  float ripple=sin(worldTime*1.71+detailXZ.x*.53+detailXZ.y*.34+altitude*.9);
  float sway=sin(worldTime*.85+detailXZ.x*.19+detailXZ.y*.21);
  d.xz+=vec2(.048,.022)*(sway+ripple*(color.r>=12.?.63:.23))*(1.-smoothstep(120.,200.,length(d)));
@@ -67,7 +67,7 @@ waterMask=color.b<0.?-1.:(color.r<0.?1.:0.);
   foliageUV=(vec2(floor(currentBits/17.),mod(currentBits,17.))-8.)*.125;
   v.b=fract(color.b);
  }
- depth=z;}`;const fs=`${depthHeader}${derivativeHeader}${textureGradHeader}precision highp float;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta,swell;uniform vec3 fog;uniform vec3 eye;uniform float runwayLight,cloudShade,landPass;
+ depth=z;}`;const fs=`${depthHeader}${derivativeHeader}${textureGradHeader}precision highp float;varying vec2 styleNormalXZ;varying vec3 v;varying float waterMask,waterEdge;varying float depth;varying float altitude;varying vec2 worldXZ,detailXZ,foliageUV;varying vec3 eyeDelta,swell;uniform vec3 fog;uniform vec3 eye;uniform float runwayLight,cloudShade,landPass;
 uniform vec4 shipLamp,cycleLamp;
 uniform vec4 treeShade[8];
 uniform vec4 shipShade,bikeShade;
@@ -132,67 +132,67 @@ vec4 terrainPhotoWeights(vec3 color,float steep){
  vec4 w=vec4(max(steep,1.-max(grass,sand))*(1.-snow),grass*(1.-snow),sand*(1.-snow),snow);
  return w/max(.001,dot(w,vec4(1.)));
 }
-// An independently rotated and offset copy per world tile, smoothly
-// blended across its edges. The modulo period matches detailXZ's wrap.
+// A continuous, diagonal world-space domain warp. There are no tile IDs,
+// square patch borders or sharp changes of orientation. The low-frequency
+// noise only warps the coordinates and blend of two real, rotated samples.
 float terrainTileHash(vec2 p,float period){
  vec3 a=fract(vec3(mod(p,period),mod(p.x+p.y,period))*.1031);
  a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
 }
-vec2 terrainTileRotate(vec2 p,float turn){
- if(turn<1.)return p;if(turn<2.)return vec2(-p.y,p.x);
- if(turn<3.)return -p;return vec2(p.y,-p.x);
+float terrainFlowNoise(vec2 uv,float period){
+ vec2 i=floor(uv),f=fract(uv);f=f*f*f*(f*(f*6.-15.)+10.);
+ return mix(mix(terrainTileHash(i,period),terrainTileHash(i+vec2(1,0),period),f.x),
+  mix(terrainTileHash(i+vec2(0,1),period),terrainTileHash(i+vec2(1,1),period),f.x),f.y);
 }
-#ifdef TERRAIN_EXPLICIT_GRAD
-vec4 terrainTileCopy(vec2 uv,vec2 cell,float period,vec2 dx,vec2 dy){
- float turn=floor(terrainTileHash(cell,period)*4.);
- vec2 offset=vec2(terrainTileHash(cell+vec2(37.,11.),period),terrainTileHash(cell+vec2(9.,59.),period));
- return texture2DGradEXT(terrainMaterials,terrainTileRotate(uv,turn)+offset,
-                       terrainTileRotate(dx,turn),terrainTileRotate(dy,turn));
-}
-#endif
-vec4 terrainVariedSample(vec2 uv,float period){
+vec4 terrainVariedSampleGrad(vec2 uv,float period,vec2 dx,vec2 dy){
+ vec2 diagonal=vec2(uv.x+uv.y,uv.y-uv.x);
+ float n=terrainFlowNoise(diagonal/8.+vec2(17.,31.),period/8.);
+ float a=diagonal.x*.3926990817,b=diagonal.y*.7853981634;
+ vec2 warp=vec2(sin(b+2.2*n)+.42*sin(a),cos(a-1.7*n)+.38*cos(b))*.90;
+ vec2 rot=vec2(-uv.y,uv.x);
+ vec2 first=uv+warp+vec2(.17,.29),second=rot+vec2(-warp.y,warp.x)*1.38+vec2(.61,.73);
+ float blend=.19+.62*n;
  #ifdef TERRAIN_EXPLICIT_GRAD
- // Gradients in the continuous coordinate system avoid blurry seams when
- // the random orientation changes. Interior pixels need just one fetch.
- vec2 dx=dFdx(uv),dy=dFdy(uv),cell=floor(uv),f=fract(uv);
- vec2 side=step(vec2(.5),f)*2.-1.;
- vec2 edge=.5*smoothstep(vec2(.76),vec2(1.),abs(f*2.-1.));
- vec4 v=terrainTileCopy(uv,cell,period,dx,dy);
- if(edge.x>.001)v=mix(v,terrainTileCopy(uv,cell+vec2(side.x,0.),period,dx,dy),edge.x);
- if(edge.y>.001){
-  vec4 next=terrainTileCopy(uv,cell+vec2(0.,side.y),period,dx,dy);
-  if(edge.x>.001)next=mix(next,terrainTileCopy(uv,cell+side,period,dx,dy),edge.x);
-  v=mix(v,next,edge.y);
- }
- return v;
+ // The derivative of the original continuous world coordinates is
+ // computed before per-material branching. A conservative bias filters
+ // the smooth warp without a discontinuity at an old tile/LOD edge.
+ vec4 A=texture2DGradEXT(terrainMaterials,first,dx*1.45,dy*1.45);
+ vec4 B=texture2DGradEXT(terrainMaterials,second,vec2(-dx.y,dx.x)*1.45,vec2(-dy.y,dy.x)*1.45);
+ return mix(A,B,blend);
  #else
- // Devices without explicit texture gradients still get two continuous
- // rotated copies with a periodic warp; no discontinuous mip derivatives.
- vec2 warp=vec2(sin(uv.y*.7853981634),cos(uv.x*.7853981634))*.39;
- float blend=.5+.32*sin(uv.x*.7853981634+uv.y*.3926990817);
- return mix(texture2D(terrainMaterials,uv+warp),texture2D(terrainMaterials,vec2(-uv.y,uv.x)+warp+vec2(.41,.67)),blend);
+ return mix(texture2D(terrainMaterials,first),texture2D(terrainMaterials,second),blend);
  #endif
 }
-// Three periodic, scale-separated projections. Hardware mipmaps and
-// explicit rotated gradients stay continuous across world-coordinate wraps.
-vec4 terrainPhotoProjection(vec3 q,vec3 w,float scale,vec2 offset){
+vec4 terrainVariedSample(vec2 uv,float period){
+ #ifdef TERRAIN_EXPLICIT_GRAD
+ return terrainVariedSampleGrad(uv,period,dFdx(uv),dFdy(uv));
+ #else
+ return terrainVariedSampleGrad(uv,period,vec2(0.),vec2(0.));
+ #endif
+}
+vec4 terrainPhotoProjection(vec3 q,vec3 w,float scale,vec2 offset,vec3 dx,vec3 dy){
  vec4 value=vec4(0.);float period=8192./scale;
- if(w.x>0.)value+=w.x*terrainVariedSample(q.zy/scale+offset+vec2(.27,.13),period);
- if(w.y>0.)value+=w.y*terrainVariedSample(q.xz/scale+offset,period);
- if(w.z>0.)value+=w.z*terrainVariedSample(q.xy/scale+offset+vec2(.61,.39),period);
+ if(w.x>0.)value+=w.x*terrainVariedSampleGrad(q.zy/scale+offset+vec2(.27,.13),period,dx.zy/scale,dy.zy/scale);
+ if(w.y>0.)value+=w.y*terrainVariedSampleGrad(q.xz/scale+offset,period,dx.xz/scale,dy.xz/scale);
+ if(w.z>0.)value+=w.z*terrainVariedSampleGrad(q.xy/scale+offset+vec2(.61,.39),period,dx.xy/scale,dy.xy/scale);
  return value;
 }
-float terrainPhotoDetail(vec3 q,vec3 w,vec4 material,float footprint){
- // Close, airborne, distant. Blend only two projected frequencies at a
- // time; all four material channels share each texture lookup.
+float terrainPhotoDetailGrad(vec3 q,vec3 w,vec4 material,float footprint,vec3 dx,vec3 dy){
  float nearBlend=.82*(1.-smoothstep(.018,.24,footprint));
  float farBlend=smoothstep(.55,4.5,footprint);
  float midBlend=max(0.,1.-nearBlend-farBlend);
  vec4 value=vec4(0.);
- if(nearBlend>.001)value+=nearBlend*terrainPhotoProjection(q,w,4.,vec2(.17,.53));
- if(midBlend>.001)value+=midBlend*terrainPhotoProjection(vec3(-q.z,q.y,q.x),w.zyx,32.,vec2(.38,.07));
- if(farBlend>.001)value+=farBlend*terrainPhotoProjection(q,w,256.,vec2(.73,.31));
+ if(nearBlend>.001)value+=nearBlend*terrainPhotoProjection(q,w,4.,vec2(.17,.53),dx,dy);
+ if(midBlend>.001)value+=midBlend*terrainPhotoProjection(vec3(-q.z,q.y,q.x),w.zyx,32.,vec2(.38,.07),vec3(-dx.z,dx.y,dx.x),vec3(-dy.z,dy.y,dy.x));
+ if(farBlend>.001)value+=farBlend*terrainPhotoProjection(q,w,256.,vec2(.73,.31),dx,dy);
  return dot(value-vec4(128./255.),material)*(1.-smoothstep(24.,75.,footprint));
+}
+float terrainPhotoDetail(vec3 q,vec3 w,vec4 material,float footprint){
+ #ifdef TERRAIN_EXPLICIT_GRAD
+ return terrainPhotoDetailGrad(q,w,material,footprint,dFdx(q),dFdy(q));
+ #else
+ return terrainPhotoDetailGrad(q,w,material,footprint,vec3(0.),vec3(0.));
+ #endif
 }
 // Static-object photo maps use real surface orientation, not camera axes.
 // Stone, gravel and asphalt reuse the existing terrain bank; other channels
@@ -327,7 +327,16 @@ if(landPass>.5&&underSea<.5&&rangeM>22000.&&f>.998){
  gl_FragColor=vec4(mix(clamp(surface,0.,1.),fog,.995),effectAlpha);return;
 }
 
-if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detailXZ.y);float pixelFoot=max(.004,opticalD/max(100.,groundPixels)*1.9);float cliffWeight=0.;float landLight=1.;vec3 terrainWeights=vec3(0.);${derivatives?`vec3 landDx=vec3(0.),landDy=vec3(0.),landNormal=vec3(0.,1.,0.);float bumpHeight=0.,bumpWeight=0.;if(landPass>.5&&groundTextures>.5){landDx=dFdx(eyeDelta);landDy=dFdy(eyeDelta);vec3 nn=cross(landDx,landDy);float lenN=length(nn);if(lenN>1.e-12){landNormal=nn/lenN;if(landNormal.y<0.)landNormal=-landNormal;}terrainWeights=terrainProjectionWeights(landNormal);cliffWeight=1.-smoothstep(.30,.78,abs(landNormal.y));landLight=mix(1.,.77+.37*max(0.,dot(landNormal,sunDir)),groundMaterial*dayLight);pixelFoot=max(.004,max(length(landDx),length(landDy)));}`:''}if(surfaceDetail>.5&&d<6500.&&(groundMaterial>.001||waterMask>.05||d>150.)){float nearFade=1.-smoothstep(700.,6500.,d);if(waterMask>.25){vec2 q=mod(detailXZ,8192.);float wave=sin(q.x*.022+q.y*.013+worldTime*.7)*sin(q.y*.047-q.x*.021-worldTime*.4);surface+=vec3(.012,.019,.023)*wave*nearFade*waterMask;}else if(altitude>0.&&!(landPass>.5&&groundTextures>.5&&waterMask<.05&&underSea<.5)){vec2 q=mod(detailXZ,8192.);float grain=n(q/9.);surface*=1.+(grain-.5)*.11*nearFade;}}// Landscape, regional patches and mineral-scale detail share the same
+if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detailXZ.y);float pixelFoot=max(.004,opticalD/max(100.,groundPixels)*1.9);float cliffWeight=0.;float landLight=1.;vec3 stableNormal=normalize(vec3(styleNormalXZ.x,sqrt(max(.0001,1.-dot(styleNormalXZ,styleNormalXZ))),styleNormalXZ.y));
+vec3 terrainWeights=landPass>.5?terrainProjectionWeights(stableNormal):vec3(0.);
+if(landPass>.5&&groundTextures>.5){
+ cliffWeight=1.-smoothstep(.30,.78,abs(stableNormal.y));
+ landLight=mix(1.,.77+.37*max(0.,dot(stableNormal,sunDir)),groundMaterial*dayLight);
+}
+vec3 photoDx=vec3(0.),photoDy=vec3(0.);
+${derivatives?`photoDx=dFdx(materialPos);photoDy=dFdy(materialPos);
+vec3 landDx=vec3(0.),landDy=vec3(0.),landNormal=stableNormal;float bumpHeight=0.,bumpWeight=0.;
+if(landPass>.5&&groundTextures>.5){landDx=dFdx(eyeDelta);landDy=dFdy(eyeDelta);pixelFoot=max(.004,max(length(landDx),length(landDy)));}`:''}if(surfaceDetail>.5&&d<6500.&&(groundMaterial>.001||waterMask>.05||d>150.)){float nearFade=1.-smoothstep(700.,6500.,d);if(waterMask>.25){vec2 q=mod(detailXZ,8192.);float wave=sin(q.x*.022+q.y*.013+worldTime*.7)*sin(q.y*.047-q.x*.021-worldTime*.4);surface+=vec3(.012,.019,.023)*wave*nearFade*waterMask;}else if(altitude>0.&&!(landPass>.5&&groundTextures>.5&&waterMask<.05&&underSea<.5)){vec2 q=mod(detailXZ,8192.);float grain=n(q/9.);surface*=1.+(grain-.5)*.11*nearFade;}}// Landscape, regional patches and mineral-scale detail share the same
  // world-space lattice at every LOD and flight/ground transition.
  if(landPass>.5&&groundTextures>.5&&waterMask<.05&&altitude>.02&&underSea<.5){
   float coverage=(1.-smoothstep(11000.,30000.,rangeM))*(1.-smoothstep(.88,.995,f));
@@ -356,7 +365,7 @@ if(underSea>.5)f=1.-exp(-d*.040);vec3 materialPos=vec3(detailXZ.x,altitude,detai
    float occlusion=0.;
    if(terrainMaterialsReady>.5&&dot(terrainWeights,vec3(1.))>.5){
     vec4 material=terrainPhotoWeights(baseColor,steep);
-    float realDetail=terrainPhotoDetail(materialPos,terrainWeights,material,footprint);
+    float realDetail=terrainPhotoDetailGrad(materialPos,terrainWeights,material,footprint,photoDx,photoDy);
     // Neutral luminance modulation preserves authored geology and biome
     // tints. Replace the costly fine noise octaves instead of stacking them.
     float contrast=dot(material,vec4(1.40,1.03,.94,.48));
@@ -498,6 +507,19 @@ if(!staticPhoto&&artTag>0.&&groundTextures>1.5&&opticalD<420.){
    surface*=1.+rangeFade*((stone-.5)*.22-.13*strata*fineFade);
   }
  }
+}
+// Actual leaf/grass luminance detail also covers the formerly plain shrub,
+// fern, reed and grass geometry, and extends to tree crowns in low flight.
+// Native alpha masks and imported foliage textures remain authoritative.
+if(landPass<.5&&timber>=9.&&timber<13.&&groundTextures>.5&&terrainMaterialsReady>.5&&opticalD<720.&&underSea<.5){
+ ${derivatives?`vec3 dn=cross(dFdx(eyeDelta),dFdy(eyeDelta));
+ vec3 pw=length(dn)>.0000001?terrainProjectionWeights(normalize(dn)):vec3(0.,1.,0.);
+ float pf=max(.001,max(length(dFdx(eyeDelta)),length(dFdy(eyeDelta))));`:`vec3 pw=vec3(0.,1.,0.);float pf=pixelFoot;`}
+ float broad=smoothstep(.025,.28,pf);
+ float grain=objectPhotoProjection(materialPos,pw,broad>.999?4.:.5,true).g;
+ if(broad>.001&&broad<.999)grain=mix(grain,objectPhotoProjection(materialPos,pw,4.,true).g,broad);
+ float fade=1.-smoothstep(130.,720.,opticalD);
+ surface*=1.+(grain-128./255.)*.95*fade;
 }
 // Alpha-test leaf cards before evaluating expensive material shading.
  // Far-away trees use geometric silhouettes; no blending or sorting.
@@ -780,4 +802,4 @@ if(runwayLight>.5){
    volumeLight=volumeInscatter(rangeM,f,alignment,sunY,sunlit,weatherHaze,cloudVeil,lowLayer,transmission)*(qualityFX>1.5?.42:.25);
   }
  }
- gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995))+volumeLight,fragmentAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['objectMaterials','objectMaterialsReady','terrainMaterials','terrainMaterialsReady','importedModelAtlas','planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);
+ gl_FragColor=vec4(mix(surface,aerialFog,clamp(f,0.,.995))+volumeLight,fragmentAlpha);}`;function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a}let program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);let pa=gl.getAttribLocation(program,'p'),ca=gl.getAttribLocation(program,'color'),terrainStyleAttribute=gl.getAttribLocation(program,'terrainStyleNormal');gl.enableVertexAttribArray(pa);gl.enableVertexAttribArray(ca);const u={};for(let n of ['objectMaterials','objectMaterialsReady','terrainMaterials','terrainMaterialsReady','importedModelAtlas','planarTexture','planarInfo','planarOffset','planarForward','planarRight','planarUp','lodFade','cloudVeil','landPass','cloudShade','runwayLight','sunDir','shipShade','bikeShade','shipLamp','shipBeam','cycleLamp','cycleBeam','eye','right','up','forward','aspect','focal','fog','shipOffset','shipMode','tileOrigin','tileOffset','tileMode','shipR','shipU','shipF','surfaceDetail','worldTime','groundMaterial','groundZoomFactor','qualityFX','sceneryReveal','groundTextures','groundPixels','effectAlpha','dayLight','solarPhase','weatherHaze','underSea'])u[n]=gl.getUniformLocation(program,n);gl.uniform1f(u.effectAlpha,1);gl.uniform1f(u.lodFade,0);gl.enable(gl.DEPTH_TEST);

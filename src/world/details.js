@@ -35,7 +35,7 @@ function scrub(x,y,z,r,h,k){
  const col=groundCoverStyle(k).shrub,seed=Math.floor(hash(Math.floor(x),Math.floor(z))*1e6),phase=hash(seed,871)*6.2831853;
  const shape=Math.floor(hash(seed,872)*3),top=[x+r*.14*Math.cos(phase),y+h*[.72,.93,1][shape],z+r*.14*Math.sin(phase)];
  const pts=Array.from({length:5},(_,i)=>{const a=phase+i*2*Math.PI/5,rr=r*(.70+.30*hash(seed+i,873));return [x+rr*Math.cos(a),y+h*.16*hash(seed+i,874),z+rr*Math.sin(a)]});
- for(let i=0;i<5;i++)tri(arr,pts[i],pts[(i+1)%5],top,col.map(v=>v*(.73+.34*hash(seed+i,875))));
+ for(let i=0;i<5;i++)tri(arr,pts[i],pts[(i+1)%5],top,sceneryPlantMaterial(col.map(v=>v*(.73+.34*hash(seed+i,875)))));
 }
 function box(x,y,z,sx,sy,sz,col){let p=[[x-sx,y,z-sz],[x+sx,y,z-sz],[x+sx,y,z+sz],[x-sx,y,z+sz],[x-sx,y+sy,z-sz],[x+sx,y+sy,z-sz],[x+sx,y+sy,z+sz],[x-sx,y+sy,z+sz]],faces=[[0,1,2,3],[4,7,6,5],[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0]];for(let f of faces){tri(arr,p[f[0]],p[f[1]],p[f[2]],col);tri(arr,p[f[0]],p[f[2]],p[f[3]],col)}}
 function hoodoo(x,y,z,r,h,col,k){for(let n=0;n<3;n++)rock(x,y+h*n*.22,z,r*(1-.18*n),h*.28,col.map(v=>v*(1+.05*n)),k);rock(x,y+h*.72,z,r*.85,h*.18,col.map(v=>v*1.08),k);}

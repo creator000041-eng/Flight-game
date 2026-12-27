@@ -33,10 +33,11 @@ function sceneryRockProfile(seed,form){
   ledge:Math.min(.90,([.64,.79,.48,.70,.62][form]||.64)*v.ledge),
   dx:Math.cos(phase)*v.tilt,dz:Math.sin(phase)*v.tilt,rough:v.rough};
 }
+function sceneryPlantMaterial(c){return [10+Math.max(0,Math.min(.999,c[0])),c[1],c[2]];}
 function sceneryStoneMaterial(c){return [26+Math.max(0,Math.min(.999,c[0])),c[1],c[2]];}
 function groundTile(t,m){let arr=[],colliders=[],heroTrees=[],x0=m.x0,z0=m.z0,S=t.size;const rnd=(a,b,c)=>hash(a+Math.imul(c,137),b-Math.imul(c,193)),shade=(c,f)=>c.map(v=>clamp(v*f,0,1));function localBiome(x,z){return region(x,z)}
 function emit(a,b,c,col){tri(arr,a,b,c,col)}
-function ring(x,y,z,r,h,r2,col,n=7,lean=0){for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n,A=[x+Math.cos(a)*r,y,z+Math.sin(a)*r],B=[x+Math.cos(b)*r,y,z+Math.sin(b)*r],C=[x+lean+Math.cos(b)*r2,y+h,z+Math.sin(b)*r2],D=[x+lean+Math.cos(a)*r2,y+h,z+Math.sin(a)*r2],c=shade(col,.76+.24*(.5+.5*Math.cos(a+.7)));emit(A,B,C,c);emit(A,C,D,c)}}
+function ring(x,y,z,r,h,r2,col,n=7,lean=0){for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n,A=[x+Math.cos(a)*r,y,z+Math.sin(a)*r],B=[x+Math.cos(b)*r,y,z+Math.sin(b)*r],C=[x+lean+Math.cos(b)*r2,y+h,z+Math.sin(b)*r2],D=[x+lean+Math.cos(a)*r2,y+h,z+Math.sin(a)*r2],c=sceneryPlantMaterial(shade(col,.76+.24*(.5+.5*Math.cos(a+.7))));emit(A,B,C,c);emit(A,C,D,c)}}
 function lump(x,y,z,rx,ry,rz,col,seed,n=8,form=0){
  const q=sceneryRockProfile(seed,form),mid=[],upper=[];
  const top=[x+rx*q.dx*.8,y+ry,z+rz*q.dz*.8],bottom=[x,y-ry*.33,z];
@@ -56,6 +57,7 @@ function lump(x,y,z,rx,ry,rz,col,seed,n=8,form=0){
 }
 // 72 triangles maximum, the same as the previous three six-sided lumps.
 function shrub(x,y,z,R,col,seed,k){
+ const plant=(a,b,c,tint)=>emit(a,b,c,sceneryPlantMaterial(tint));
  const style=coverByBiome[k]||0,variant=Math.floor(hash(seed,601)*4),phase=hash(seed,602)*6.2831853;
  if(style===1&&variant<2||style===7&&variant===0){
   // Six arched fern fronds, each with three pairs of tapered leaflets.
@@ -67,7 +69,7 @@ function shrub(x,y,z,R,col,seed,k){
     for(let side of [-1,1]){
      const edge=[base[0]-dz*w*side+dx*length*.14,base[1]+R*.025,base[2]+dx*w*side+dz*length*.14];
      const stem=point(t+.11),c=shade(col,.96+.15*hash(seed+i*7+j,609));
-     emit(base,edge,stem,c);emit(stem,edge,tip,shade(c,side===1?1.09:.89));
+     plant(base,edge,stem,c);plant(stem,edge,tip,shade(c,side===1?1.09:.89));
     }
    }
   }
@@ -82,7 +84,7 @@ function shrub(x,y,z,R,col,seed,k){
    const v=phase+i*Math.PI/3,b=v+Math.PI/3;
    const p=[cx+Math.cos(v)*rx,y+ry*.41,cz+Math.sin(v)*rx*.84],r=[cx+Math.cos(b)*rx,y+ry*.41,cz+Math.sin(b)*rx*.84];
    const mid=[(p[0]+r[0]+tip[0])/3,y+ry*.70,(p[2]+r[2]+tip[2])/3],c=shade(col,.74+.32*hash(seed+q*6+i,615));
-   emit(base,r,p,shade(c,.83));emit(p,r,mid,c);emit(p,mid,tip,shade(c,1.12));emit(mid,r,tip,shade(c,.97));
+   plant(base,r,p,shade(c,.83));plant(p,r,mid,c);plant(p,mid,tip,shade(c,1.12));plant(mid,r,tip,shade(c,.97));
   }
  }
 }
@@ -95,8 +97,8 @@ function grass(x,y,z,h,col,seed,reed=false,flower=false,style=coverStyles[0]){
   const base=[X,Y-.09,Z],mid=[X+dx*H*.22*bend,Y+H*.58,Z+dz*H*.22*bend],tip=[X+dx*H*.62*bend,Y+H,Z+dz*H*.62*bend];
   const L=[base[0]-dz*w,base[1],base[2]+dx*w],R=[base[0]+dz*w,base[1],base[2]-dx*w],M=[mid[0]-dz*w*.7,mid[1],mid[2]+dx*w*.7],N=[mid[0]+dz*w*.7,mid[1],mid[2]-dx*w*.7];
   const tint=shade(col,.88+.22*hash(seed+i,715));
-  emit(L,R,M,shade(tint,.72));emit(R,N,M,tint);
-  emit(M,N,tip,reed&&shape===1?[.43,.34,.19]:shade(tint,1.16));
+  emit(L,R,M,sceneryPlantMaterial(shade(tint,.72)));emit(R,N,M,sceneryPlantMaterial(tint));
+  emit(M,N,tip,sceneryPlantMaterial(reed&&shape===1?[.43,.34,.19]:shade(tint,1.16)));
   if(flower&&i===0){const fc=style.flowers[hash(seed,45)>.5?1:0],rad=.075+.035*hash(seed,716);for(let j=0;j<5;j++){const a=j*1.257+cluster;emit(tip,[tip[0]+Math.cos(a)*rad,tip[1]+.030,tip[2]+Math.sin(a)*rad], [tip[0]+Math.cos(a+1.1)*rad,tip[1]+.030,tip[2]+Math.sin(a+1.1)*rad],shade(fc,j%2?1.06:.92));}}
  }
 }

@@ -15,7 +15,7 @@ and redistribution. The original project terrain colors supply the regional tint
 The packer converts to grayscale, centers each map at neutral luminosity,
 limits contrast, and embeds a lossless PNG in the game's checked-in source.
 The three world-space frequencies are 4, 32 and 256 metres, with footprint-based
-crossfading, repeat mipmaps and slope-aware projection. Biome-blended vertex
+crossfading, repeat mipmaps, continuously warped overlapping copies and slope-aware projection. The interpolated world-space style normals use the same fixed grid at every terrain mesh LOD. Biome-blended vertex
 color and slope control the material mix without changing terrain or collision
 geometry. The old procedural terrain remains a fallback if the data cannot
 decode or standard derivatives are unavailable. Photo detail replaces rather

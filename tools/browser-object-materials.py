@@ -47,10 +47,10 @@ with sync_playwright() as pw:
    const a=tile(x,y,period),b=tile(x+1,y,period),wrapped=tile(x+period,y-period,period);
    if(a.some((v,j)=>Math.abs(v-wrapped[j])>4))throw Error('World wrap mismatch');
    if(a.some((v,j)=>Math.abs(v-b[j])>7))changed++;
-   const e=Math.floor(x)+1,left=tile(e-.0001,y,period),right=tile(e+.0001,y,period);
+   const e=Math.floor(x)+1,left=tile(e-.00001,y,period),right=tile(e+.00001,y,period);
    if(left.some((v,j)=>Math.abs(v-right[j])>6))throw Error('Visible tile boundary');
-   const cy=Math.floor(y)+1,l=tile(e-.0001,cy-.0001,period),r=tile(e+.0001,cy+.0001,period);
-   if(l.some((v,j)=>Math.abs(v-r[j])>6))throw Error('Corner seam');borderChecks+=2;
+   const cy=Math.floor(y)+1,l=tile(e-.00001,cy-.00001,period),r=tile(e+.00001,cy+.00001,period);
+   if(l.some((v,j)=>Math.abs(v-r[j])>6))throw Error('Corner seam '+JSON.stringify({e,cy,l,r,period}));borderChecks+=2;
   }
   if(changed<20)throw Error('Neighbouring repeats are too similar');
   gl.uniform1f(u.mode,3);let objectSamples=0;

@@ -53,7 +53,13 @@ let terrainTransitions=0;const transitionBudget=lodTransitionBudget(cfg.quality,
 function terrainDraw(m,mask=0){
  if(mask>=0)recordReflectionTerrain(m,camera);
  if(mask!==0)gl.uniform1f(u.lodFade,mask);
- draw(m);if(m.water)draw(m.water);
+ if(m.styleB&&terrainStyleAttribute>=0){
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.styleB);gl.enableVertexAttribArray(terrainStyleAttribute);
+  gl.vertexAttribPointer(terrainStyleAttribute,2,gl.BYTE,true,0,0);
+ }
+ draw(m);
+ if(m.styleB&&terrainStyleAttribute>=0){gl.disableVertexAttribArray(terrainStyleAttribute);gl.vertexAttrib2f(terrainStyleAttribute,0,0);}
+ if(m.water)draw(m.water);
  if(mask!==0)gl.uniform1f(u.lodFade,0);
 }
 function visit(tile,checked=false){

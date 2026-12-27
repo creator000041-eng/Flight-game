@@ -46,6 +46,28 @@ function terrainCavity(h,l,r,b,f,step){
  const bowl=(l+r+b+f-4*h)/(4*step);
  return .19*smooth(.035,.34,bowl);
 }
+// Material slope and cavity are sampled on one fixed world grid, NOT the
+// current render mesh. Interpolate the four gradient nodes so neighboring
+// LODs share the same color and normal at coincident world positions. The
+// cache keeps fine terrain from repeatedly probing the same coarse field.
+const terrainStyleGrid=96,terrainStyleCache=new Map();
+function terrainStyleNode(i,j){
+ const key=i+','+j;let result=terrainStyleCache.get(key);if(result)return result;
+ const x=i*terrainStyleGrid,z=j*terrainStyleGrid,d=terrainStyleGrid;
+ const h=terrainEdgeHeight(x,z,false),l=terrainEdgeHeight(x-d,z,false),r=terrainEdgeHeight(x+d,z,false),
+  b=terrainEdgeHeight(x,z-d,false),f=terrainEdgeHeight(x,z+d,false);
+ result=[(r-l)/(2*d),(f-b)/(2*d),terrainCavity(h,l,r,b,f,d)*.62];
+ return rememberTerrain(terrainStyleCache,key,result,12000);
+}
+function terrainStyleAt(x,z){
+ const ix=Math.floor(x/terrainStyleGrid),iz=Math.floor(z/terrainStyleGrid),
+  fx=x/terrainStyleGrid-ix,fz=z/terrainStyleGrid-iz;
+ const a=terrainStyleNode(ix,iz);
+ if(fx===0&&fz===0)return a;
+ const b=fx?terrainStyleNode(ix+1,iz):a,c=fz?terrainStyleNode(ix,iz+1):a,
+  d=fx&&fz?terrainStyleNode(ix+1,iz+1):fx?b:c;
+ return [0,1,2].map(k=>lerp(lerp(a[k],b[k],fx),lerp(c[k],d[k],fx),fz));
+}
 function buildTerrain(ix,iz,segments,tile){let S=segments,N=S+1,step=tile/S,x0=ix*tile,z0=iz*tile,samples=new Array(N*N),ys=new Float32Array(N*N),minY=1e9,maxY=-1e9;
  const village=step<=10&&townAt(x0+tile/2,z0+tile/2,tile/2);
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,x=x0+i*step,z=z0+j*step;
@@ -57,8 +79,12 @@ function buildTerrain(ix,iz,segments,tile){let S=segments,N=S+1,step=tile/S,x0=i
  }
  if(village&&!p.river)p={...p,h:foundationHeight(village,x0+i*step,z0+j*step,p.h,step)};
  samples[q]=p;ys[q]=Math.max(0,p.h);minY=Math.min(minY,ys[q]);maxY=Math.max(maxY,ys[q])}
-let vertices=new Float32Array((N*N+4*N)*6),indices=new Uint16Array((S*S*2+S*8)*3),vcount=0,icount=0;function put(x,y,z,c){let a=vcount++*6;vertices[a]=x;vertices[a+1]=y;vertices[a+2]=z;vertices[a+3]=c[0];vertices[a+4]=c[1];vertices[a+5]=c[2];}function face(a,b,c){indices[icount++]=a;indices[icount++]=b;indices[icount++]=c;}
-for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,p=samples[q],h=ys[q],x=x0+i*step,z=z0+j*step,l=(i===0||i===S)?terrainEdgeHeight(x-step,z,step<=100):ys[q-1],r=(i===0||i===S)?terrainEdgeHeight(x+step,z,step<=100):ys[q+1],b=(j===0||j===S)?terrainEdgeHeight(x,z-step,step<=100):ys[q-N],f=(j===0||j===S)?terrainEdgeHeight(x,z+step,step<=100):ys[q+N],gx=(r-l)/(2*step),gz=(f-b)/(2*step),slope=Math.hypot(gx,gz),light=.54+.46*sat((-.61*gx+.78-.23*gz)/Math.hypot(1,gx,gz)),patch=noise(x/1100+3,z/1100-7),fine=noise(x/110,z/110),c=p.col.slice();
+let vertices=new Float32Array((N*N+4*N)*6),indices=new Uint16Array((S*S*2+S*8)*3),styleNormals=new Int8Array((N*N+4*N)*2),vcount=0,icount=0;
+function put(x,y,z,c,gx=0,gz=0){let index=vcount++,a=index*6,b=index*2,norm=Math.hypot(1,gx,gz);
+ vertices[a]=x;vertices[a+1]=y;vertices[a+2]=z;vertices[a+3]=c[0];vertices[a+4]=c[1];vertices[a+5]=c[2];
+ styleNormals[b]=Math.round(-gx/norm*127);styleNormals[b+1]=Math.round(-gz/norm*127);
+}function face(a,b,c){indices[icount++]=a;indices[icount++]=b;indices[icount++]=c;}
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,p=samples[q],h=ys[q],x=x0+i*step,z=z0+j*step,style=terrainStyleAt(x,z),gx=style[0],gz=style[1],slope=Math.hypot(gx,gz),light=.54+.46*sat((-.61*gx+.78-.23*gz)/Math.hypot(1,gx,gz)),patch=noise(x/1100+3,z/1100-7),fine=noise(x/110,z/110),c=p.col.slice();
 if(p.h<=0){let shall=smooth(-180,0,p.h),deep=[.055,.20,.29],shoal=[.19,.49,.46];c=deep.map((v,k)=>lerp(v,shoal[k],shall));light=1;}else{let cliff=smooth(.32,1.35,slope)*(.75+.25*p.rock)*(1-.7*p.salt),snowline=lerp(4350,1420,p.snow)+650*(patch-.5)+550*p.dry,snow=smooth(snowline-250,snowline+500,h)*(1-.72*smooth(.60,1.9,slope));snow=Math.max(snow,p.ice*.88);let shore=(1-smooth(0,32,h))*(.35+.65*p.wet)*(1-.7*p.salt),band=.94+.11*(patch-.5)+.07*(fine-.5)+p.rock*.065*Math.sin(h*.037+patch*2);let geoStyle=p.lumen?lumenGeology:geologyStyle(p.k),stone=p.lumen?[.345,.38,.405]:geologyColor(p.k,[lerp(.416,.63,p.dry),lerp(.443,.386,p.dry),lerp(.49,.26,p.dry)],.61);
 const stratum=1+cliff*geoStyle.layer*Math.sin(h*geoStyle.frequency+noise(x/60,z/60)*2.5);for(let k=0;k<3;k++){c[k]=lerp(c[k],stone[k],cliff);c[k]=lerp(c[k],(p.lumen?[.51,.485,.385]:[.71,.63,.46])[k],shore);c[k]=lerp(c[k],[.85,.89,.92][k],snow);c[k]*=band*light*stratum;}}if(p.h>0&&p.waterDepth>0){let muddy=[.23,.22,.16];for(let k=0;k<3;k++)c[k]=lerp(c[k],muddy[k],smooth(0,.7,p.waterDepth)*.82);}if(p.h>0&&light<.87){
  const shade=(.87-light)*.27;c[2]+=shade;c[1]+=shade*.39;
@@ -66,14 +92,15 @@ const stratum=1+cliff*geoStyle.layer*Math.sin(h*geoStyle.frequency+noise(x/60,z/
  // Identical border samples at equal LOD, with coarse-mesh curvature
  // attenuated to keep the existing LOD blend subtle. Water is unchanged.
  if(p.h>0&&(!p.hasWater||p.lumen&&p.waterDepth<=0)){
-  const ao=terrainCavity(h,l,r,b,f,step)*(.35+.65*(1-smooth(40,180,step)));
+  const ao=style[2];
   for(let k=0;k<3;k++)c[k]*=1-ao;
  }
  // Only the sea-level terrain carries a swell tag. Retain the negative
  // water flag and fractional red tint without another vertex attribute.
  if(p.h<=0)c[0]=-(2+Math.round(100*smooth(2,32,-p.h))+c[0]);
- put(i*step,h,j*step,c);}
+ put(i*step,h,j*step,c,gx,gz);}
 for(let j=0;j<S;j++)for(let i=0;i<S;i++){let a=j*N+i,b=a+1,c=a+N,d=c+1;face(a,b,c);face(b,d,c)}
 // Downward skirts hide LOD cracks, and share the surface's original vertices.
-for(let e=0;e<4;e++){let base=vcount,edge=[];for(let i=0;i<N;i++){let q=e===0?i:e===1?S*N+i:e===2?i*N:i*N+S,a=q*6;edge.push(q);put(vertices[a],vertices[a+1]-Math.max(tile>=960?120:2.5,step*2.5),vertices[a+2],[vertices[a+3]<-1?vertices[a+3]:vertices[a+3]*.8,vertices[a+4]*.8,vertices[a+5]*.8]);}for(let i=0;i<S;i++){face(edge[i],edge[i+1],base+i);face(edge[i+1],base+i+1,base+i)}}// Water is a second mesh over the recessed bed, clipped at the interpolated shoreline.
-let water=[];function wp(q){let p=samples[q],x=(q%N)*step,z=Math.floor(q/N)*step;return {x,z,h:ys[q],d:p.h>0&&p.hasWater?p.waterDepth:-Math.max(1,step*.35),grade:p.waterGrade,flowX:p.flowX||0,flowZ:p.flowZ||0,kind:p.waterKind};}function cutWater(A,B){let t=A.d/(A.d-B.d);return {x:lerp(A.x,B.x,t),z:lerp(A.z,B.z,t),h:lerp(A.h,B.h,t),d:0,grade:lerp(A.grade,B.grade,t),flowX:lerp(A.flowX,B.flowX,t),flowZ:lerp(A.flowZ,B.flowZ,t),kind:A.d>0?A.kind:B.kind};}function emitWater(p){let deep=smooth(0,p.kind===3?14:2.2,p.d),foam=smooth(.10,.5,p.grade)*smooth(.05,.6,p.d),shallow=p.kind===3?[.22,.43,.39]:p.kind===1?[.25,.43,.33]:p.kind===2?[.25,.32,.21]:[.25,.40,.36],dark=p.kind===3?[.055,.205,.245]:p.kind===2?[.09,.17,.12]:[.055,.21,.24];let c=shallow.map((v,k)=>lerp(lerp(v,dark[k],deep),[.66,.79,.81][k],foam*.85));water.push(p.x,p.h+Math.max(0,p.d)+.025,p.z,-Math.max(.001,c[0]),shoreMaterial(p.d,step,c[1]),flowMaterial(p.flowX,p.flowZ,c[2]));}function wetTri(a,b,c){let A=wp(a),B=wp(b),C=wp(c);if(Math.max(A.d,B.d,C.d)<=.015)return;let poly=[],src=[A,B,C];for(let j=0;j<3;j++){let p=src[j],q=src[(j+1)%3];if(p.d>0)poly.push(p);if((p.d>0)!==(q.d>0))poly.push(cutWater(p,q));}for(let j=1;j+1<poly.length;j++){emitWater(poly[0]);emitWater(poly[j]);emitWater(poly[j+1]);}}for(let j=0;j<S;j++)for(let i=0;i<S;i++){let a=j*N+i,b=a+1,c=a+N,d=c+1;if(samples[a].river||samples[b].river||samples[c].river||samples[d].river){wetTri(a,b,c);wetTri(b,d,c);}}return {vertices,indices,water:new Float32Array(water),x0,z0,minY,maxY};}
+for(let e=0;e<4;e++){let base=vcount,edge=[];for(let i=0;i<N;i++){let q=e===0?i:e===1?S*N+i:e===2?i*N:i*N+S,a=q*6;edge.push(q);put(vertices[a],vertices[a+1]-Math.max(tile>=960?120:2.5,step*2.5),vertices[a+2],[vertices[a+3],vertices[a+4],vertices[a+5]]);
+ styleNormals[(vcount-1)*2]=styleNormals[q*2];styleNormals[(vcount-1)*2+1]=styleNormals[q*2+1];}for(let i=0;i<S;i++){face(edge[i],edge[i+1],base+i);face(edge[i+1],base+i+1,base+i)}}// Water is a second mesh over the recessed bed, clipped at the interpolated shoreline.
+let water=[];function wp(q){let p=samples[q],x=(q%N)*step,z=Math.floor(q/N)*step;return {x,z,h:ys[q],d:p.h>0&&p.hasWater?p.waterDepth:-Math.max(1,step*.35),grade:p.waterGrade,flowX:p.flowX||0,flowZ:p.flowZ||0,kind:p.waterKind};}function cutWater(A,B){let t=A.d/(A.d-B.d);return {x:lerp(A.x,B.x,t),z:lerp(A.z,B.z,t),h:lerp(A.h,B.h,t),d:0,grade:lerp(A.grade,B.grade,t),flowX:lerp(A.flowX,B.flowX,t),flowZ:lerp(A.flowZ,B.flowZ,t),kind:A.d>0?A.kind:B.kind};}function emitWater(p){let deep=smooth(0,p.kind===3?14:2.2,p.d),foam=smooth(.10,.5,p.grade)*smooth(.05,.6,p.d),shallow=p.kind===3?[.22,.43,.39]:p.kind===1?[.25,.43,.33]:p.kind===2?[.25,.32,.21]:[.25,.40,.36],dark=p.kind===3?[.055,.205,.245]:p.kind===2?[.09,.17,.12]:[.055,.21,.24];let c=shallow.map((v,k)=>lerp(lerp(v,dark[k],deep),[.66,.79,.81][k],foam*.85));water.push(p.x,p.h+Math.max(0,p.d)+.025,p.z,-Math.max(.001,c[0]),shoreMaterial(p.d,step,c[1]),flowMaterial(p.flowX,p.flowZ,c[2]));}function wetTri(a,b,c){let A=wp(a),B=wp(b),C=wp(c);if(Math.max(A.d,B.d,C.d)<=.015)return;let poly=[],src=[A,B,C];for(let j=0;j<3;j++){let p=src[j],q=src[(j+1)%3];if(p.d>0)poly.push(p);if((p.d>0)!==(q.d>0))poly.push(cutWater(p,q));}for(let j=1;j+1<poly.length;j++){emitWater(poly[0]);emitWater(poly[j]);emitWater(poly[j+1]);}}for(let j=0;j<S;j++)for(let i=0;i<S;i++){let a=j*N+i,b=a+1,c=a+N,d=c+1;if(samples[a].river||samples[b].river||samples[c].river||samples[d].river){wetTri(a,b,c);wetTri(b,d,c);}}return {vertices,indices,styleNormals,water:new Float32Array(water),x0,z0,minY,maxY};}

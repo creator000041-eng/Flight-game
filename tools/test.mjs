@@ -524,6 +524,7 @@ console.log('Runway and engine light placement passed.')
 
 await import('./particles-test.mjs')
 await import('./terrain-materials-test.mjs')
+await import('./terrain-style-test.mjs')
 await import('./weather-particles-test.mjs')
 
 await import('./lumen-art-test.mjs')
