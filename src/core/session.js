@@ -1,6 +1,11 @@
+let quickGuideState=null;
 function updateQuickGuide(){
  if(menu.style.display==='none'||!begun)return;
- $('eyebrow').textContent='Paused   /   '+Math.round(fps)+' fps   /   '+(distance/1000).toFixed(1)+' km';
+ setReadout('eyebrow','Paused   /   '+Math.round(fps)+' fps   /   '+(distance/1000).toFixed(1)+' km');
+ // The binding table is replaced, not mutated, when settings are applied.
+ const state=[mode,riding,invertPitch,bindings];
+ if(quickGuideState&&state.every((v,i)=>v===quickGuideState[i]))return;
+ quickGuideState=state;
  const el=$('quickGuide');el.replaceChildren();
  const row=(ids,action)=>{
   const b=document.createElement('b'),s=document.createElement('span');

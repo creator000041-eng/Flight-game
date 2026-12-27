@@ -572,3 +572,5 @@ await import('./site-survey-test.mjs')
 await import('./mesh-emission-benchmark.mjs')
 await import('./terrain-selection-test.mjs')
 await import('./landmark-variety-test.mjs')
+
+await import('./hud-refresh-test.mjs')

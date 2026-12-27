@@ -3755,14 +3755,23 @@ function drawTowns(t,grounded){
  }
 }
 function headingText(s){let a=Math.atan2(s.x-pos[0],s.z-pos[2])-yaw;a=Math.atan2(Math.sin(a),Math.cos(a));let n=Math.round(a*180/Math.PI);return Math.abs(n)<6?'STRAIGHT AHEAD':Math.abs(n)>160?'BEHIND':(n>0?'RIGHT ':'LEFT ')+Math.abs(n)+'°';}
-function updateTownHUD(){let cap=progress.unlimited?'UNLIMITED':Math.round(speedCap()*3.6).toLocaleString()+' KM/H',lines=[];if(mode==='flight'&&!cockpit){lines.push('Engine '+progress.engine+'/5   ·   Turn '+progress.steer+'/5');if(campaignOn()||guideOn&&!progress.claimed.lumen&&townDist(LUMEN)<3600){if(!saveAvailable||locationFailed||atlasFailed)lines.push('Save unavailable · Session only');setReadout('shipProgress',lines.join('\n'));return;}};let here=mode==='walk'?townAt(pos[0],pos[2]):null;if(here){let d=cacheDistance(here);lines.push((here.id==='lumen'?'Lumen':townStyles[here.buildings[0].district])+' · '+(progress.claimed[here.id]?'Cache salvaged':cacheSpot(here).upper?'Search upstairs':'Search for salvage'));let inside=houseAt(pos[0],pos[2]),spot=cacheSpot(here),target=houseAt(here.x+spot.x,here.z+spot.z);if(!riding&&!progress.claimed[here.id]&&d<=2.6&&((!spot.inside&&!inside)||(inside&&target&&inside.p.index===target.p.index)))lines.push(keyLabel(bindings.loot.find(Boolean))+' · SALVAGE CACHE');}else if(settlementTracking&&nearTown&&!campaignOn()){let d=townDist(nearTown);lines.push((nearTown.rare&&shipMaxed()&&!progress.unlimited&&!progress.claimed[nearTown.id]?'LEGENDARY SIGNAL':'SETTLEMENT SIGNAL')+' · '+(d/1000).toFixed(1)+' KM',headingText(nearTown));}let bike=bicycleSite(here);
+// Compose the cosmetic signal with the ordinary readout before updating the DOM.
+function townHUDText(lines,includeRelic){
+ let text=lines.join('\n');
+ if(includeRelic){
+  const relic=nearestRelic();
+  if(relic&&relic.d<20000)text+='\nCOSMETIC SIGNAL · '+SKINS[relic.r.type].name.toUpperCase()+'\n'+headingText(relic.r)+' · '+(relic.d>=1000?(relic.d/1000).toFixed(1)+' KM':Math.round(relic.d)+' M')+(mode==='walk'&&!swim&&relic.d<=3.5?'\n'+keyLabel(bindings.loot.find(Boolean))+' · COLLECT FINISH':'');
+ }
+ setReadout('shipProgress',text);
+}
+function updateTownHUD(includeRelic=false){let lines=[];if(mode==='flight'&&!cockpit){lines.push('Engine '+progress.engine+'/5   ·   Turn '+progress.steer+'/5');if(campaignOn()||guideOn&&!progress.claimed.lumen&&townDist(LUMEN)<3600){if(!saveAvailable||locationFailed||atlasFailed)lines.push('Save unavailable · Session only');townHUDText(lines,includeRelic);return;}};let here=mode==='walk'?townAt(pos[0],pos[2]):null;if(here){const claimed=progress.claimed[here.id],spot=cacheSpot(here);lines.push((here.id==='lumen'?'Lumen':townStyles[here.buildings[0].district])+' · '+(claimed?'Cache salvaged':spot.upper?'Search upstairs':'Search for salvage'));if(!riding&&!claimed&&cacheDistance(here)<=2.6){const inside=houseAt(pos[0],pos[2]),target=houseAt(here.x+spot.x,here.z+spot.z);if((!spot.inside&&!inside)||(inside&&target&&inside.p.index===target.p.index))lines.push(keyLabel(bindings.loot.find(Boolean))+' · SALVAGE CACHE');}}else if(settlementTracking&&nearTown&&!campaignOn()){let d=townDist(nearTown);lines.push((nearTown.rare&&shipMaxed()&&!progress.unlimited&&!progress.claimed[nearTown.id]?'LEGENDARY SIGNAL':'SETTLEMENT SIGNAL')+' · '+(d/1000).toFixed(1)+' KM',headingText(nearTown));}let bike=bicycleSite(here);
 if(bike&&!swim){let d=townDist(bike);lines.push(d<=3?keyLabel(bindings.bike.find(Boolean))+' · UNLOCK BICYCLE':(workshop(here)?'BIKE SHED':'VILLAGE BICYCLE')+' · '+Math.round(d)+' M · '+headingText(bike));}
 if(!swim&&!tumble){
  const ld=shedLampDistance(here);
  if(ld<=12&&!riding)lines.push(ld<=2.7?keyLabel(bindings.loot.find(Boolean))+' · SALVAGE SHIP FLOODLIGHTS':'FLOODLIGHTS · SHED WORKBENCH');
  if(riding||progress.floodlights)lines.push(lightKey()+' · '+(riding?'HEADLIGHT':'FLOODLIGHTS')+(progress[riding?'bikeDark':'shipDark']?' OFF':' ON'));
-}if(mode==='flight'&&!cockpit&&lines.length===1)lines.push('Max  '+cap.toLowerCase());
- if(!saveAvailable||locationFailed||atlasFailed)lines.push('Save unavailable · Session only');setReadout('shipProgress',lines.join('\n'));}
+}if(mode==='flight'&&!cockpit&&lines.length===1)lines.push('Max  '+(progress.unlimited?'UNLIMITED':Math.round(speedCap()*3.6).toLocaleString()+' KM/H').toLowerCase());
+ if(!saveAvailable||locationFailed||atlasFailed)lines.push('Save unavailable · Session only');townHUDText(lines,includeRelic);}
 
 function randomSpawn(){let x=(Math.random()-.5)*2400000,z=(Math.random()-.5)*2400000,heading=Math.random()*Math.PI*2,top=Math.max(0,height(x,z));for(let i=1;i<=8;i++){let t=i*70;top=Math.max(top,height(x+Math.sin(heading)*t,z+Math.cos(heading)*t))}return {p:[x,top+260+Math.random()*220,z],heading};}
 function valleySpawn(){return {p:[6080,519,8000],heading:Math.PI/2};}
@@ -3876,9 +3885,14 @@ function createAudioGraph(){
  }}
 }
 function audio(){if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)();createAudioGraph();musicNext=ac.currentTime+.1;musicTimer=setInterval(musicSchedule,150);}catch(e){ac=null;gain=null;musicPan.length=0;return;}}if(ac)ac.resume().then(()=>{updateEnvAudio();musicSchedule()}).catch(()=>{});}
+let quickGuideState=null;
 function updateQuickGuide(){
  if(menu.style.display==='none'||!begun)return;
- $('eyebrow').textContent='Paused   /   '+Math.round(fps)+' fps   /   '+(distance/1000).toFixed(1)+' km';
+ setReadout('eyebrow','Paused   /   '+Math.round(fps)+' fps   /   '+(distance/1000).toFixed(1)+' km');
+ // The binding table is replaced, not mutated, when settings are applied.
+ const state=[mode,riding,invertPitch,bindings];
+ if(quickGuideState&&state.every((v,i)=>v===quickGuideState[i]))return;
+ quickGuideState=state;
  const el=$('quickGuide');el.replaceChildren();
  const row=(ids,action)=>{
   const b=document.createElement('b'),s=document.createElement('span');
@@ -6917,10 +6931,11 @@ function syncSession(){syncRecording();if(!active)saveLocation();
 function toast(s){
  $('routeToast').textContent=s;$('routeToast').style.opacity='1';routeAlertEnd=performance.now()+4000;
 }
+let guideBindings=null;
 function guidePanel(title,hint,point){
  guideTarget=point;
- if(guideText===title+'|'+hint)return;
- guideText=title+'|'+hint;
+ if(guideText===title+'|'+hint&&guideBindings===bindings)return;
+ guideText=title+'|'+hint;guideBindings=bindings;
  $('guide').hidden=!title;
  $('hud').classList.toggle('guiding',!!title);
  $('stepLabel').textContent=title;
@@ -6973,22 +6988,27 @@ function routeHint(){
 function aimAt(camera,f,r,u0,aspect){
  const aim=guideTarget||campaignMark;
  const el=$('aim');
- if(!aim||!active||photo||(riding&&!campaignOn())||tumble){el.hidden=true;return}
+ if(!aim||!active||photo||(riding&&!campaignOn())||tumble){if(!el.hidden)el.hidden=true;return}
  const rel=sub(aim,camera),depth=dot(rel,f);
- if(depth<=0){el.hidden=true;return}
+ if(depth<=0){if(!el.hidden)el.hidden=true;return}
  const x=50+50*viewFocal*dot(rel,r)/(depth*aspect),y=50-50*viewFocal*dot(rel,u0)/depth;
- el.hidden=x<3||x>97||y<15||y>88;
- if(!el.hidden){el.style.left=x.toFixed(2)+'%';el.style.top=y.toFixed(2)+'%'}
+ const hidden=x<3||x>97||y<15||y>88;
+ if(el.hidden!==hidden)el.hidden=hidden;
+ if(!hidden){
+  const left=x.toFixed(2),top=y.toFixed(2);
+  if(!el.style.left.endsWith('%')||parseFloat(el.style.left)!==Number(left))el.style.left=left+'%';
+  if(!el.style.top.endsWith('%')||parseFloat(el.style.top)!==Number(top))el.style.top=top+'%';
+ }
 }
 function landingCue(){
  const el=$('landCue'),d=townDist(LUMEN);
  const guided=guideOn&&!progress.claimed.lumen&&d<=3600;
- const visible=mode==='flight'&&!campaignOn()&&(guided||d<2100||(settlementTracking&&nearTown&&townDist(nearTown)<1800));
+ const visible=!!(mode==='flight'&&!campaignOn()&&(guided||d<2100||(settlementTracking&&nearTown&&townDist(nearTown)<1800)));
  const approach=$('approach');
  const outside=visible&&guided&&touchdownDistance(LUMEN)>110;
- approach.hidden=!outside;
- if(!approach.hidden)approach.textContent='Approach Lumen · Allow room to brake';
- el.hidden=!visible;
+ if(approach.hidden===outside)approach.hidden=!outside;
+ if(outside)setReadout('approach','Approach Lumen · Allow room to brake');
+ if(el.hidden===visible)el.hidden=!visible;
  if(!visible)return;
  const key=bindText('land');
  let line=key+'  ·  Land';
@@ -9144,5 +9164,5 @@ updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,grounded?cfg.groundCloud
 if(tick%8===4||meshBytes>[48,96,160][cfg.quality]*1048576)
  pruneTerrainCache(tick,[48,96,160][cfg.quality]*1048576);
 if(tick%4===1)scanTowns(t);if(tick%4===3)scanRelics(t);if(!swim){drawTowns(t,grounded);drawRelics(grounded);drawLandmarks(t,grounded);}
-drawStations(camera);drawWildlife(t);pruneSiteMeshCache();drawSeaFloor();drawBicycle();if(tick%8===1){updateTownHUD();let relic=nearestRelic();if(relic&&relic.d<20000+0*8000){let el=document.querySelector("#shipProgress");if(el)el.textContent+="\nCOSMETIC SIGNAL · "+SKINS[relic.r.type].name.toUpperCase()+"\n"+headingText(relic.r)+" · "+(relic.d>=1000?(relic.d/1000).toFixed(1)+" KM":Math.round(relic.d)+" M")+(mode==='walk'&&!swim&&relic.d<=3.5?"\n"+keyLabel(bindings.loot.find(Boolean))+" · COLLECT FINISH":"");}}serviceSiteSurvey(t,true);if(!swim&&(!onGround()||cfg.groundPlants>0))drawDetails(camera,cf,cr,cu,w/h,realDt);pruneFlightScenery();serviceSiteSurvey(t);if(!swim){if(mode==="walk"&&park){let saved=pos;pos=park.p;drawShip([Math.cos(park.yaw),0,-Math.sin(park.yaw)],[0,1,0],[Math.sin(park.yaw),0,Math.cos(park.yaw)],camera);pos=saved}else if(!cockpit||mode!=="flight"||photo)drawShip(rr,uu,f,camera);drawLandingGear(camera);}drawHalos(cf,cr,cu,w,h);drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);drawMotion(dt);drawExpFX(t,dt,cf,cr,cu);drawBloom(w,h,realDt);if(shot){shot=false;saveScreenshot();}if(tick%8===1){expHUD();if(mode==='walk'&&!swim&&!tumble&&!progress.bicycle){let b=bicycleSite(townAt(pos[0],pos[2]));if(b&&Math.hypot(b.x-pos[0],b.z-pos[2])<3)msg(keyLabel(bindings.bike.find(Boolean))+' · DISCOVER LOST BICYCLE');}}flightDisplay(t);aimAt(camera,cf,cr,cu,w/h);if(tick%8===1||mode==="flight"&&tick%3===1)updateNotice(flightError||flightWarning()||(performance.now()<messageUntil?groundMessage:!$('guide').hidden?'':riding||swim||tumble||campaignOn()&&mode==="walk"?'':mode==="walk"?`${progress.bicycle?"ON FOOT · "+keyLabel(bindings.bike.find(Boolean))+" SUMMON BIKE":"ON FOOT"} · SHIP ${Math.round(Math.hypot(pos[0]-park.p[0],pos[2]-park.p[2]))} M · ${keyLabel(bindings.board.find(Boolean))} BOARD${nearbyFeatureText()}`:mode==="landed"?(groundReady()?`LANDED · ${keyLabel(bindings.board.find(Boolean))} EXIT · ${keyLabel(bindings.land.find(Boolean))} TAKE OFF`:"LANDED · LOADING LOCAL TERRAIN"):mode==="landing"?(landing.t<landing.brakeTime?"LANDING · RETRO BRAKING":landing.t<landing.alignEnd?"LANDING · SITE ALIGNMENT":"LANDING · CONTROLLED DESCENT"):flash>0?'TERRAIN WARNING':''),t)}updateQuickGuide();loadLocation();requestAnimationFrame(frame);
+drawStations(camera);drawWildlife(t);pruneSiteMeshCache();drawSeaFloor();drawBicycle();if(tick%8===1)updateTownHUD(true);serviceSiteSurvey(t,true);if(!swim&&(!onGround()||cfg.groundPlants>0))drawDetails(camera,cf,cr,cu,w/h,realDt);pruneFlightScenery();serviceSiteSurvey(t);if(!swim){if(mode==="walk"&&park){let saved=pos;pos=park.p;drawShip([Math.cos(park.yaw),0,-Math.sin(park.yaw)],[0,1,0],[Math.sin(park.yaw),0,Math.cos(park.yaw)],camera);pos=saved}else if(!cockpit||mode!=="flight"||photo)drawShip(rr,uu,f,camera);drawLandingGear(camera);}drawHalos(cf,cr,cu,w,h);drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);drawMotion(dt);drawExpFX(t,dt,cf,cr,cu);drawBloom(w,h,realDt);if(shot){shot=false;saveScreenshot();}if(tick%8===1){expHUD();if(mode==='walk'&&!swim&&!tumble&&!progress.bicycle){let b=bicycleSite(townAt(pos[0],pos[2]));if(b&&Math.hypot(b.x-pos[0],b.z-pos[2])<3)msg(keyLabel(bindings.bike.find(Boolean))+' · DISCOVER LOST BICYCLE');}}flightDisplay(t);aimAt(camera,cf,cr,cu,w/h);if(tick%8===1||mode==="flight"&&tick%3===1)updateNotice(flightError||flightWarning()||(performance.now()<messageUntil?groundMessage:!$('guide').hidden?'':riding||swim||tumble||campaignOn()&&mode==="walk"?'':mode==="walk"?`${progress.bicycle?"ON FOOT · "+keyLabel(bindings.bike.find(Boolean))+" SUMMON BIKE":"ON FOOT"} · SHIP ${Math.round(Math.hypot(pos[0]-park.p[0],pos[2]-park.p[2]))} M · ${keyLabel(bindings.board.find(Boolean))} BOARD${nearbyFeatureText()}`:mode==="landed"?(groundReady()?`LANDED · ${keyLabel(bindings.board.find(Boolean))} EXIT · ${keyLabel(bindings.land.find(Boolean))} TAKE OFF`:"LANDED · LOADING LOCAL TERRAIN"):mode==="landing"?(landing.t<landing.brakeTime?"LANDING · RETRO BRAKING":landing.t<landing.alignEnd?"LANDING · SITE ALIGNMENT":"LANDING · CONTROLLED DESCENT"):flash>0?'TERRAIN WARNING':''),t)}updateQuickGuide();loadLocation();requestAnimationFrame(frame);
 })();

@@ -35,6 +35,8 @@ SCENES = [
          agl=4200, yaw=math.pi/2, pitch=-.72, speed=130, day=.5, motion=False),
     dict(id="lumen-foot", preset="Low", mode="walk", x=7995, z=8014,
          park=[7984, 8003], yaw=0, pitch=0, day=.5, motion=True, key="w"),
+    dict(id="lumen-sprint", preset="High", mode="walk", x=7995, z=8014,
+         park=[7984, 8003], yaw=0, pitch=0, day=.5, motion=True, keys=["w","Shift"]),
     dict(id="survey-pass-bike", preset="Low", mode="walk", x=180000, z=-289945,
          park=[180016, -289976], yaw=math.atan2(-42,11), pitch=0, day=.5, motion=True, bike=True, key="w"),
     dict(id="starwatch-night", preset="Low", mode="walk", x=60000, z=-250625,
@@ -80,6 +82,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   nearLeaf:terrainLeaves.some(({m})=>m.size<=960&&Math.hypot(m.x0+m.size*.5-pos[0],m.z0+m.size*.5-pos[2])<1700),
   leaves:terrainLeaves.length,chunks:chunks.size,pending:pending.size,sceneryPending:scenePending.size,
   groundLeaves:groundLeaves.size,groundMeshes:groundScenery.size,detailMeshes:detailCache.size,
+  wildlife:{land:wildlifeSeen.size,groups:wildlifeGroups.length,flocks:birdFlocks.size},
   terrainMaterialsReady,objectMaterialsReady,equipmentMaterialsReady,
   width:c.width,height:c.height,scale,draws:auditDraws,triangles:auditTriangles,otherVertices:auditOther,
   siteSurvey:typeof siteSurveyStats!=='undefined'?{...siteSurveyStats,pending:!!siteSurveyPending}:null,
@@ -153,7 +156,7 @@ window.sunwardRenderAudit={
  },
  mount(){toggleBike();return {mode,riding,pos:pos.slice(),notice:notice.textContent};},
  go(){const a=auditState;if(a.phase!=='armed')throw Error('Not armed: '+a.phase);
-  if(a.scene.key){const key=a.scene.key,code=key==='Shift'?'ShiftLeft':'Key'+key.toUpperCase();window.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));}
+  for(const key of a.scene.keys||(a.scene.key?[a.scene.key]:[])){const code=key==='Shift'?'ShiftLeft':'Key'+key.toUpperCase();window.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));}
   a.phase='sample';return {mode,pos:pos.slice(),riding};},
  result(){const a=auditState;return {phase:a.phase,ready:a.ready,warm:a.warm,warmData:a.warmData,last:a.last,samples:a.samples,glError:a.glError,image:a.image};}
 };

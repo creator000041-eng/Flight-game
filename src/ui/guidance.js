@@ -36,10 +36,11 @@ function syncSession(){syncRecording();if(!active)saveLocation();
 function toast(s){
  $('routeToast').textContent=s;$('routeToast').style.opacity='1';routeAlertEnd=performance.now()+4000;
 }
+let guideBindings=null;
 function guidePanel(title,hint,point){
  guideTarget=point;
- if(guideText===title+'|'+hint)return;
- guideText=title+'|'+hint;
+ if(guideText===title+'|'+hint&&guideBindings===bindings)return;
+ guideText=title+'|'+hint;guideBindings=bindings;
  $('guide').hidden=!title;
  $('hud').classList.toggle('guiding',!!title);
  $('stepLabel').textContent=title;
@@ -92,22 +93,27 @@ function routeHint(){
 function aimAt(camera,f,r,u0,aspect){
  const aim=guideTarget||campaignMark;
  const el=$('aim');
- if(!aim||!active||photo||(riding&&!campaignOn())||tumble){el.hidden=true;return}
+ if(!aim||!active||photo||(riding&&!campaignOn())||tumble){if(!el.hidden)el.hidden=true;return}
  const rel=sub(aim,camera),depth=dot(rel,f);
- if(depth<=0){el.hidden=true;return}
+ if(depth<=0){if(!el.hidden)el.hidden=true;return}
  const x=50+50*viewFocal*dot(rel,r)/(depth*aspect),y=50-50*viewFocal*dot(rel,u0)/depth;
- el.hidden=x<3||x>97||y<15||y>88;
- if(!el.hidden){el.style.left=x.toFixed(2)+'%';el.style.top=y.toFixed(2)+'%'}
+ const hidden=x<3||x>97||y<15||y>88;
+ if(el.hidden!==hidden)el.hidden=hidden;
+ if(!hidden){
+  const left=x.toFixed(2),top=y.toFixed(2);
+  if(!el.style.left.endsWith('%')||parseFloat(el.style.left)!==Number(left))el.style.left=left+'%';
+  if(!el.style.top.endsWith('%')||parseFloat(el.style.top)!==Number(top))el.style.top=top+'%';
+ }
 }
 function landingCue(){
  const el=$('landCue'),d=townDist(LUMEN);
  const guided=guideOn&&!progress.claimed.lumen&&d<=3600;
- const visible=mode==='flight'&&!campaignOn()&&(guided||d<2100||(settlementTracking&&nearTown&&townDist(nearTown)<1800));
+ const visible=!!(mode==='flight'&&!campaignOn()&&(guided||d<2100||(settlementTracking&&nearTown&&townDist(nearTown)<1800)));
  const approach=$('approach');
  const outside=visible&&guided&&touchdownDistance(LUMEN)>110;
- approach.hidden=!outside;
- if(!approach.hidden)approach.textContent='Approach Lumen · Allow room to brake';
- el.hidden=!visible;
+ if(approach.hidden===outside)approach.hidden=!outside;
+ if(outside)setReadout('approach','Approach Lumen · Allow room to brake');
+ if(el.hidden===visible)el.hidden=!visible;
  if(!visible)return;
  const key=bindText('land');
  let line=key+'  ·  Land';
