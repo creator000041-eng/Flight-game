@@ -1,20 +1,33 @@
 // Coordinates stay local to the station for precision. The solid footprints
 // are shared by landing, walking and both bicycle contact solvers.
+const stationBaseColliders=new WeakMap();
+function stationSolidBoxes(s){
+ let cached=stationBaseColliders.get(s);
+ if(cached&&cached.trail===s.trail&&cached.signs===s.signs)return cached.boxes;
+ const boxes=[],add=(x,z,w,d,h,y=0)=>boxes.push({x,z,w,d,h,y});
+ if(s.rescue){
+  add(-34,32,5,2.8,3);add(-36,37,1.5,4,1);add(36,36,1.6,1.3,2);add(41,40,3,3,3);
+ }else{
+  add(-30,36,1.4,1.3,16);add(28,41,7,4,6);add(-54,34,2,1.5,3);
+  add(-12,44,7,5,8);add(10,41,2,1,2);
+  if(s.ruins){add(-20,-32,1.75,1.75,7.55);add(20,-32,1.75,1.75,7.55);if(s!==stations.vault)add(0,-33,4.2,1.65,6.1);}
+  if(s.lens)add(0,-33,3,3.6,7);
+  if(s.strip)add(100,-30,.4,.4,8);
+  if(s.trail){
+   const [a,y,b]=s.trail.at(-1);add(a,b+10,5,4,6,y);
+   for(const [u,v,w] of s.signs)add(u,w,.26,.26,2.3,v);
+  }
+ }
+ stationBaseColliders.set(s,{trail:s.trail,signs:s.signs,boxes});return boxes;
+}
 function stationBlocked(x,z,bottom=-Infinity,pad=.42){
  const s=outpostAt(x,z);if(!s)return false;
  const X=x-s.x,Z=z-s.z;
- const hit=(a,b,w,d,h,y=0)=>Math.abs(X-a)<w+pad&&Math.abs(Z-b)<d+pad&&bottom<s.y+y+h;
+ // Mission state, underwater gates and overhead checks still run through
+ // the shared original narrow-phase feature collision.
  if(s.features&&featureHit(s,X,Z,bottom,pad))return true;
- if(s.rescue)return hit(-34,32,5,2.8,3)||hit(-36,37,1.5,4,1)||hit(36,36,1.6,1.3,2)||hit(41,40,3,3,3);
- if(hit(-30,36,1.4,1.3,16)||hit(28,41,7,4,6)||hit(-54,34,2,1.5,3)||
-    hit(-12,44,7,5,8)||hit(10,41,2,1,2))return true;
- if(s.ruins&&(hit(-20,-32,1.75,1.75,7.55)||hit(20,-32,1.75,1.75,7.55)||s!==stations.vault&&hit(0,-33,4.2,1.65,6.1)))return true;
- if(s.lens&&hit(0,-33,3,3.6,7))return true;
- if(s.strip&&hit(100,-30,.4,.4,8))return true;
- if(s.trail){
-  const [a,y,b]=s.trail.at(-1);
-  if(hit(a,b+10,5,4,6,y))return true;
-  for(const [u,v,w] of s.signs)if(hit(u,w,.26,.26,2.3,v))return true;
+ for(const b of siteCollisionCandidates(stationSolidBoxes(s),X,Z,pad)){
+  if(Math.abs(X-b.x)<b.w+pad&&Math.abs(Z-b.z)<b.d+pad&&bottom<s.y+b.y+b.h)return true;
  }
  return false;
 }

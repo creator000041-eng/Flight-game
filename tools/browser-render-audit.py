@@ -41,6 +41,8 @@ SCENES = [
          park=[180016, -289976], yaw=math.atan2(-42,11), pitch=0, day=.5, motion=True, bike=True, key="w"),
     dict(id="survey-pass-fast-bike", preset="Balanced", mode="walk", x=180000, z=-289945,
          park=[180016, -289976], yaw=math.atan2(-42,11), pitch=0, day=.5, motion=True, bike=True, bikeInitialSpeed=20, key="w"),
+    dict(id="survey-pass-faster-bike", preset="Balanced", mode="walk", x=180000, z=-289945,
+         park=[180016, -289976], yaw=math.atan2(-42,11), pitch=0, day=.5, motion=True, bike=True, bikeInitialSpeed=60, key="w"),
     dict(id="starwatch-night", preset="Low", mode="walk", x=60000, z=-250625,
          park=[60013,-250650], yaw=0, pitch=-.07, day=.08, motion=False),
     dict(id="gorge-evening", preset="High", mode="flight", x=145400, z=-210300,

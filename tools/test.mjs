@@ -580,3 +580,5 @@ await import('./wildlife-frustum-test.mjs')
 await import('./ground-frustum-test.mjs')
 
 await import('./terrain-frustum-test.mjs')
+
+await import('./station-collision-test.mjs')

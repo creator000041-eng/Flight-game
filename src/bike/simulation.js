@@ -30,7 +30,8 @@ function bikeStep(dt){
   const dx=Math.sin(yaw-ride.slip),dz=Math.cos(yaw-ride.slip);
   const sample=d=>footGround(pos[0]+dx*d,pos[2]+dz*d);
   const span=.65+Math.min(1.85,.023*v);
-  const slope=ride.air&&!ride.pop?0:(sample(span)-sample(-span))/(2*span);
+  const frontSample=ride.air&&!ride.pop?0:sample(span);
+  const slope=ride.air&&!ride.pop?0:(frontSample-sample(-span))/(2*span);
   const normal=1/Math.hypot(1,slope);
   if(!ride.air){
    const rearSlope=v>=45?slope:(h-sample(-.55))/.55;
@@ -44,7 +45,7 @@ function bikeStep(dt){
    const lip=v>3&&ride.tracked&&ride.lock<=0&&h>.5?sample(look):0;
    const crest=lip>0&&
      h+launchSlope*look-lip>.002+5*(look/Math.max(.1,run))**2&&
-     h+launchSlope*span-sample(span)>.12+.5*9.81*(span/Math.max(1,run))**2;
+     h+launchSlope*span-frontSample>.12+.5*9.81*(span/Math.max(1,run))**2;
    if(ride.pop||(ride.lock<=0&&crest)){
     ride.airTime=0;ride.manual=0;
     ride.air=1;ride.alt=h+ride.lift;ride.spinSpeed=v;
@@ -80,10 +81,11 @@ function bikeStep(dt){
    const x=pos[0]+dx*ds,z=pos[2]+dz*ds;
    const reach=.65*normal,fx=x+dx*reach,fz=z+dz*reach;
    const wheelHit=!bikeContact(x,z,dx,dz,bikeSpeed*normal,reach);
-   if(wheelHit||(ds>0&&(groundBlocked(fx,fz,true)||groundBlocked(x,z,true)))){
+   const frontBlocked=!wheelHit&&ds>0&&groundBlocked(fx,fz,true);
+   if(wheelHit||frontBlocked||(ds>0&&groundBlocked(x,z,true))){
     if(bikeSpeed>=2.2){
      if(!wheelHit){
-      if(groundBlocked(fx,fz,true))wallNormal(fx,fz);else wallNormal(x,z);
+      if(frontBlocked)wallNormal(fx,fz);else wallNormal(x,z);
      }
      if(graze(dx,dz))break;
      const face=ride.hitFace;

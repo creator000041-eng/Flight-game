@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
+import {execFileSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
 
-const read = name => readFileSync('src/'+name+'.js','utf8')
-const worker = readFileSync('dist/game.js','utf8').split('\n').find(s=>s.startsWith('const WORKER_CODE='))
-const aircraft = read('render/aircraft')
-const walk = read('game/walking')
+const readFile=(path,base)=>base?execFileSync('git',['show',base+':'+path],{encoding:'utf8',maxBuffer:10e6}):readFileSync(path,'utf8')
+const read=(name,base)=>readFile('src/'+name+'.js',base)
 const modules = ['campaign/routes','campaign/operations','campaign/sites','campaign/structures','campaign/actions',
   'flight/aerodynamics','flight/integration','flight/warnings','bike/mount','bike/collisions',
   'bike/crashes','bike/handling','bike/jumps','bike/simulation','game/diving']
@@ -91,14 +91,14 @@ for(const [index,step] of [[17,2],[17,4],[30,2],[30,4],[36,1],[36,3]]){
   const angle=Math.atan2(next[0]-pos[0],next[2]-pos[2])-yaw
   const steer=Math.atan2(Math.sin(angle),Math.cos(angle))-.07*ride.turn
   keys={left:steer<-.07,right:steer>.07,forward:Math.abs(steer)<.8&&bikeSpeed<9,back:bikeSpeed>10}
-  bikeStep(.05);campaignTick(.05)
+  bikeStep(.05);campaignTick(.05);recordBikeTrace([index,step,i,pos,yaw,pitch,bikeSpeed,bikeSpin,riding,ride,tumble,routeState])
   assert.ok(riding,s.name+' impact at '+pos)
  }
  assert.notEqual(operation(),job,s.name+' post '+routeState.post+' at '+pos)
 }
 riding=false
 // Swim from the actual shore marker through the opening and collect the case.
-const bindings={dive:['KeyG']},keyLabel=x=>x
+const bindings={dive:['KeyG'],bike:['KeyV']},keyLabel=x=>x
 let expDistancePos,groundZoom
 for(const [index,step] of [[25,0],[28,0],[32,2],[37,1]]){
  begin(index,step)
@@ -117,9 +117,38 @@ for(const [index,step] of [[25,0],[28,0],[32,2],[37,1]]){
  assert.notEqual(operation(),job,s.name+' dive at '+pos)
  toggleSwim()
 }
-console.log('Landing corridors, six trail rides and four shore-to-case dives passed.')
+// Short higher-speed runs on real graded surfaces, including deliberate
+// approaches to a solid sign from a safe starting clearance.
+progress.bicycle=true;mode='walk';swim=null;
+for(const s of [stations.pass,stations.pine,stations.saddle,stations.braid,stations.aspen]){
+ const a=s.trail[0],b=s.trail[1],direction=Math.atan2(b[0]-a[0],b[2]-a[2]);
+ for(const initial of [20,35,60]){
+  riding=false;tumble=null;jumpHeight=jumpVelocity=0;mode='walk';yaw=direction;
+  pos=[s.x+a[0],s.y+a[1]+1.72,s.z+a[2]];
+  toggleBike();assert.ok(riding,s.name+' fast mount');bikeSpeed=initial;keys={forward:true};
+  for(let i=0;i<8&&riding;i++){bikeStep(.05);recordBikeTrace([s.name,initial,i,pos,yaw,pitch,bikeSpeed,bikeSpin,riding,ride,tumble]);}
+ }
+ // Head into a trail sign from four metres away, while still testing
+ // the original swept front wheel and full wall-normal/impact solver.
+ const [x,y,z]=s.signs[1];riding=false;tumble=null;jumpHeight=jumpVelocity=0;mode='walk';
+ pos=[s.x+x-4,footGround(s.x+x-4,s.z+z)+1.72,s.z+z];yaw=Math.PI/2;
+ toggleBike();if(riding){bikeSpeed=20;keys={forward:true};for(let i=0;i<8&&riding;i++){bikeStep(.05);recordBikeTrace([s.name,'sign',i,pos,yaw,pitch,bikeSpeed,bikeSpin,riding,ride,tumble]);}}
+}
+console.log('Landing corridors, six trail rides, faster cycling/sign contacts and four shore-to-case dives passed.')
 `
-runInNewContext(['(()=>{',JSON.parse(worker.slice(18,-1)),scenario,
+function run(base){
+ const worker=readFile('dist/game.js',base).split('\n').find(s=>s.startsWith('const WORKER_CODE='))
+ const aircraft=read('render/aircraft',base),walk=read('game/walking',base);
+ const digest=createHash('sha256');let frames=0,fastFrames=0,contactFrames=0,contactStops=0,fastStops=0;
+ const recordBikeTrace=v=>{digest.update(JSON.stringify(v));frames++;if(typeof v[0]==='string'){if(v[1]==='sign'){contactFrames++;if(!v[8])contactStops++;}else{fastFrames++;if(!v[8])fastStops++;}}};
+ runInNewContext(['(()=>{',JSON.parse(worker.slice(18,-1)),scenario,
   aircraft.slice(aircraft.indexOf('function clamp('),aircraft.indexOf('const EXP_KEY')),
   walk.slice(walk.indexOf('function brakingPath'),walk.indexOf('function tryPointerLock')),
-  read('audio/music').split('\n')[0],...modules.map(read),runs,'})()'].join('\n'),{assert,console,Math,performance})
+  read('audio/music',base).split('\n')[0],...modules.map(n=>read(n,base)),runs,'})()'].join('\n'),{assert,console,Math,performance,recordBikeTrace});
+ return {frames,fastFrames,contactFrames,contactStops,fastStops,sha:digest.digest('hex')};
+}
+const actual=run();
+assert.ok(actual.fastFrames>0&&actual.contactFrames>0&&actual.contactStops>0);
+const base=process.argv.find(a=>a.startsWith('--compare-base='))?.split('=')[1];
+if(base)assert.deepEqual(actual,run(base),'exact per-step bicycle dynamics against previous branch');
+console.log('Cycling state trace:',actual);

@@ -36,9 +36,32 @@ function drawFeatures(s,box,detail,submerged){
   box(b.x,b.y,b.z,b.w,b.h,b.d,siteFeatureMaterial(b));
  }
 }
+// Immutable local collision footprints are indexed once per source list.
+// Buckets cover the maximum normal landing/interaction padding; unusual
+// padding uses the full exact list. The narrow-phase test stays authoritative.
+const siteCollisionIndexes=new WeakMap(),siteCollisionCell=32,siteCollisionMaxPad=12,siteNoColliders=Object.freeze([]);
+function siteCollisionCandidates(boxes,x,z,pad){
+ if(boxes.length<=8||!Number.isFinite(pad)||pad<0||pad>siteCollisionMaxPad||!Number.isFinite(x)||!Number.isFinite(z))return boxes;
+ let entry=siteCollisionIndexes.get(boxes);
+ if(!entry||entry.count!==boxes.length){
+  const columns=new Map(),p=siteCollisionMaxPad+.000001;
+  for(const b of boxes){
+   const x0=Math.floor((b.x-b.w-p)/siteCollisionCell),x1=Math.floor((b.x+b.w+p)/siteCollisionCell);
+   const z0=Math.floor((b.z-b.d-p)/siteCollisionCell),z1=Math.floor((b.z+b.d+p)/siteCollisionCell);
+   for(let i=x0;i<=x1;i++){
+    let column=columns.get(i);if(!column)columns.set(i,column=new Map());
+    for(let j=z0;j<=z1;j++){
+     let list=column.get(j);if(!list)column.set(j,list=[]);list.push(b);
+    }
+   }
+  }
+  entry={count:boxes.length,columns};siteCollisionIndexes.set(boxes,entry);
+ }
+ return entry.columns.get(Math.floor(x/siteCollisionCell))?.get(Math.floor(z/siteCollisionCell))||siteNoColliders;
+}
 function featureHit(s,x,z,bottom,pad,swimming=false){
  const state=siteState(s);
- for(const b of s.features){
+ for(const b of siteCollisionCandidates(s.features,x,z,pad)){
   if(b.trim||!!b.wet!==swimming||b.hide&state)continue;
   if(Math.abs(x-b.x)>=b.w+pad||Math.abs(z-b.z)>=b.d+pad)continue;
   const base=s.y+b.y;

@@ -59,13 +59,26 @@ function outpostAt(x,z){
  }
  return null;
 }
+// The trail control points are world-fixed. Reuse exact segment vectors
+// and squared lengths across terrain generation and swept riding samples.
+const trailSegments=new WeakMap();
 function trailProfile(s,x,z){
+ let cached=trailSegments.get(s);
+ if(!cached||cached.trail!==s.trail){
+  const legs=new Float64Array(Math.max(0,s.trail.length-1)*7);
+  for(let i=1;i<s.trail.length;i++){
+   const [ax,ay,az]=s.trail[i-1],[bx,by,bz]=s.trail[i],u=bx-ax,v=bz-az;
+   legs.set([ax,ay,az,by,u,v,u*u+v*v],(i-1)*7);
+  }
+  cached={trail:s.trail,legs};trailSegments.set(s,cached);
+ }
  let near=1e9,y=0,leg=0;
- for(let i=1;i<s.trail.length;i++){
-  const [ax,ay,az]=s.trail[i-1],[bx,by,bz]=s.trail[i];
-  const u=bx-ax,v=bz-az,t=sat(((x-ax)*u+(z-az)*v)/(u*u+v*v));
+ const legs=cached.legs;
+ for(let i=0;i<legs.length;i+=7){
+  const ax=legs[i],ay=legs[i+1],az=legs[i+2],by=legs[i+3],u=legs[i+4],v=legs[i+5],length2=legs[i+6];
+  const t=sat(((x-ax)*u+(z-az)*v)/length2);
   const d=(x-ax-u*t)**2+(z-az-v*t)**2;
-  if(d<near){near=d;y=lerp(ay,by,t);leg=i}
+  if(d<near){near=d;y=lerp(ay,by,t);leg=i/7+1}
  }
  return {distance:Math.sqrt(near),y:s.y+y,leg};
 }
