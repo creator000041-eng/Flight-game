@@ -8964,7 +8964,28 @@ syncSession();
 function runwayApproachTile(tile){
  return tile.size>SIZE&&tile.dist<=10000+tile.size/2&&(tile.runway??runwayTile(tile.cx,tile.cz,tile.size));
 }
+// The nearest 60 m Low grid uses 5 m cells; a 120 m Low tile used
+// 10 m cells, which can miss the narrow graded lane and bury its dirt
+// ribbon. Mark only the intermediate tiles crossed by a real trail.
+// The routes are world-fixed. A 3 m expanded tile contains the entire
+// 2.7 m half-width ribbon (including its outer turn joins).
+const trailSupport120=new Map(); // numeric x column -> Set of numeric z rows
+for(const s of stationList)if(s.trail)for(let i=1;i<s.trail.length;i++){
+ const a=s.trail[i-1],b=s.trail[i],ax=s.x+a[0],az=s.z+a[2],bx=s.x+b[0],bz=s.z+b[2],dx=bx-ax,dz=bz-az;
+ for(let z=Math.floor((Math.min(az,bz)-3)/120);z<=Math.floor((Math.max(az,bz)+3)/120);z++)
+ for(let x=Math.floor((Math.min(ax,bx)-3)/120);x<=Math.floor((Math.max(ax,bx)+3)/120);x++){
+  const x0=x*120-3,x1=(x+1)*120+3,z0=z*120-3,z1=(z+1)*120+3;
+  let lo=0,hi=1;
+  if(dx){const u=(x0-ax)/dx,v=(x1-ax)/dx;lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));}
+  else if(ax<x0||ax>x1)continue;
+  if(dz){const u=(z0-az)/dz,v=(z1-az)/dz;lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));}
+  else if(az<z0||az>z1)continue;
+  if(lo<=hi){let rows=trailSupport120.get(x);if(!rows)trailSupport120.set(x,rows=new Set());rows.add(z);}
+ }
+}
 function resolutionFor(x,z,size){
+ // Match the adjoining Low 60 m mesh's 5 m grid only on these tiles.
+ if(size===120&&cfg.groundDetail===0&&trailSupport120.get(x)?.has(z))return 24;
  if(size>SIZE){
   const base=(size===1920?[13,18,24]:[10,14,20])[cfg.quality];
   // The opening lake and cliffs are the most conspicuous coarse meshes
