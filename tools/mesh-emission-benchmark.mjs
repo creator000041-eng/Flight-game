@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 const baseline=process.argv.find(a=>a.startsWith('--compare-base='))?.split('=')[1];
+const trailBase=process.argv.find(a=>a.startsWith('--compare-trail-base='))?.split('=')[1];
 const read=(p,b)=>b?execFileSync('git',['show',b+':'+p],{encoding:'utf8',maxBuffer:10e6}):fs.readFileSync(p,'utf8');
 const worker=b=>JSON.parse(read('dist/game.js',b).split('\n').find(s=>s.startsWith('const WORKER_CODE=')).slice('const WORKER_CODE='.length,-1));
 const triSource=(p,b)=>{const s=read(p,b);return s.slice(s.indexOf('function tri('),s.indexOf(p.includes('vectors')?'function mesh(':'function meshHeight('));}
@@ -63,6 +64,15 @@ function makeContext(base){
  for(const s of stationList)for(const detail of [false,true])tasks.push({id:'station:'+s.name+':'+detail,run:()=>new Float32Array(makeStation(s,detail))});
  for(const s of landmarkFixtures)tasks.push({id:'landmark:'+s.kind,run:()=>lmGeometry(s).data});
  function build(){return tasks.map(t=>[t.id,t.run()]);}
+ function buildNonDirt(){
+  return build().map(([id,v])=>{
+   const s=stationList.find(s=>s.trail&&(id==='station:'+s.name+':true'||id==='station:'+s.name+':false'));
+   if(!s)return [id,v];
+   const col=artMaterial(20,geologyColor(region(s.x,s.z),[.47,.35,.22],.32)).map(Math.fround),out=[];
+   for(let i=0;i<v.length;i+=18)if(v[i+3]!==col[0]||v[i+4]!==col[1]||v[i+5]!==col[2])out.push(...v.subarray(i,i+18));
+   return [id,new Float32Array(out)];
+  });
+ }
  function landmarkSamples(){
   const originalGround=ground,originalMix=biomeMix;let groundQueries=0,mixQueries=0;
   ground=(...a)=>{groundQueries++;return originalGround(...a)};
@@ -76,22 +86,23 @@ function makeContext(base){
  ].join('\n'),context);
  return context;
 }
-const now=makeContext(),old=baseline?makeContext(baseline):null;
-function hashGeometry(ctx){
- const out=vm.runInContext('build()',ctx),hash=createHash('sha256');let vertices=0;
+const now=makeContext(),old=(baseline||trailBase)?makeContext(baseline||trailBase):null;
+function hashGeometry(ctx,nonDirt=false){
+ const out=vm.runInContext(nonDirt?'buildNonDirt()':'build()',ctx),hash=createHash('sha256');let vertices=0;
  for(const [id,v] of out){assert.ok(v.every(Number.isFinite),id);assert.equal(v.length%18,0,id);hash.update(id);hash.update(Buffer.from(v.buffer,v.byteOffset,v.byteLength));vertices+=v.length/6;}
  return {fixtures:out.length,vertices,digest:hash.digest('hex')};
 }
 const result=hashGeometry(now);
 if(old){
- assert.deepEqual(hashGeometry(old),result,'all packed vertex streams exactly identical');
+ if(trailBase){const a=hashGeometry(now,true),b=hashGeometry(old,true);assert.deepEqual(a,b,'only the intended dirt surface may change');console.log('Exact non-dirt native geometry:',a);}
+ else assert.deepEqual(hashGeometry(old),result,'all packed vertex streams exactly identical');
  const b=vm.runInContext('landmarkSamples()',old),a=vm.runInContext('landmarkSamples()',now);
  console.log('Exact landmark sample queries:',{before:b,after:a});
 }
-assert.equal(result.digest,'2b9b056df7be18eb69a99680ed728a62973780d68c7227dd3b3cafbb90cb36a6');
+assert.equal(result.digest,'ac5aae473c01626d3429bc16edae52ec6d480b8a8fde071bbcde2ec8b6325c25');
 
 function measure(ctx,code='timed()'){const cpu=process.cpuUsage(),t=performance.now(),n=vm.runInContext(code,ctx),used=process.cpuUsage(cpu);return {wall:performance.now()-t,cpu:(used.user+used.system)/1000,n};}
-if(old){
+if(baseline){
  for(let i=0;i<2;i++){measure(now);measure(old);}
  const a=[],b=[];
  for(let i=0;i<7;i++)for(const [ctx,arr] of i%2?[[old,b],[now,a]]:[[now,a],[old,b]])arr.push(measure(ctx));

@@ -82,6 +82,11 @@ function trailProfile(s,x,z){
  }
  return {distance:Math.sqrt(near),y:s.y+y,leg};
 }
+// The terminal yard is flat, with the existing continuous 13–31 m
+// transition. Physics, dirt ribbon and sampled terrain must agree here.
+function trailTerminalGrade(endY,value,distance){
+ return lerp(endY,value,smooth(13,31,distance));
+}
 function stationGrade(s,wx,wz,h,paint){
  const x=wx-s.x,z=wz-s.z;
  const east=Math.abs(x)-(s.strip?runwayGrade:54),north=Math.abs(z)-58;
@@ -91,7 +96,7 @@ function stationGrade(s,wx,wz,h,paint){
   const line=trailProfile(s,x,z),end=s.trail.at(-1);
   const d=Math.hypot(x-end[0],z-end[2]);
   value=lerp(line.y,value,smooth(6,28,line.distance));
-  value=lerp(s.y+end[1],value,smooth(13,31,d));
+  value=trailTerminalGrade(s.y+end[1],value,d);
   if(paint){
    const cover=1-smooth(2.5,4.6,line.distance);
    for(let i=0;i<3;i++)paint[i]=lerp(paint[i],[.47,.36,.23][i],cover);
@@ -106,9 +111,10 @@ function fieldSurface(s,x,z){
  if(Math.abs(a)<=(s.strip?runwayGrade:54)&&Math.abs(b)<=58)return stationGrade(s,x,z,s.y);
  if(s.trail&&b>20){
   const end=s.trail.at(-1);
-  if(Math.hypot(a-end[0],b-end[2])<=13)return s.y+end[1];
+  const d=Math.hypot(a-end[0],b-end[2]);
+  if(d<=13)return s.y+end[1];
   const line=trailProfile(s,a,b);
-  if(line.distance<=6)return line.y;
+  if(line.distance<=6)return d>=31?line.y:trailTerminalGrade(s.y+end[1],line.y,d);
  }
  return null;
 }

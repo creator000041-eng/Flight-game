@@ -53,6 +53,43 @@ function ruinArt(s){
  return {stone:[.49,.52,.51],base:[.27,.32,.34],trim:[.29,.47,.44],accent:[.74,.62,.35],courses:7};
 }
 function timberCrossing(s,leg){return leg===5||leg===6||s===stations.braid&&leg===9;}
+// The dirt follows the same nearest-leg grade and terminal blend as the
+// actual terrain and bicycle. Use a thin 13 cm visual clearance for the
+// residual <=6 cm near-grid interpolation error, not to mask the former
+// metre-high terminal grade disagreement. No physical surface is lifted.
+// Subdivide only the shoulder/turn and terminal regions, where the grade
+// isn't a single plane. Straight legs otherwise keep a cheap ribbon.
+const dirtTrailLift=.13;
+function dirtTrailPoint(s,x,z){
+ return [x,(fieldSurface(s,s.x+x,s.z+z)??s.y)+dirtTrailLift,z];
+}
+function dirtTrailRibbon(s,i,quad,col){
+ const [ax,,az]=s.trail[i-1],[bx,,bz]=s.trail[i],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
+ const point=(t,r)=>dirtTrailPoint(s,ax+t*dx-r*dz/len,az+t*dz+r*dx/len);
+ // Short subdivisions match the curved blend near the cabin. Elsewhere
+ // the nearest-leg surface is planar except close to each turn.
+ const cuts=[0,Math.min(.5,4/len),Math.max(.5,1-4/len),1];
+ const end=s.trail.at(-1);
+ if(Math.hypot(bx-end[0],bz-end[2])<=36||Math.hypot(ax-end[0],az-end[2])<=36){
+  const n=Math.ceil(len/1.5);for(let j=1;j<n;j++)cuts.push(j/n);
+ }
+ cuts.sort((a,b)=>a-b);
+ let t=cuts[0],prev=[point(t,-2.7),point(t,0),point(t,2.7)];
+ for(let k=1;k<cuts.length;k++){
+  const u=cuts[k];if(u-t<1e-8)continue;
+  const next=[point(u,-2.7),point(u,0),point(u,2.7)];
+  quad(prev[0],next[0],next[1],prev[1],col);quad(prev[1],next[1],next[2],prev[2],col);
+  prev=next;t=u;
+ }
+}
+function dirtTrailJoin(s,i,emit,col){
+ if(i<2||timberCrossing(s,i-1)&&timberCrossing(s,i))return;
+ const [ax,,az]=s.trail[i-2],[bx,,bz]=s.trail[i-1],[cx,,cz]=s.trail[i];
+ const ux=bx-ax,uz=bz-az,vx=cx-bx,vz=cz-bz,turn=ux*vz-uz*vx;
+ if(Math.abs(turn)<1e-8)return;
+ const side=-Math.sign(turn)*2.7,l=Math.hypot(ux,uz),r=Math.hypot(vx,vz);
+ emit(dirtTrailPoint(s,bx,bz),dirtTrailPoint(s,bx-side*uz/l,bz+side*ux/l),dirtTrailPoint(s,bx-side*vz/r,bz+side*vx/r),col);
+}
 function makeStation(s,detail,lights=false,submerged=false){
  const arr=[],{block,quad,column}=geometryBuilder(arr);
  const slate=artMaterial(32,[.12,.18,.21]),iron=artMaterial(30,[.26,.34,.37]),ash=artMaterial(30,[.68,.72,.70]),chalk=[.9,.87,.75],
@@ -234,7 +271,8 @@ function makeStation(s,detail,lights=false,submerged=false){
      const end=Math.min(1,t+.23/len);
      quad(v(t,-2.7,.083),v(end,-2.7,.083),v(end,2.7,.083),v(t,2.7,.083),style.joint);
     }
-   }else quad(v(0,-2.7,.07),v(1,-2.7,.07),v(1,2.7,.07),v(0,2.7,.07),trailDirt);
+   }else dirtTrailRibbon(s,i,quad,trailDirt);
+   dirtTrailJoin(s,i,(a,b,c,col)=>tri(arr,a,b,c,col),trailDirt);
 
   }
  }

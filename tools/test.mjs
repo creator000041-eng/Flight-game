@@ -446,6 +446,7 @@ function riverSeam(i,segments){
 assert.deepEqual(riverSeam(-140,12),riverSeam(-139,20))
 console.log('Lowland river courses and tile seams passed.')
 await import('./campaign-test.mjs')
+await import('./trail-surface-test.mjs')
 await import('./traversal-test.mjs')
 
 // Test the vertices supporting every runway triangle, including corners

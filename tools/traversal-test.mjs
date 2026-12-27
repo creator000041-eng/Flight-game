@@ -139,16 +139,23 @@ console.log('Landing corridors, six trail rides, faster cycling/sign contacts an
 function run(base){
  const worker=readFile('dist/game.js',base).split('\n').find(s=>s.startsWith('const WORKER_CODE='))
  const aircraft=read('render/aircraft',base),walk=read('game/walking',base);
- const digest=createHash('sha256');let frames=0,fastFrames=0,contactFrames=0,contactStops=0,fastStops=0;
- const recordBikeTrace=v=>{digest.update(JSON.stringify(v));frames++;if(typeof v[0]==='string'){if(v[1]==='sign'){contactFrames++;if(!v[8])contactStops++;}else{fastFrames++;if(!v[8])fastStops++;}}};
+ const digest=createHash('sha256'),fastDigest=createHash('sha256'),contactDigest=createHash('sha256');let frames=0,fastFrames=0,contactFrames=0,contactStops=0,fastStops=0;
+ const recordBikeTrace=v=>{const packed=JSON.stringify(v);digest.update(packed);frames++;if(typeof v[0]==='string'){if(v[1]==='sign'){contactDigest.update(packed);contactFrames++;if(!v[8])contactStops++;}else{fastDigest.update(packed);fastFrames++;if(!v[8])fastStops++;}}};
  runInNewContext(['(()=>{',JSON.parse(worker.slice(18,-1)),scenario,
   aircraft.slice(aircraft.indexOf('function clamp('),aircraft.indexOf('const EXP_KEY')),
   walk.slice(walk.indexOf('function brakingPath'),walk.indexOf('function tryPointerLock')),
   read('audio/music',base).split('\n')[0],...modules.map(n=>read(n,base)),runs,'})()'].join('\n'),{assert,console,Math,performance,recordBikeTrace});
- return {frames,fastFrames,contactFrames,contactStops,fastStops,sha:digest.digest('hex')};
+ return {frames,fastFrames,contactFrames,contactStops,fastStops,sha:digest.digest('hex'),fastSha:fastDigest.digest('hex'),contactSha:contactDigest.digest('hex')};
 }
 const actual=run();
 assert.ok(actual.fastFrames>0&&actual.contactFrames>0&&actual.contactStops>0);
 const base=process.argv.find(a=>a.startsWith('--compare-base='))?.split('=')[1];
 if(base)assert.deepEqual(actual,run(base),'exact per-step bicycle dynamics against previous branch');
+const terminalBase=process.argv.find(a=>a.startsWith('--compare-terminal-base='))?.split('=')[1];
+if(terminalBase){
+ const old=run(terminalBase);
+ for(const k of ['fastFrames','contactFrames','contactStops','fastStops','fastSha','contactSha'])assert.equal(actual[k],old[k],'outside-terminal trace '+k);
+ assert.notEqual(actual.sha,old.sha,'terminal grade correction should affect complete rides');
+ console.log('Terminal-only intended traversal correction:',{before:old,after:actual});
+}
 console.log('Cycling state trace:',actual);
