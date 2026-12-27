@@ -5,14 +5,18 @@ const seam=fs.readFileSync('src/render/terrain-seams.js','utf8');
 const controller=fs.readFileSync('src/render/seam-streaming.js','utf8');
 const worker=seam+fs.readFileSync('src/workers/seams.js','utf8');
 const stream=fs.readFileSync('src/render/streaming.js','utf8');
-const activeWorkers=[],posted=[];
+const activeWorkers=[],posted=[],transfers=[];
 class TestWorker{
  constructor(){this.pending=[];this.dead=false;this.ctx=vm.createContext({postMessage:data=>{this.result=structuredClone(data)},onmessage:null});vm.runInContext(worker,this.ctx);activeWorkers.push(this);}
- postMessage(job){assert.ok(!this.dead);posted.push(job);this.pending.push(structuredClone(job));}
+ postMessage(job,transfer=[]){assert.ok(!this.dead);
+  const bytes=transfer.reduce((n,b)=>n+b.byteLength,0),copy=structuredClone(job,{transfer});
+  assert.ok(transfer.every(b=>b.byteLength===0),'transfer detaches only copied buffers');
+  transfers.push({count:transfer.length,bytes});posted.push(copy);this.pending.push(copy);
+ }
  pump(){assert.ok(this.pending.length&&!this.dead);this.ctx.onmessage({data:this.pending.shift()});this.onmessage({data:this.result});}
  terminate(){this.dead=true;}
 }
-const ctx=vm.createContext({assert,console,Worker:TestWorker,URL:{createObjectURL:()=>1,revokeObjectURL:()=>{}},Blob:class{},SEAM_CODE:'test',activeWorkers,posted});
+const ctx=vm.createContext({assert,console,Worker:TestWorker,URL:{createObjectURL:()=>1,revokeObjectURL:()=>{}},Blob:class{},SEAM_CODE:'test',activeWorkers,posted,transfers});
 vm.runInContext(`
 const cfg={quality:1};let tick=0,meshBytes=0,clock=0,uploads=0,bound=null;
 const performance={now:()=>clock};
@@ -113,5 +117,40 @@ clock+=5001;tick++;assert.equal(selectTerrainSeams(expanded,false),expanded);
 assert.ok(seamWorkerFailed);assert.equal(seamStats.lastFailure,'worker response timed out');exact(expanded);
 selectTerrainSeams([...expanded,...children.map(leaf),leaf(runway)],true);assert.equal(meshBytes,0);
 
+// A large cold partition goes through a real structuredClone transfer in
+// this mock; original immutable main arrays and ground restoration survive.
+seamWorkerFailed=false;resetSeamStreaming();cfg.quality=1;
+const parents=[],wide=[];
+for(let j=0;j<3;j++)for(let i=0;i<2;i++){
+ const x=(i-1)*1920,z=(j-1)*1920;parents.push(leaf(tile(x,z,1920,20)));
+ for(let b=0;b<2;b++)for(let a=0;a<2;a++)wide.push(leaf(tile(x+a*960,z+b*960,960,90+(a+b)%2,a*4+b*3)));
+}
+const bytes=wide.reduce((n,{m})=>n+m.baseVertices.byteLength+m.baseNormals.byteLength,0);
+assert.ok(bytes>=4*1048576&&bytes<8*1048576);
+const beforeTransfer=seamStats.sourceTransfers;
+selectTerrainSeams(parents,false);assert.ok(seamCovers(parents,wide));
+tick++;assert.equal(selectTerrainSeams(wide,false),parents);
+assert.equal(seamStats.sourceTransfers,beforeTransfer+1);assert.equal(transfers.at(-1).bytes,bytes);
+assert.equal(transfers.at(-1).count,wide.length*2);
+for(const {m} of wide){equalTyped(m.baseVertices,m.baseB.data);equalTyped(m.baseNormals,m.baseStyleB.data);}
+const large=activeWorkers.at(-1);large.pump();
+while(!seamReady(seamJob))flushSeamStages(beginStreamBatch(60));
+tick++;assert.equal(selectTerrainSeams(wide,false),wide);exact(wide);
+const reuse=wide.map(e=>({...e,mask:.5})); // same physical partition, no extra bytes.
+assert.equal(terrainSeamKey(reuse),terrainSeamKey(wide));
+selectTerrainSeams(wide,true);assert.equal(meshBytes,0);
+for(const {m} of wide){equalTyped(m.baseVertices,m.baseB.data);equalTyped(m.baseNormals,m.baseStyleB.data);}
+// Failure after transferring copies must still use intact main originals.
+seamWorkerFailed=false;resetSeamStreaming();selectTerrainSeams(parents,false);
+tick++;selectTerrainSeams(wide,false);assert.equal(seamStats.sourceTransfers,beforeTransfer+2);
+activeWorkers.at(-1).onerror();assert.ok(seamWorkerFailed);
+tick++;assert.equal(selectTerrainSeams(wide,false),wide);exact(wide);
+selectTerrainSeams(wide,true);assert.equal(meshBytes,0);
+for(const {m} of wide){equalTyped(m.baseVertices,m.baseB.data);equalTyped(m.baseNormals,m.baseStyleB.data);}
+seamWorkerFailed=false;cfg.quality=0;resetSeamStreaming();
+const transferBeforeCap=seamStats.sourceTransfers;
+assert.equal(requestSeamJob([...wide,...wide], 'over-cap'),false);
+assert.equal(seamStats.sourceTransfers,transferBeforeCap);assert.equal(seamWorker,null);
+console.log('Large seam source transfer:',{bytes,sourceTransfers:seamStats.sourceTransfers,sourceTransferBytes:seamStats.sourceTransferBytes,originalsIntact:true,capped:true});
 console.log('Async seam transaction: byte-identical geometry, '+changes+' changed meshes, '+stagingFrames+' staging frames, no partial installs; source reuse and fallback paths passed.');
 `,ctx);

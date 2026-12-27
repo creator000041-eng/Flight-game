@@ -2486,7 +2486,7 @@ const SEAM_CODE="// Stitch the *selected* quadtree leaves, not the requested til
 // valid partition while the new one is planned, built, and uploaded.
 // Never mix old/new edge versions in one rendered partition.
 let seamWorker=null,seamWorkerURL=null,seamWorkerFailed=false,seamKnown=new Set(),seamJob=null,seamSequence=0,seamCommitted=[];
-const seamStats={requested:0,committed:0,fallbacks:0,cancelled:0,staged:0,workerFailures:0,lastFailure:null};
+const seamStats={requested:0,committed:0,fallbacks:0,cancelled:0,staged:0,workerFailures:0,lastFailure:null,sourceTransfers:0,sourceTransferBytes:0};
 function seamFoot(m){return m.x0+','+m.z0+','+m.size;}
 function seamCovers(cover,wanted){
  const have=new Set(cover.filter(e=>e.mask>=0).map(e=>seamFoot(e.m)));
@@ -2542,29 +2542,51 @@ function ensureSeamWorker(){
   return true;
  }catch(e){failSeamWorker(e);return false;}
 }
+function seamSourceArray(view,transfer){
+ if(!view||!transfer)return view;
+ // Copy only this typed view, never transfer/detach the authoritative
+ // main-thread base array needed for fallback, terrain and collision.
+ const copy=view.slice();
+ transfer.push(copy.buffer);
+ return copy;
+}
 function requestSeamJob(leaves,key){
  if(seamJob)return false;
- const sourceBytes=leaves.reduce((n,{m})=>n+(m.baseVertices?.byteLength||0)+(m.baseNormals?.byteLength||0),0);
+ let sourceBytes=0,freshBytes=0;
+ for(const {m} of leaves){
+  const bytes=(m.baseVertices?.byteLength||0)+(m.baseNormals?.byteLength||0);
+  sourceBytes+=bytes;
+  if(!seamKnown.has(m.serial))freshBytes+=bytes;
+ }
  // A worker needs its own immutable copies; don't make a second unbounded
  // terrain cache on low-memory systems. Rare huge selections stay exact
  // through the existing synchronous path.
  if(sourceBytes>[8,16,24][cfg.quality]*1048576){resetSeamStreaming();return false;}
  if(!ensureSeamWorker())return false;
+ // Large cold batches spend measurable main-thread time inside structured
+ // clone. Copy the exact new source views once and transfer ownership.
+ // Small batches keep the original simpler clone path; copies are bounded
+ // by the same source cap and never retained in the main transaction.
+ const transfer=freshBytes>=4*1048576?[]:null;
  const id=++seamSequence,tiles=[],known=new Set(),byId=new Map();
- for(const {m,mask} of leaves){
-  const fresh=!seamKnown.has(m.serial);
-  known.add(m.serial);byId.set(m.serial,m);
-  const tile={serial:m.serial,overlay:mask<0,version:m.seamVersion||0};
-  if(fresh)tile.source={x0:m.x0,z0:m.z0,size:m.size,segments:m.segments,
-   runwayProtected:m.runwayProtected,water:!!m.water,baseVertices:m.baseVertices,baseNormals:m.baseNormals};
-  // A synchronous fallback has no worker version, but can still reuse
-  // an identical plan. Cloning is restricted to newly known/reset tiles.
-  if((fresh||!tile.version)&&m.seamPlan)tile.previousPlan=m.seamPlan;
-  tiles.push(tile);
- }
- seamJob={id,key,leaves:leaves.map(e=>({...e})),byId,waiting:true,started:performance.now(),stages:[],changes:null,index:0,cancelled:false};
- try{seamWorker.postMessage({id,tiles});seamKnown=known;seamStats.requested++;return true;}
- catch(e){failSeamWorker(e);return false;}
+ try{
+  for(const {m,mask} of leaves){
+   const fresh=!seamKnown.has(m.serial);
+   known.add(m.serial);byId.set(m.serial,m);
+   const tile={serial:m.serial,overlay:mask<0,version:m.seamVersion||0};
+   if(fresh)tile.source={x0:m.x0,z0:m.z0,size:m.size,segments:m.segments,
+    runwayProtected:m.runwayProtected,water:!!m.water,baseVertices:seamSourceArray(m.baseVertices,transfer),
+    baseNormals:seamSourceArray(m.baseNormals,transfer)};
+   // A synchronous fallback has no worker version, but can still reuse
+   // an identical plan. Cloning is restricted to newly known/reset tiles.
+   if((fresh||!tile.version)&&m.seamPlan)tile.previousPlan=m.seamPlan;
+   tiles.push(tile);
+  }
+  seamJob={id,key,leaves:leaves.map(e=>({...e})),byId,waiting:true,started:performance.now(),stages:[],changes:null,index:0,cancelled:false};
+  if(transfer){seamWorker.postMessage({id,tiles},transfer);seamStats.sourceTransfers++;seamStats.sourceTransferBytes+=freshBytes;}
+  else seamWorker.postMessage({id,tiles});
+  seamKnown=known;seamStats.requested++;return true;
+ }catch(e){failSeamWorker(e);return false;}
 }
 // Stage at most one changed mesh per call using the existing combined
 // terrain/scenery upload budget. Pure metadata/restores are inexpensive.
