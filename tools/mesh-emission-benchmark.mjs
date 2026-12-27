@@ -8,6 +8,7 @@ import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 const baseline=process.argv.find(a=>a.startsWith('--compare-base='))?.split('=')[1];
 const trailBase=process.argv.find(a=>a.startsWith('--compare-trail-base='))?.split('=')[1];
+const rampBase=process.argv.find(a=>a.startsWith('--compare-ramp-base='))?.split('=')[1];
 const read=(p,b)=>b?execFileSync('git',['show',b+':'+p],{encoding:'utf8',maxBuffer:10e6}):fs.readFileSync(p,'utf8');
 const worker=b=>JSON.parse(read('dist/game.js',b).split('\n').find(s=>s.startsWith('const WORKER_CODE=')).slice('const WORKER_CODE='.length,-1));
 const triSource=(p,b)=>{const s=read(p,b);return s.slice(s.indexOf('function tri('),s.indexOf(p.includes('vectors')?'function mesh(':'function meshHeight('));}
@@ -38,13 +39,22 @@ for(const [x,y,z,sx,h,sz,col,f,r] of [
  face(a,b,g,e,blocks.shade(col,f));face(b,c,h1,g,blocks.shade(col,r));face(c,d,j,h1,blocks.shade(col,.9));face(d,a,e,j,blocks.shade(col,.76));face(e,g,h1,j,col);
  blocks.block(actual,x,y,z,sx,h,sz,col,f,r);assert.deepEqual(actual,expected);
 }
-function makeContext(base){
+// Suppress only the exterior doorway strip on both sides of an intended
+// ramp update, retaining the original sill and every other emitter.
+function stripRamps(source){
+ const modern=source.indexOf(' // Exterior doorway ramp:');
+ const start=modern>=0?modern:source.indexOf(' quad([x-doorHalf,f,fz],[x+doorHalf,f,fz],[x+doorHalf,y,lip]');
+ const end=source.indexOf(' block(x,f+.002,z,2.35',start);
+ assert.ok(start>=0&&end>start,'ramp emitter anchors');
+ return source.slice(0,start)+source.slice(end);
+}
+function makeContext(base,withoutRamps=false){
  const vector=read('src/core/vectors.js',base),aircraft=read('src/render/aircraft.js',base),station=read('src/campaign/structures.js',base);
  const context=vm.createContext({console,performance,assert});
  vm.runInContext([
   worker(base),vector.slice(0,vector.indexOf('function mesh(')),vector.slice(vector.indexOf('function artMaterial(')),
   read('src/game/settlements.js',base),read('src/bike/equipment.js',base),read('src/world/landmark-sites.js',base),
-  read('src/world/landmarks.js',base),read('src/render/villages.js',base),aircraft.slice(0,aircraft.indexOf('function activeShipMesh(')),
+  read('src/world/landmarks.js',base),withoutRamps?stripRamps(read('src/render/villages.js',base)):read('src/render/villages.js',base),aircraft.slice(0,aircraft.indexOf('function activeShipMesh(')),
   read('src/game/diving.js',base),read('src/campaign/operations.js',base),read('src/campaign/sites.js',base),
   station.slice(0,station.indexOf('let personSite=')),
   `
@@ -99,7 +109,12 @@ if(old){
  const b=vm.runInContext('landmarkSamples()',old),a=vm.runInContext('landmarkSamples()',now);
  console.log('Exact landmark sample queries:',{before:b,after:a});
 }
-assert.equal(result.digest,'ac5aae473c01626d3429bc16edae52ec6d480b8a8fde071bbcde2ec8b6325c25');
+if(rampBase){
+ const a=hashGeometry(makeContext(null,true)),b=hashGeometry(makeContext(rampBase,true));
+ assert.deepEqual(a,b,'all non-ramp geometry exactly identical');
+ console.log('Exact non-ramp native geometry:',a);
+}
+assert.equal(result.digest,'c7821f02ea3e34c881a3880d1ab48288e5e1de998a9567cd3e94c01932cbc563');
 
 function measure(ctx,code='timed()'){const cpu=process.cpuUsage(),t=performance.now(),n=vm.runInContext(code,ctx),used=process.cpuUsage(cpu);return {wall:performance.now()-t,cpu:(used.user+used.system)/1000,n};}
 if(baseline){

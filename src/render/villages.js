@@ -296,14 +296,30 @@ if(grounded){
  block(x,beamY,beamZ,bw,.42,.36,timber);
  quad([x-bw,beamY,beamZ-.36],[x+bw,beamY,beamZ-.36],
       [x+bw,beamY,beamZ+.36],[x-bw,beamY,beamZ+.36],shade(timber,.68));
- const lip=fz-side*rampLength;
  quad([x-doorHalf,f,fz+side*.19],[x+doorHalf,f,fz+side*.19],
       [x+doorHalf,f,fz],[x-doorHalf,f,fz],trim);
- quad([x-doorHalf,f,fz],[x+doorHalf,f,fz],[x+doorHalf,y,lip],[x-doorHalf,y,lip],timber);
- for(let d of [-1,1]){
-  let edge=x+d*doorHalf;
-  tri(arr,[edge,f,fz],[edge,y,lip],[edge,y,fz],timber);
- }
+ // Exterior doorway ramp: exact same terrain-sampled surface as footGround.
+ // Include its height-dependent vertices in the existing partial footing
+ // patch, so streamed support changes never leave a floating old ramp.
+ footing(()=>{
+  const columns=[],grounds=[];
+  for(let i=0;i<=townRampColumns;i++){
+   const xx=x+townRampX(i),grade=[];
+   for(let j=0;j<=townRampRows;j++)grade.push(townRampGround(s,p,i,j,surface));
+   const nodes=[],lip=grade[townRampRows];
+   for(let j=0;j<=townRampRows;j++)nodes.push([xx,townRampNode(s,p,i,j,lip,surface,grade[j]),fz-side*townRampOut(j)]);
+   columns.push(nodes);grounds.push(grade);
+  }
+  for(let i=0;i<townRampColumns;i++)for(let j=0;j<townRampRows;j++)
+   quad(columns[i][j],columns[i+1][j],columns[i+1][j+1],columns[i][j+1],timber);
+  // Close the exposed sides down to local grade without lifting the path
+  // or changing its footprint.
+  for(const i of [0,townRampColumns])for(let j=0;j<townRampRows;j++){
+   const a=columns[i][j],b=columns[i][j+1];
+   const lower=(v,k)=>[v[0],Math.min(v[1],grounds[i][k]),v[2]];
+   quad(a,b,lower(b,j+1),lower(a,j),timber);
+  }
+ });
  block(x,f+.002,z,2.35,.012,2.12,artMaterial(36,[.78*(roof[0]-16),roof[1]*.78,roof[2]*.78]));
  block(l,f+2.82,z,.55,.1,1.79,timber);
  for(let i=-3;i<=3;i++)block(l,f+2.92,z+i*.39,.32,.38+.12*(i&1),.145,i%2?trim:roof);

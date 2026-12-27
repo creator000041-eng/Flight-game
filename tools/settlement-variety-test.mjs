@@ -6,13 +6,14 @@ const hashCode=read('src/world/biomes.js').split('function noise(')[0];
 const layout=read('src/world/settlements.js').split('function townSite(')[0];
 const tags=read('src/core/vectors.js').split('// Settlement surface materials:')[1];
 const renderer=read('src/render/villages.js').split('function townGroundKey(')[0];
+const ramp=read('src/game/settlements.js').split('// A doorway may overlap')[1].split('function houseAt(')[0];
 const props=read('src/game/settlements.js').split('// Small, deterministic street furniture')[1].split('function townObstacle(')[0];
 const context={};
-vm.runInNewContext(hashCode+'\n'+layout+'\n// Settlement surface materials:'+tags+'\n// Small, deterministic street furniture'+props+'\n'+renderer,context);
+vm.runInNewContext(hashCode+'\n'+layout+'\n// Settlement surface materials:'+tags+'\n// A doorway may overlap'+ramp+'\n// Small, deterministic street furniture'+props+'\n'+renderer,context);
 Object.assign(context,{
   region:()=>11,palettes:Array.from({length:104},()=>[.40,.46,.39]),geologyColor:(_k,c)=>c,
   ground:()=>100,walkGround:()=>100,houseFloor:(_s,p)=>p.floor+.24,
-  doorHalf:2.55,rampLength:2,deckRise:4.85,stairEnd:3.32,stairHalf:1.27,stairX:p=>p.sx-3.55,
+  clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lerp:(a,b,t)=>a+(b-a)*t,doorHalf:2.55,rampLength:2,deckRise:4.85,stairEnd:3.32,stairHalf:1.27,stairX:p=>p.sx-3.55,
   progress:{claimed:{},floodlights:false},workshop:()=>false,cacheSpot:()=>({x:-12,z:0,lift:0}),cacheBase:()=>100,
   tri:(arr,a,b,c,col)=>arr.push(...a,...col,...b,...col,...c,...col),mesh:arr=>({vertices:arr})
 });

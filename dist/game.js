@@ -3188,6 +3188,34 @@ function cacheDistance(t){
 }
 const doorHalf=2.55,rampLength=2;
 function houseFloor(t,p){return p.floor+.24;}
+// A doorway may overlap a station grade or an uneven streamed lot. The
+// ramp must meet that actual surface, not assume the ideal house pad.
+// Render and walking share the same fixed triangulated profile.
+const townRampColumns=6,townRampRows=4;
+function townRampX(i){return -doorHalf+2*doorHalf*i/townRampColumns;}
+function townRampOut(j){return rampLength*j/townRampRows;}
+function townRampGround(t,p,i,j,surface=walkGround){
+ return surface(t.x+p.x+townRampX(i),t.z+p.z-p.side*(p.sz+townRampOut(j)));
+}
+function townRampNode(t,p,i,j,lip,surface=walkGround,ground){
+ const floor=houseFloor(t,p),v=j/townRampRows;
+ if(j===0)return floor;
+ if(j===townRampRows)return lip;
+ // A small interior clearance follows the ground where a sloping lot
+ // would otherwise clip the ramp. Both ends retain their actual heights.
+ return Math.max(lerp(floor,lip,v),(ground===undefined?townRampGround(t,p,i,j,surface):ground)+.04*Math.sin(Math.PI*v));
+}
+function townRampHeight(t,p,dx,out,surface=walkGround){
+ let u=clamp((dx+doorHalf)/(2*doorHalf)*townRampColumns,0,townRampColumns),
+     v=clamp(out/rampLength*townRampRows,0,townRampRows);
+ const i=Math.min(townRampColumns-1,Math.floor(u)),j=Math.min(townRampRows-1,Math.floor(v));
+ u-=i;v-=j;
+ const left=townRampGround(t,p,i,townRampRows,surface),right=townRampGround(t,p,i+1,townRampRows,surface);
+ const a=townRampNode(t,p,i,j,left,surface),c=townRampNode(t,p,i+1,j+1,right,surface);
+ // Same A,B,C and A,C,D triangles as the visible ramp strips.
+ if(u>=v){const b=townRampNode(t,p,i+1,j,right,surface);return a+(b-a)*u+(c-b)*v;}
+ const d=townRampNode(t,p,i,j+1,left,surface);return a+(d-a)*v+(c-d)*u;
+}
 function houseAt(x,z){let t=townAt(x,z);if(!t)return null;for(let p of t.buildings)if(Math.abs(x-t.x-p.x)<p.sx-.28&&Math.abs(z-t.z-p.z)<p.sz-.28)return {t,p};return null;}
 function footGround(x,z){let t=townAt(x,z);
  if(t)for(let p of t.buildings){
@@ -3195,7 +3223,7 @@ function footGround(x,z){let t=townAt(x,z);
   if(dx>p.sx||dz>p.sz)continue;
   if(dz>=-p.sz)return deckHeight(t,p,x-t.x-p.x,dz,mode==="walk"&&Math.abs(pos[0]-t.x-p.x)<p.sx&&Math.abs(pos[2]-t.z-p.z)<p.sz?pos[1]-1.72-jumpHeight:-Infinity);
   let out=-dz-p.sz;
-  if(out<=rampLength&&dx<=doorHalf)return lerp(houseFloor(t,p),p.floor,out/rampLength);
+  if(out<=rampLength&&dx<=doorHalf)return townRampHeight(t,p,x-t.x-p.x,out);
  }
  return walkGround(x,z);}
 // Small, deterministic street furniture on the existing level house terraces.
@@ -3630,14 +3658,30 @@ if(grounded){
  block(x,beamY,beamZ,bw,.42,.36,timber);
  quad([x-bw,beamY,beamZ-.36],[x+bw,beamY,beamZ-.36],
       [x+bw,beamY,beamZ+.36],[x-bw,beamY,beamZ+.36],shade(timber,.68));
- const lip=fz-side*rampLength;
  quad([x-doorHalf,f,fz+side*.19],[x+doorHalf,f,fz+side*.19],
       [x+doorHalf,f,fz],[x-doorHalf,f,fz],trim);
- quad([x-doorHalf,f,fz],[x+doorHalf,f,fz],[x+doorHalf,y,lip],[x-doorHalf,y,lip],timber);
- for(let d of [-1,1]){
-  let edge=x+d*doorHalf;
-  tri(arr,[edge,f,fz],[edge,y,lip],[edge,y,fz],timber);
- }
+ // Exterior doorway ramp: exact same terrain-sampled surface as footGround.
+ // Include its height-dependent vertices in the existing partial footing
+ // patch, so streamed support changes never leave a floating old ramp.
+ footing(()=>{
+  const columns=[],grounds=[];
+  for(let i=0;i<=townRampColumns;i++){
+   const xx=x+townRampX(i),grade=[];
+   for(let j=0;j<=townRampRows;j++)grade.push(townRampGround(s,p,i,j,surface));
+   const nodes=[],lip=grade[townRampRows];
+   for(let j=0;j<=townRampRows;j++)nodes.push([xx,townRampNode(s,p,i,j,lip,surface,grade[j]),fz-side*townRampOut(j)]);
+   columns.push(nodes);grounds.push(grade);
+  }
+  for(let i=0;i<townRampColumns;i++)for(let j=0;j<townRampRows;j++)
+   quad(columns[i][j],columns[i+1][j],columns[i+1][j+1],columns[i][j+1],timber);
+  // Close the exposed sides down to local grade without lifting the path
+  // or changing its footprint.
+  for(const i of [0,townRampColumns])for(let j=0;j<townRampRows;j++){
+   const a=columns[i][j],b=columns[i][j+1];
+   const lower=(v,k)=>[v[0],Math.min(v[1],grounds[i][k]),v[2]];
+   quad(a,b,lower(b,j+1),lower(a,j),timber);
+  }
+ });
  block(x,f+.002,z,2.35,.012,2.12,artMaterial(36,[.78*(roof[0]-16),roof[1]*.78,roof[2]*.78]));
  block(l,f+2.82,z,.55,.1,1.79,timber);
  for(let i=-3;i<=3;i++)block(l,f+2.92,z+i*.39,.32,.38+.12*(i&1),.145,i%2?trim:roof);

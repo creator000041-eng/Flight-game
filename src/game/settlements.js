@@ -35,6 +35,34 @@ function cacheDistance(t){
 }
 const doorHalf=2.55,rampLength=2;
 function houseFloor(t,p){return p.floor+.24;}
+// A doorway may overlap a station grade or an uneven streamed lot. The
+// ramp must meet that actual surface, not assume the ideal house pad.
+// Render and walking share the same fixed triangulated profile.
+const townRampColumns=6,townRampRows=4;
+function townRampX(i){return -doorHalf+2*doorHalf*i/townRampColumns;}
+function townRampOut(j){return rampLength*j/townRampRows;}
+function townRampGround(t,p,i,j,surface=walkGround){
+ return surface(t.x+p.x+townRampX(i),t.z+p.z-p.side*(p.sz+townRampOut(j)));
+}
+function townRampNode(t,p,i,j,lip,surface=walkGround,ground){
+ const floor=houseFloor(t,p),v=j/townRampRows;
+ if(j===0)return floor;
+ if(j===townRampRows)return lip;
+ // A small interior clearance follows the ground where a sloping lot
+ // would otherwise clip the ramp. Both ends retain their actual heights.
+ return Math.max(lerp(floor,lip,v),(ground===undefined?townRampGround(t,p,i,j,surface):ground)+.04*Math.sin(Math.PI*v));
+}
+function townRampHeight(t,p,dx,out,surface=walkGround){
+ let u=clamp((dx+doorHalf)/(2*doorHalf)*townRampColumns,0,townRampColumns),
+     v=clamp(out/rampLength*townRampRows,0,townRampRows);
+ const i=Math.min(townRampColumns-1,Math.floor(u)),j=Math.min(townRampRows-1,Math.floor(v));
+ u-=i;v-=j;
+ const left=townRampGround(t,p,i,townRampRows,surface),right=townRampGround(t,p,i+1,townRampRows,surface);
+ const a=townRampNode(t,p,i,j,left,surface),c=townRampNode(t,p,i+1,j+1,right,surface);
+ // Same A,B,C and A,C,D triangles as the visible ramp strips.
+ if(u>=v){const b=townRampNode(t,p,i+1,j,right,surface);return a+(b-a)*u+(c-b)*v;}
+ const d=townRampNode(t,p,i,j+1,left,surface);return a+(d-a)*v+(c-d)*u;
+}
 function houseAt(x,z){let t=townAt(x,z);if(!t)return null;for(let p of t.buildings)if(Math.abs(x-t.x-p.x)<p.sx-.28&&Math.abs(z-t.z-p.z)<p.sz-.28)return {t,p};return null;}
 function footGround(x,z){let t=townAt(x,z);
  if(t)for(let p of t.buildings){
@@ -42,7 +70,7 @@ function footGround(x,z){let t=townAt(x,z);
   if(dx>p.sx||dz>p.sz)continue;
   if(dz>=-p.sz)return deckHeight(t,p,x-t.x-p.x,dz,mode==="walk"&&Math.abs(pos[0]-t.x-p.x)<p.sx&&Math.abs(pos[2]-t.z-p.z)<p.sz?pos[1]-1.72-jumpHeight:-Infinity);
   let out=-dz-p.sz;
-  if(out<=rampLength&&dx<=doorHalf)return lerp(houseFloor(t,p),p.floor,out/rampLength);
+  if(out<=rampLength&&dx<=doorHalf)return townRampHeight(t,p,x-t.x-p.x,out);
  }
  return walkGround(x,z);}
 // Small, deterministic street furniture on the existing level house terraces.
