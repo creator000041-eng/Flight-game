@@ -54,7 +54,7 @@ with sync_playwright() as pw:
       }
       const rp=program(...sources[2]);
       if(ext)program(...sources[3]);
-      const fs=sources[0][1],fn='uniform sampler2D terrainMaterials,objectMaterials;\\n'+fs.slice(fs.indexOf('float gh3'),fs.indexOf('float mist('));
+      const fs=sources[0][1],fn='uniform sampler2D terrainMaterials,objectMaterials,equipmentMaterials;\\n'+fs.slice(fs.indexOf('float gh3'),fs.indexOf('float mist('));
       const p=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
        'precision highp float;uniform vec2 q;uniform float cell,span,foot;'+fn+
        'void main(){gl_FragColor=vec4(tn(q,cell,span),terrainBand(cell,foot),0.,1.);}');

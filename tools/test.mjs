@@ -117,7 +117,7 @@ console.log('Distant tree silhouette and quality budget checks passed.')
 const vectorSource=readFileSync('src/core/vectors.js','utf8')
 const artContext={}
 runInNewContext(vectorSource.slice(vectorSource.indexOf('function artMaterial')),artContext)
-for(const id of [14,16,18,20,22,24,26]){
+for(const id of [14,16,18,20,22,24,26,30,32,34,36,38,40]){
  const c=artContext.artMaterial(id,[.53,.38,.21]);
  for(const gain of [.65,.8,1,1.6]){
   const shaded=artContext.artShade(c,gain)
@@ -531,6 +531,7 @@ await import('./weather-particles-test.mjs')
 await import('./lumen-art-test.mjs')
 
 await import('./fleet-test.mjs')
+await import('./equipment-materials-test.mjs')
 
 
 await import('./imported-models-test.mjs')

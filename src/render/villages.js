@@ -40,7 +40,7 @@ let color=walls[Math.floor(hash(s.i+p.index*113,s.j+97)*walls.length)];const pla
  const localPlaster=geologyColor(biome,plaster,.23);
  const localWall=s.id==='lumen'?(p.index%3===0?[.62,.56,.45]:[.55,.49,.39]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16);color=artMaterial(14,localWall.map((v,i)=>v*.68+architecture.wall[i]*.32));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),bottom=Math.min(base,p.floor)-3,top=y+h,wh=top-bottom,front=z-side*(sz-.19),back=z+side*(sz-.19);block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);let opening=doorHalf+.31,half=(sx-.38-opening)/2;
  for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
- block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,artMaterial(18,[.32,.29,.25]));block(x-sx+1.1,floor,z,.55,1.15,1.8,artMaterial(18,[.33,.25,.17]));block(x+sx-1.2,floor,z,.65,.72,1.25,artMaterial(18,[.38,.31,.23]));}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6];const timber=artMaterial(18,architecture.timber),trim=architecture.trim,windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
+ block(x,y+4.1,front,opening,top-y-4.1,.19,color);block(x,floor-.40,z,sx-.19,.40,sz-.19,artMaterial(18,[.32,.29,.25]));block(x-sx+1.1,floor,z,.55,1.15,1.8,artMaterial(18,[.33,.25,.17]));block(x+sx-1.2,floor,z,.65,.72,1.25,artMaterial(18,[.38,.31,.23]));}let top=y+h,A=[x-sx-.6,top,z-sz-.6],B=[x+sx+.6,top,z-sz-.6],C=[x+sx+.6,top,z+sz+.6],D=[x-sx-.6,top,z+sz+.6];const timber=artMaterial(18,architecture.timber),trim=artMaterial(18,architecture.trim),windowColor=artMaterial(24,p.index%2?[.91,4.,.36]:[.27,.44,.5]);
 if(p.roofKind===0){
  // A mix of broad side gables, cross-facing gables and asymmetric
  // saltbox rooflines. Every apex remains under the original roof envelope.
@@ -114,7 +114,7 @@ if(!grounded){
 block(x,top-.12,z,sx+.62,.12,sz+.62,shade(roof,.74));
 if(p.trimType!==2){
  const cap=p.roofKind===2?(architecture.type===1||architecture.type===3?2.6:1.68):4.12;
- block(x+sx*.65,top+.01,z+side*1.6,.59,cap,.54,[.38,.32,.28]);
+ block(x+sx*.65,top+.01,z+side*1.6,.59,cap,.54,artMaterial(26,[.38,.32,.28]));
  block(x+sx*.65,top+cap,z+side*1.6,.76,.3,.68,timber);
 }
 if(grounded&&p.storeys===2){
@@ -157,7 +157,7 @@ if(grounded&&p.storeys===2){
  for(let k=-3;k<=3;k++)block(desk,deck+1.011,z+k*.15,.3,.01,.013,accent);
  block(desk,deck+.98,z+1.36,.046,.6,.046,timber);
  block(desk,deck+1.56,z+1.36,.25,.33,.25,[1,.74,.39]);
- block(x-1,deck+.007,z,2.49,.014,2.08,shade(roof,.8));
+ block(x-1,deck+.007,z,2.49,.014,2.08,artMaterial(36,[.75*(roof[0]-16),roof[1]*.8,roof[2]*.8]));
  for(let d of [-1,1]){
   block(x-1,deck+.022,z+d*1.87,2.42,.008,.052,trim);
   const back=z+side*(sz-.405);
@@ -176,7 +176,7 @@ if(grounded&&p.trimType!==0){
 // Local joinery, window recesses and wall furnishings stay inside the
 // existing collision envelope. Long walls are divided into framed bays.
 if(grounded){
- const glow=p.trimType===1?[.98,.705,.373]:[.45,.614,.66],edge=[.385,.28,.192];
+ const glow=p.trimType===1?[.98,.705,.373]:[.45,.614,.66],edge=artMaterial(18,[.385,.28,.192]);
  const back=z+side*(sz+.049),inner=z+side*(sz-.414),frontIn=z-side*(sz-.418);
  const floor=houseFloor(s,p);
  for(let d of [-1,1]){
@@ -273,14 +273,14 @@ if(grounded){
   let edge=x+d*doorHalf;
   tri(arr,[edge,f,fz],[edge,y,lip],[edge,y,fz],timber);
  }
- block(x,f+.002,z,2.35,.012,2.12,shade(roof,.78));
+ block(x,f+.002,z,2.35,.012,2.12,artMaterial(36,[.78*(roof[0]-16),roof[1]*.78,roof[2]*.78]));
  block(l,f+2.82,z,.55,.1,1.79,timber);
  for(let i=-3;i<=3;i++)block(l,f+2.92,z+i*.39,.32,.38+.12*(i&1),.145,i%2?trim:roof);
  block(r,f+.72,z+1,.5,.18,.19,trim);
  for(let i=-2;i<=2;i++)block(x+i*.6,f+2.1,z+side*(sz-.42),.28,.8+.32*(i===0),.05,i%2?trim:roof);
  for(let j=1;j<sz*2-1;j++)block(x,f+.001,z-sz+j,sx-.4,.002,.014,timber);
  // Recessed upper storey, shutters, copper eaves, lintel light.
- const depth=fz-side*.04,copper=[.79,.45,.215],pane=[.97,.727,.385];
+ const depth=fz-side*.04,copper=artMaterial(30,[.79,.45,.215]),pane=[.97,.727,.385];
  block(x,y+4.45,depth,sx+.15,.24,.18,timber);
  block(x,y+4.26,depth,doorHalf+.79,.18,1.02,roof);
  block(x,y+3.92,depth-side*.4,.53,.21,.07,pane);
@@ -311,7 +311,7 @@ if(grounded){
 // collision. Far meshes preserve silhouettes with a bounded number of faces.
 for(const q of townOutdoorProps(s)){
  const {x,z,side,sx,sz}=q,y=at(x,z),a=townArchitecture(s,s.buildings[q.lot]);
- const wood=artMaterial(18,a.timber),cap=a.trim,metal=[.22,.27,.27],stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
+ const wood=artMaterial(18,a.timber),cap=artMaterial(18,a.trim),metal=artMaterial(30,[.22,.27,.27]),stone=artMaterial(20,geologyColor(biome,[.45,.43,.37],.45));
  const put=(dx,b,dz,w,h,d,col)=>block(x+dx,y+b,z+dz,w,h,d,col);
  if(q.kind==='bench'){
   put(0,.46,0,sx,.13,sz,wood);
@@ -349,7 +349,7 @@ if(workshop(s)){
 }
 if(s.id==='lumen'){
  // Radial apron and stone footpath on the level part of the shelf.
- const slate=artMaterial(20,[.22,.30,.31]),rim=[.54,.60,.54],paint=[.97,.68,.29];
+ const slate=artMaterial(20,[.22,.30,.31]),rim=artMaterial(26,[.54,.60,.54]),paint=[.97,.68,.29];
  const pt=(r,a)=>[-50+r*Math.cos(a),202.058,r*Math.sin(a)];
  for(let n=0;n<40;n++){
   const a=n*Math.PI/20,b=(n+1)*Math.PI/20;
@@ -372,7 +372,7 @@ if(s.id==='lumen'){
  }
 }
 let my=at(21,0);
- const ink=[.11,.21,.235],sun=[1.,.51,.145],milk=[.91,.87,.76];
+ const ink=artMaterial(30,[.11,.21,.235]),sun=[1.,.51,.145],milk=artMaterial(32,[.91,.87,.76]);
  block(21,my-2,0,1.85,5,1.85,ink);
  block(21,my+3,0,1.22,16,1.22,milk);
  for(let i=0;i<4;i++)block(21,my+5+i*3.7,0,1.27,.53,1.27,ink);
@@ -402,12 +402,12 @@ let my=at(21,0);
  }
  
 for(let d of [-1,1]){
- block(cx+d*.41,y+.02,cz,.045,.75,.49,[.47,.48,.44]);
+ block(cx+d*.41,y+.02,cz,.045,.75,.49,artMaterial(30,[.47,.48,.44]));
  block(cx,y+.29,cz+d*.45,.19,.16,.025,color);
- block(cx+d*.24,y+.755,cz,.07,.105,.045,[.12,.15,.16]);
+ block(cx+d*.24,y+.755,cz,.07,.105,.045,artMaterial(30,[.12,.15,.16]));
 }
-block(cx,y+.83,cz,.3,.055,.045,[.25,.27,.26]);
-block(cx,y,cz,.60,.62,.43,[.19,.23,.24]);block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
+block(cx,y+.83,cz,.3,.055,.045,artMaterial(30,[.25,.27,.26]));
+block(cx,y,cz,.60,.62,.43,artMaterial(32,[.19,.23,.24]));block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
 let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;return m;}
 function townGroundKey(s){let m=groundLeaves.get(Math.floor(s.x/60)+','+Math.floor(s.z/60)+',60');return m?'fine'+m.segments:'coarse';}
 // Broad continuous ribbons over the spillway, with shared vertices and a

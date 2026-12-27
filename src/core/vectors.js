@@ -2,9 +2,13 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 
 // Settlement surface materials: 14 plaster, 16 roofing, 18 boards,
  // 20 packed gravel, 22 asphalt, 24 glazing, 26 carved landmark stone.
+ // 28 is reserved for imported UVs; 30 metal, 32 paint, 34 rubber,
+ // 36 fabric, 38 fur/feathers, 40 scales and shell.
 function artMaterial(kind,color){return [kind+Math.max(0,Math.min(.999,color[0])),color[1],color[2]];}
-function artShade(color,f){
- const tag=color[0]>=14&&color[0]<28?2*Math.floor(color[0]/2):0;
- if(!tag)return color.map(v=>v*f);
- return artMaterial(tag,[(color[0]-tag)*f,color[1]*f,color[2]*f]);
+function artTagOf(color){const r=color[0];return (r>=14&&r<28||r>=30&&r<42)?2*Math.floor(r/2):0;}
+function artTint(color,r,g,b){
+ const tag=artTagOf(color);
+ if(!tag)return [color[0]*r,color[1]*g,color[2]*b];
+ return artMaterial(tag,[(color[0]-tag)*r,color[1]*g,color[2]*b]);
 }
+function artShade(color,f){return artTint(color,f,f,f);}

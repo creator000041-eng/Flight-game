@@ -83,11 +83,13 @@ runInNewContext([
     const a=partGeometry(id),b=partGeometry(id);
     assert.ok(a.length>0&&a.length%18===0&&a.every(Number.isFinite),id);
     assert.deepEqual(a,b,id);assert.ok(a.length/18<2500,id+' triangle budget');
+    if(['radio','battery','kit','motor','recorder','scope','shutter','flag','salvage'].includes(id))assert.ok(a.some((v,i)=>i%6===3&&v>=30&&v<38),id+' equipment materials');
   }
   for(const load of ['Medicine','Beacon','River charts','Motor']){
     const a=freightGeometry(load);
     assert.ok(a.length>0&&a.length%18===0&&a.every(Number.isFinite)&&a.length/18<400,load);
     assert.deepEqual(a,freightGeometry(load));
+    assert.ok(a.some((v,i)=>i%6===3&&v>=32&&v<33),load+' painted equipment material');
   }
   assert.notDeepEqual(freightGeometry('Medicine'),freightGeometry('Beacon'));
   assert.notDeepEqual(partGeometry('radio'),partGeometry('battery'));

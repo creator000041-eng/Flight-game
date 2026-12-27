@@ -19,12 +19,21 @@ function pastStep(index,step){
 function siteBox(s,x,y,z,w,h,d,color,options={}){
  (s.features??=[]).push({x,y,z,w,h,d,color,...options});
 }
+function siteFeatureMaterial(b){
+ const c=b.color;
+ if(artTagOf(c))return c;
+ if(c===siteStone)return artMaterial(26,c);
+ if(c===siteWood)return artMaterial(18,c);
+ if(c===siteDark)return artMaterial(30,c);
+ if(c===siteGreen||b.hide&&!b.trim&&c!==siteGold)return artMaterial(32,c);
+ return c; // Preserve small indicator markers and explicitly assigned tags.
+}
 function drawFeatures(s,box,detail,submerged){
  const state=siteState(s);
  for(const b of s.features){
   if(b.hide&&(b.wet||s===stations.vault))continue; // Draw movable parts separately.
   if(!!b.wet!==submerged||(b.hide&state)||b.trim&&!detail)continue;
-  box(b.x,b.y,b.z,b.w,b.h,b.d,b.color===siteStone?artMaterial(26,b.color):b.color===siteWood?artMaterial(18,b.color):b.color);
+  box(b.x,b.y,b.z,b.w,b.h,b.d,siteFeatureMaterial(b));
  }
 }
 function featureHit(s,x,z,bottom,pad,swimming=false){
@@ -147,9 +156,9 @@ function drawBalloon(camera){
  if(!sondeMesh){
   const arr=[],{column,block}=geometryBuilder(arr);
   const radii=[1,5,8,9,8.5,6.5,0];
-  for(let i=0;i<6;i++)column(0,-11+i*3.5,0,radii[i],3.5,radii[i+1],i%2?siteSnow:siteGold,14);
-  column(0,-17,0,.15,6,.15,siteDark);
-  block(0,-19,0,1.15,2,1.15,siteGreen);
+  for(let i=0;i<6;i++)column(0,-11+i*3.5,0,radii[i],3.5,radii[i+1],artMaterial(36,i%2?siteSnow:siteGold),14);
+  column(0,-17,0,.15,6,.15,artMaterial(30,siteDark));
+  block(0,-19,0,1.15,2,1.15,artMaterial(32,siteGreen));
   sondeMesh=mesh(arr);
  }
  gl.uniform3fv(u.shipR,[1,0,0]);gl.uniform3fv(u.shipU,[0,1,0]);gl.uniform3fv(u.shipF,[0,0,1]);
@@ -228,7 +237,7 @@ fieldLandmarks();
 // Telescope barrel and brass fittings share a tilted axis. A wide iron
 // collar supports the eyepiece, with the objective pointing uphill.
 function fieldTelescope(box,pole,quad,y,detail){
- const brass=[.84,.53,.18],blue=[.07,.23,.27],rim=[.52,.33,.12];
+ const brass=artMaterial(30,[.84,.53,.18]),blue=artMaterial(32,[.07,.23,.27]),rim=artMaterial(30,[.52,.33,.12]);
  pole(0,-.2,-33,2.95,.6,siteDark,2.7);
  pole(0,.4,-33,1.9,.26,brass,1.65);
  pole(0,.65,-33,1.45,1.5,blue,.76);
@@ -242,7 +251,7 @@ function fieldTelescope(box,pole,quad,y,detail){
  else scopeTube(quad,y,-33,10);
 }
 function scopeTube(quad,y,z,n){
- const brass=[.84,.53,.18],blue=[.07,.23,.27],rim=[.52,.33,.12];
+ const brass=artMaterial(30,[.84,.53,.18]),blue=artMaterial(32,[.07,.23,.27]),rim=artMaterial(30,[.52,.33,.12]);
  function end(t,r,j){
   const a=2*Math.PI*j/n,u=Math.sin(a)*r;
   return [Math.cos(a)*r,y+3.55+.6*t+.8*u,z-.8*t+.6*u];
@@ -250,12 +259,12 @@ function scopeTube(quad,y,z,n){
  function band(t,v,r,q,color){
   for(let j=0;j<n;j++){
    const f=.73+.27*Math.sin(Math.PI*(j+.5)/n);
-   quad(end(t,r,j),end(t,r,j+1),end(v,q,j+1),end(v,q,j),color.map(c=>c*f));
+   quad(end(t,r,j),end(t,r,j+1),end(v,q,j+1),end(v,q,j),artShade(color,f));
   }
  }
- band(-3,-2,.25,.25,siteDark);
+ band(-3,-2,.25,.25,artMaterial(30,siteDark));
  band(-3,-3,.25,0,brass);
- band(-3.01,-3.01,.17,0,[.06,.14,.18]);
+ band(-3.01,-3.01,.17,0,artMaterial(24,[.06,.14,.18]));
  band(-2,-1.4,.25,.77,brass);
  band(-1.4,2.8,.77,1.06,blue);
  for(const t of [-1.4,-1.15,.28,.6,2.53]){
@@ -266,7 +275,7 @@ function scopeTube(quad,y,z,n){
  }
  band(2.8,3.18,1.12,1.12,brass);
  band(3.18,3.18,1.12,.95,rim);
- band(3.16,3.16,.96,0,[.2,.57,.63]);
+ band(3.16,3.16,.96,0,artMaterial(24,[.2,.57,.63]));
 }
 function drawScopeBase(box){
  for(let j=0;j<24;j++){

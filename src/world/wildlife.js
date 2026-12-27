@@ -9,6 +9,14 @@ if(!short)for(let d of [-1,1])for(let frontLeg of [-1,1]){let x=d*rx*.65,z=front
 else for(let d of [-1,1])for(let sign of [-1,1])ell(d*rx,bodyY*.6,sign*rz*.55,rx*.48,.07,rz*.26,co,6,3);
 if(['deer','elk','goat','ibex','yak','bison'].includes(kind)){for(let d of [-1,1]){let h=kind==='elk'?.65:kind==='ibex'?.56:.30;limb(d*head*.56,headY+head*.58,front,d*(head*.95),headY+h,front-head*.22,head*.19,[.65,.60,.46]);if(kind==='elk'||kind==='deer')limb(d*head*.8,headY+h*.65,front,d*head*1.7,headY+h*.87,front+head*.4,head*.10,[.65,.60,.46]);}}
 if(kind==='elephant'){limb(0,headY-head*.26,front+head,0,bodyY-.40,front+head*1.42,.24,co);for(let d of [-1,1]){ell(d*head*.84,headY,front,.20,.60,.52,co.map(v=>v*.90));limb(d*.36,headY-.31,front+.36,d*.42,headY-.53,front+1.15,.08,[.83,.81,.69]);}}if(kind==='fox'||kind==='wolf')ell(0,bodyY-.1,-rz-.24,rx*.62,ry*.55,rz*.62,co);else if(!short)limb(0,bodyY,-rz*.84,0,bodyY-ry*.5,-rz*1.22,Math.max(.025,rx*.08),hoof);}}
+// Preserve the authored body colors; fine local-space organic detail follows
+// rigid wildlife transforms. Eyes, beaks and tiny highlight markings stay clean.
+const material=kind==='fish'||kind==='ray'||kind==='turtle'?40:38;
+for(let i=0;i<a.length;i+=18){
+ const c=a.slice(i+3,i+6);
+ if(Math.max(...c)<.09||c[0]===.75&&c[1]===.48&&c[2]===.13)continue;
+ for(let k=0;k<3;k++)a[i+6*k+3]=artMaterial(material,a.slice(i+6*k+3,i+6*k+6))[0];
+}
 let meshObj=mesh(a);creatureMeshes.set(key,meshObj);return meshObj;}
 function drawCreature(kind,step,x,y,z,angle){
  if(photo&&shot)frameAnimal(kind,x,y,z);

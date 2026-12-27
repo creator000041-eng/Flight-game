@@ -51,7 +51,7 @@ function fieldPart(camera,id,p,turn=0,tilt=0,size=1,spin=0){
 }
 function partGeometry(id){
  const arr=[],{block:B,column:C,quad}=geometryBuilder(arr);
- const ink=siteDark,gold=siteGold,white=siteSnow,teal=siteGreen,red=[.87,.22,.07],paper=[.92,.81,.57];
+ const ink=artMaterial(30,siteDark),gold=artMaterial(30,siteGold),white=siteSnow,teal=artMaterial(32,siteGreen),red=artMaterial(32,[.87,.22,.07]),paper=[.92,.81,.57];
  switch(id){
  case 'scope':scopeTube(quad,-3.55,0,20);break;
  case 'shutter':
@@ -61,7 +61,7 @@ function partGeometry(id){
  case 'salvage':{
   const s=stations.bay,base=salvagePoint(s,0)[1];
   for(const b of s.features)if(b.wet&&b.hide===1)
-   B(b.x,b.y+s.y-base,b.z-170,b.w,b.h,b.d,b.color);
+   B(b.x,b.y+s.y-base,b.z-170,b.w,b.h,b.d,siteFeatureMaterial(b));
   break;
  }
  case 'lever':
@@ -87,7 +87,7 @@ function partGeometry(id){
   for(const k of [-1,1])B(k*.45,0,-.51,.075,.018,.045,white);
   break;
  case 'glass':
-  C(0,0,0,.33,.11,.33,gold,20);C(0,.11,0,.29,.12,.21,[.16,.62,.72],20);
+  C(0,0,0,.33,.11,.33,gold,20);C(0,.11,0,.29,.12,.21,artMaterial(24,[.16,.62,.72]),20);
   C(.1,.23,.07,.055,.01,.045,white,10);break;
  case 'motor':
   C(0,0,0,.26,.53,.26,teal,12);
@@ -95,7 +95,7 @@ function partGeometry(id){
   C(0,.53,0,.08,.2,.08,gold);break;
  case 'radio':case 'battery':case 'kit':
   const shell=id==='kit'?[.76,.21,.14]:id==='battery'?[.57,.44,.22]:[.18,.36,.38];
-  B(0,0,0,.39,.51,.22,artMaterial(16,shell));
+  B(0,0,0,.39,.51,.22,artMaterial(32,shell));
   for(const k of [-1,1]){
    B(k*.352,0,0,.036,.51,.23,ink);
    B(0,.055,k*.223,.345,.045,.012,ink);
@@ -125,7 +125,7 @@ function partGeometry(id){
   }
   break;
  case 'flag':
-  B(.45,0,0,.45,.42,.028,red);B(.21,0,0,.09,.425,.032,white);
+  B(.45,0,0,.45,.42,.028,artMaterial(36,[.87,.22,.07]));B(.21,0,0,.09,.425,.032,artMaterial(36,white));
   B(.88,.1,0,.16,.23,.025,gold);break;
  case 'dish':
   for(let k=-4;k<=4;k++)B(k*1.2,.1*k*k,0,.6,.27,3-.12*k*k,k%2?white:teal);
@@ -134,7 +134,7 @@ function partGeometry(id){
   C(0,0,0,.34,.13,.32,ink);C(0,.13,0,.23,.38,.23,red);
   C(0,.51,0,.23,.16,.16,gold);C(0,.67,0,.18,.05,.18,ink);break;
  case 'recorder':
-  B(0,0,0,.48,.44,.27,artMaterial(16,[.22,.41,.40]));B(0,.02,-.27,.44,.39,.022,ink);
+  B(0,0,0,.48,.44,.27,artMaterial(32,[.22,.41,.40]));B(0,.02,-.27,.44,.39,.022,ink);
   for(const k of [-1,1]){B(k*.43,.015,0,.045,.42,.28,gold);B(k*.18,.435,0,.065,.043,.11,ink);}
   B(0,.235,-.295,.37,.145,.014,[.18,.37,.35]);
   for(let i=-5;i<=5;i++)B(i*.061,.255,-.312,.012,.025+.065*Math.abs(Math.sin(i*2.1)),.011,white);

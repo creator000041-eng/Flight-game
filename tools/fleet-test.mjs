@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const source=readFileSync('src/render/aircraft.js','utf8');
-const vectorSource=readFileSync('src/core/vectors.js','utf8').split('function mesh')[0];
+const fullVectorSource=readFileSync('src/core/vectors.js','utf8');
+const vectorSource=fullVectorSource.split('function mesh')[0]+fullVectorSource.slice(fullVectorSource.indexOf('function artMaterial'));
 const lights=readFileSync('src/render/lights.js','utf8');
 const keys=['stock','summit','oasis','cliff','water','mesa'];
 runInNewContext(vectorSource+'\n'+source.slice(0,source.indexOf('function activeShipMesh'))+'\n'+lights+`

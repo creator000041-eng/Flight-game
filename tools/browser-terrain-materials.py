@@ -5,7 +5,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 source = Path('src/render/webgl.js').read_text()
-helpers = source[source.index('vec4 terrainPhotoWeights'):source.index('// Surface gradient in world space:')]
+helpers = source[source.index('vec4 terrainPhotoWeights'):source.index('// Equipment material functions.')]
 data = re.search(r'"([A-Za-z0-9+/=]+)"',Path('src/render/terrain-materials-data.js').read_text()).group(1)
 image = Image.open(io.BytesIO(base64.b64decode(data)))
 assert image.size == (256,256) and image.mode == 'RGBA'

@@ -7,6 +7,8 @@
     "render/terrain-materials-texture",
     "render/object-materials-data",
     "render/object-materials-texture",
+    "render/equipment-materials-data",
+    "render/equipment-materials-texture",
     "render/sky",
     "core/controls",
     "world/biomes",

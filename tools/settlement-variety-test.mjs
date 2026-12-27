@@ -43,6 +43,8 @@ for(const [i,j] of [[0,0],[1,2],[-5,5],[7,-3],[-2,-7],[12,5],[3,3],[9,-8],[11,7]
   const built=context.townGeometry(town,grounded),again=context.townGeometry(town,grounded);
   assert.ok(built.vertices.length>0&&built.vertices.length%18===0&&built.vertices.every(Number.isFinite));
   assert.deepEqual(built.vertices,again.vertices);
+  assert.ok(built.vertices.some((r,i)=>i%6===3&&r>=30&&r<33),'textured mast / street furniture');
+  if(grounded)assert.ok(built.vertices.some((r,i)=>i%6===3&&r>=36&&r<37),'woven rugs');
   assert.equal(built.x0,town.x);assert.equal(built.z0,town.z);
   const count=built.vertices.length/18/town.buildings.length;
   if(grounded)maxGround=Math.max(maxGround,count);else maxFlight=Math.max(maxFlight,count);

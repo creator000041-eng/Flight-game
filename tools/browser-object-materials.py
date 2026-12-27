@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
 source=Path('src/render/webgl.js').read_text()
-helpers=source[source.index('vec4 terrainPhotoWeights'):source.index('// Surface gradient in world space:')]
+helpers=source[source.index('vec4 terrainPhotoWeights'):source.index('// Equipment material functions.')]
 def bank(name):
  data=re.search(r'"([A-Za-z0-9+/=]+)"',Path(f'src/render/{name}-materials-data.js').read_text()).group(1)
  im=Image.open(io.BytesIO(base64.b64decode(data)))

@@ -64,30 +64,32 @@ function buildRelicShip(k){
  const scale=(c,v)=>c.map(x=>x*v);
  const blend=(c,d,t)=>c.map((x,i)=>x+(d[i]-x)*t);
  const shade=(c,n)=>scale(c,.57+.43*Math.max(0,dot(n,light))+.085*Math.max(0,-n[1]));
- function face(p,q,r,c,normal){
+ const finish=(c,tag)=>tag&&c[1]<=1&&c[2]<=1.35?artMaterial(tag,c):c;
+ function face(p,q,r,c,normal,tag=32){
   const raw=cross(sub(q,p),sub(r,p));if(Math.hypot(...raw)<1e-7)return;
   const n=normal||norm(raw);
-  tri(a,p,q,r,shade(c,n));
+  tri(a,p,q,r,finish(shade(c,n),tag));
  }
- function quad(p,q,r,t,c,normal){face(p,q,r,c,normal);face(p,r,t,c,normal);}
+ function quad(p,q,r,t,c,normal,tag=32){face(p,q,r,c,normal,tag);face(p,r,t,c,normal,tag);}
  function smoothQuad(p,q,r,t,colors){
   for(const i of [0,1,2,0,2,3])a.push(...[p,q,r,t][i],...colors[i]);
  }
  // Elliptical longitudinal lofts. Smooth colour gradients follow the radial
  // surface rather than diagonally shading each triangle as a separate panel.
- function loft(x,rings,n,material,cap=true){
+ function loft(x,rings,n,material,cap=true,tag=32){
   const points=rings.map(([z,y,rx,ry])=>Array.from({length:n},(_,i)=>[x+rx*Math.cos(i*2*Math.PI/n),y+ry*Math.sin(i*2*Math.PI/n),z]));
   for(let j=0;j<rings.length-1;j++)for(let i=0;i<n;i++){
    const l=(i+1)%n,t=(i+.5)*2*Math.PI/n,c=material(j,t);
    const sw=(rings[j+1][0]-rings[j][0]),rx=(rings[j][2]+rings[j+1][2])*.5,ry=(rings[j][3]+rings[j+1][3])*.5;
    const nrm=i=>{const w=i*2*Math.PI/n;return norm([Math.cos(w)*ry,Math.sin(w)*rx,((rings[j][2]-rings[j+1][2])*ry*Math.cos(w)**2+(rings[j][3]-rings[j+1][3])*rx*Math.sin(w)**2)/sw]);};
    const emissive=c[1]>1&&c[2]>1.35;
-   const c0=emissive?c:shade(c,nrm(i)),c1=emissive?c:shade(c,nrm(l));
+   const id=typeof tag==="function"?tag(j,t):tag;
+   const c0=emissive?c:finish(shade(c,nrm(i)),id),c1=emissive?c:finish(shade(c,nrm(l)),id);
    smoothQuad(points[j][i],points[j][l],points[j+1][l],points[j+1][i],[c0,c1,c1,c0]);
   }
   if(cap)for(const j of [0,rings.length-1])for(let i=0;i<n;i++){
-   const c=material(j===0?0:j-1,(i+.5)*2*Math.PI/n);
-   face(points[j][i],points[j][(i+1)%n],[x,rings[j][1],rings[j][0]],c,[0,0,j===0?1:-1]);
+   const row=j===0?0:j-1,t=(i+.5)*2*Math.PI/n,c=material(row,t);
+   face(points[j][i],points[j][(i+1)%n],[x,rings[j][1],rings[j][0]],c,[0,0,j===0?1:-1],typeof tag==="function"?tag(row,t):tag);
   }
  }
  // Body: belly protection, a nose stripe and a dark rear service collar.
@@ -106,7 +108,7 @@ function buildRelicShip(k){
   if(j===0||j===3||j===canopy.length-2||Math.sin(t)<.10)return trim;
   const h=Math.max(0,Math.sin(t));
   return blend(glass,[.42,.58,.63],h*h*.57);
- });
+ },true,(j,t)=>j===0||j===3||j===canopy.length-2||Math.sin(t)<.10?30:24);
  // Sculpted wing sections with a curved leading edge and a tapered
  // trailing edge. Section colour breaks also define the control surfaces.
  const chord=[0,.065,.20,.48,.73,.76,.93,1];
@@ -145,13 +147,13 @@ function buildRelicShip(k){
  function engine({x,y,r:R,front,back}){
   const n=R<.8?12:18,ring=(z,rx,ry)=>[z,y,rx*R,ry*R],z=t=>front+(back-front)*t;
   const rings=[ring(front,.70,.58),ring(z(.025),.80,.69),ring(z(.14),.97,.82),ring(z(.43),1,.85),ring(z(.77),1.02,.86),ring(z(.88),.98,.82),ring(z(.96),.88,.7),ring(back,.80,.63)];
-  loft(x,rings,n,(j,t)=>j===0||j===6?titanium:j>=4?trim:Math.sin(t)>.45?blend(paint,trim,.23):trim,false);
+  loft(x,rings,n,(j,t)=>j===0||j===6?titanium:j>=4?trim:Math.sin(t)>.45?blend(paint,trim,.23):trim,false,30);
   // Front inset, dark center and bevel. No capped glowing front disks.
-  loft(x,[ring(front,.70,.58),ring(z(.025),.54,.44),ring(z(.075),.42,.33)],n,j=>j===0?titanium:cavity,false);
-  loft(x,[ring(z(.075),.42,.33),ring(z(.077),.02,.02)],n,()=>cavity,false);
+  loft(x,[ring(front,.70,.58),ring(z(.025),.54,.44),ring(z(.075),.42,.33)],n,j=>j===0?titanium:cavity,false,30);
+  loft(x,[ring(z(.075),.42,.33),ring(z(.077),.02,.02)],n,()=>cavity,false,30);
   // A short stepped metallic exhaust rather than a solid cyan tube.
-  loft(x,[ring(back,.80,.63),ring(back-.012,.64,.48),ring(z(.955),.51,.37),ring(z(.94),.38,.27)],n,j=>j===0?titanium:j===1?cavity:cool,false);
-  loft(x,[ring(z(.94),.38,.27),ring(z(.938),.035,.035)],n,()=>[.68,1.28,1.60],false);
+  loft(x,[ring(back,.80,.63),ring(back-.012,.64,.48),ring(z(.955),.51,.37),ring(z(.94),.38,.27)],n,j=>j===0?titanium:j===1?cavity:cool,false,30);
+  loft(x,[ring(z(.94),.38,.27),ring(z(.938),.035,.035)],n,()=>[.68,1.28,1.60],false,30);
  }
  // Keep the shared landing struts connected under the sculpted wing roots,
  // and put small coloured navigation lamps on the actual wing tips.
@@ -161,15 +163,15 @@ function buildRelicShip(k){
   fin(side);
   loft(side*2.3,[[-2.05,-.035,.10,.08],[-3.2,-.11,.45,.29],[-4.6,-.16,.46,.30],[-5.55,-.03,.15,.15]],10,j=>j===1?trim:blend(paint,trim,.4));
   const [x,lead,trail,y]=s.wing.at(-1),center=(lead+trail)*.5,lamp=side<0?[.86,.13,.085]:[.10,.78,.36];
-  loft(side*(x-.09),[[center+.30,y,.025,.025],[center+.18,y,.135,.095],[center-.14,y,.135,.095],[center-.30,y,.02,.02]],8,j=>j===1?lamp:trim);
+  loft(side*(x-.09),[[center+.30,y,.025,.025],[center+.18,y,.135,.095],[center-.14,y,.135,.095],[center-.30,y,.02,.02]],8,j=>j===1?lamp:trim,true,0);
  }
  // Downward hover emitters match the landing plume origins on every skin.
  for(const x of [-.82,.82])for(const z of [-2.5,-5.1]){
   const ring=(radius,y,i)=>[x+radius*Math.cos(i*Math.PI/6),y,z+radius*Math.sin(i*Math.PI/6)];
   for(let i=0;i<12;i++){
-   quad(ring(.38,-.76,i),ring(.38,-.76,i+1),ring(.34,-1.01,i+1),ring(.34,-1.01,i),trim);
-   quad(ring(.34,-1.01,i),ring(.34,-1.01,i+1),ring(.25,-1.01,i+1),ring(.25,-1.01,i),titanium,[0,-1,0]);
-   face(ring(.25,-1.01,i),ring(.25,-1.01,i+1),[x,-.96,z],cavity,[0,-1,0]);
+   quad(ring(.38,-.76,i),ring(.38,-.76,i+1),ring(.34,-1.01,i+1),ring(.34,-1.01,i),trim,undefined,30);
+   quad(ring(.34,-1.01,i),ring(.34,-1.01,i+1),ring(.25,-1.01,i+1),ring(.25,-1.01,i),titanium,[0,-1,0],30);
+   face(ring(.25,-1.01,i),ring(.25,-1.01,i+1),[x,-.96,z],cavity,[0,-1,0],30);
   }
  }
  for(const outlet of relicShipExhausts(k))engine(outlet);
