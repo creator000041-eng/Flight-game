@@ -5,6 +5,8 @@
     "render/imported-models-texture",
     "render/terrain-materials-data",
     "render/terrain-materials-texture",
+    "render/object-materials-data",
+    "render/object-materials-texture",
     "render/sky",
     "core/controls",
     "world/biomes",

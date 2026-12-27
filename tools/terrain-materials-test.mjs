@@ -20,3 +20,14 @@ assert.match(loader,/LINEAR_MIPMAP_LINEAR/)
 assert.match(loader,/gl\.REPEAT/)
 assert.match(loader,/data:image\/png;base64/)
 console.log('Compact embedded terrain material bank, scale bands and offline texture path passed.')
+
+const objects=read('src/render/object-materials-data.js').match(/"([A-Za-z0-9+/=]+)"/)?.[1]
+assert.ok(objects);
+const objectPNG=Buffer.from(objects,'base64');
+assert.equal(objectPNG.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+assert.equal(objectPNG.readUInt32BE(16),256);assert.equal(objectPNG.readUInt32BE(20),256);assert.equal(objectPNG[25],6);
+assert.ok(objectPNG.length<220000,'compact object bank');
+assert.ok(manifest.main.indexOf('render/object-materials-data')<manifest.main.indexOf('render/object-materials-texture'));
+assert.match(shader,/terrainVariedSample/);assert.match(shader,/objectPhotoSignal/);
+assert.match(read('src/render/object-materials-texture.js'),/TEXTURE4/);
+console.log('Object material bank and world-space variation present.');

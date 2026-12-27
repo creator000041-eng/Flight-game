@@ -24,7 +24,7 @@ function drawFeatures(s,box,detail,submerged){
  for(const b of s.features){
   if(b.hide&&(b.wet||s===stations.vault))continue; // Draw movable parts separately.
   if(!!b.wet!==submerged||(b.hide&state)||b.trim&&!detail)continue;
-  box(b.x,b.y,b.z,b.w,b.h,b.d,b.color);
+  box(b.x,b.y,b.z,b.w,b.h,b.d,b.color===siteStone?artMaterial(26,b.color):b.color===siteWood?artMaterial(18,b.color):b.color);
  }
 }
 function featureHit(s,x,z,bottom,pad,swimming=false){

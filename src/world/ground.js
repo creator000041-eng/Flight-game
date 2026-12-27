@@ -33,6 +33,7 @@ function sceneryRockProfile(seed,form){
   ledge:Math.min(.90,([.64,.79,.48,.70,.62][form]||.64)*v.ledge),
   dx:Math.cos(phase)*v.tilt,dz:Math.sin(phase)*v.tilt,rough:v.rough};
 }
+function sceneryStoneMaterial(c){return [26+Math.max(0,Math.min(.999,c[0])),c[1],c[2]];}
 function groundTile(t,m){let arr=[],colliders=[],heroTrees=[],x0=m.x0,z0=m.z0,S=t.size;const rnd=(a,b,c)=>hash(a+Math.imul(c,137),b-Math.imul(c,193)),shade=(c,f)=>c.map(v=>clamp(v*f,0,1));function localBiome(x,z){return region(x,z)}
 function emit(a,b,c,col){tri(arr,a,b,c,col)}
 function ring(x,y,z,r,h,r2,col,n=7,lean=0){for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n,A=[x+Math.cos(a)*r,y,z+Math.sin(a)*r],B=[x+Math.cos(b)*r,y,z+Math.sin(b)*r],C=[x+lean+Math.cos(b)*r2,y+h,z+Math.sin(b)*r2],D=[x+lean+Math.cos(a)*r2,y+h,z+Math.sin(a)*r2],c=shade(col,.76+.24*(.5+.5*Math.cos(a+.7)));emit(A,B,C,c);emit(A,C,D,c)}}
@@ -49,8 +50,8 @@ function lump(x,y,z,rx,ry,rz,col,seed,n=8,form=0){
  for(let i=0;i<n;i++){
   const j=(i+1)%n,facet=.72+.24*(.5+.5*Math.cos(i*2*Math.PI/n+q.phase+.8))+.08*hash(seed,i+540),c=shade(col,facet);
   const band=form===1?.87+.08*hash(seed,812):.96;
-  emit(mid[i],mid[j],upper[i],shade(c,band));emit(mid[j],upper[j],upper[i],c);
-  emit(upper[i],upper[j],top,shade(c,form===1?1.19:1.10));emit(mid[j],mid[i],bottom,shade(c,.78));
+  emit(mid[i],mid[j],upper[i],sceneryStoneMaterial(shade(c,band)));emit(mid[j],upper[j],upper[i],sceneryStoneMaterial(c));
+  emit(upper[i],upper[j],top,sceneryStoneMaterial(shade(c,form===1?1.19:1.10)));emit(mid[j],mid[i],bottom,sceneryStoneMaterial(shade(c,.78)));
  }
 }
 // 72 triangles maximum, the same as the previous three six-sided lumps.

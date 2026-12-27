@@ -32,7 +32,7 @@ function worker(old){
  }
 }
 const current=worker(false),original=base?worker(true):null
-let cases=0,colliders=0
+let cases=0,colliders=0,stoneVertices=0
 for(const k of [1,2,3,5,7,13,17,24,33,67,73,82,85,99]){
  for(const q of [0,1,2]){
   const cfg={quality:q,density:1+q,groundDetail:q,groundTextures:1+q,groundPlants:1+q}
@@ -40,14 +40,24 @@ for(const k of [1,2,3,5,7,13,17,24,33,67,73,82,85,99]){
    const a=current(kind,k,cfg),b=current(kind,k,cfg)
    assert.deepEqual(a.vertices,b.vertices)
    assert.deepEqual(a.colliders,b.colliders)
+   for(let i=0;i<a.vertices.length;i+=18){
+    const stone=a.vertices[i+3]>=26&&a.vertices[i+3]<27;
+    if(stone){assert.ok(a.vertices[i+9]>=26&&a.vertices[i+9]<27&&a.vertices[i+15]>=26&&a.vertices[i+15]<27,'whole triangle uses the stone material');stoneVertices+=3;}
+   }
    if(original){
     const prev=original(kind,k,cfg)
     assert.equal(JSON.stringify(a.colliders),JSON.stringify(prev.colliders))
     assert.equal(a.vertices.length,prev.vertices.length)
+    if(process.argv.includes('--material-only'))for(let i=0;i<a.vertices.length;i+=6){
+     assert.equal(a.vertices[i],prev.vertices[i]);assert.equal(a.vertices[i+1],prev.vertices[i+1]);assert.equal(a.vertices[i+2],prev.vertices[i+2]);
+     assert.equal(a.vertices[i+4],prev.vertices[i+4]);assert.equal(a.vertices[i+5],prev.vertices[i+5]);
+     const red=a.vertices[i+3]>=26&&a.vertices[i+3]<27?a.vertices[i+3]-26:a.vertices[i+3];
+     assert.ok(Math.abs(red-prev.vertices[i+3])<=.0011,'preserve base rock color');
+    }
    }
    if(kind!=='ground')assert.equal(a.colliders.length,0)
    cases++;colliders+=a.colliders.length
   }
  }
 }
-console.log('Ground and flight scenery variation:',{cases,colliders,baselineCompared:!!base})
+assert.ok(stoneVertices>0);console.log('Ground and flight scenery variation:',{cases,colliders,stoneVertices,baselineCompared:!!base})

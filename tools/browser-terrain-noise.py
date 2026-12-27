@@ -47,10 +47,14 @@ with sync_playwright() as pw:
       };
       program(...sources[0]);
       const ext=gl.getExtension('OES_standard_derivatives')&&gl.getExtension('EXT_frag_depth');
-      if(ext)program(...sources[1]);
+      if(ext){
+       const textureGrad=gl.getExtension('EXT_shader_texture_lod');
+       if(!textureGrad)sources[1][1]=sources[1][1].replace('#extension GL_EXT_shader_texture_lod : enable\\n#define TERRAIN_EXPLICIT_GRAD 1\\n','');
+       program(...sources[1]);
+      }
       const rp=program(...sources[2]);
       if(ext)program(...sources[3]);
-      const fs=sources[0][1],fn='uniform sampler2D terrainMaterials;\\n'+fs.slice(fs.indexOf('float gh3'),fs.indexOf('float mist('));
+      const fs=sources[0][1],fn='uniform sampler2D terrainMaterials,objectMaterials;\\n'+fs.slice(fs.indexOf('float gh3'),fs.indexOf('float mist('));
       const p=program('attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}',
        'precision highp float;uniform vec2 q;uniform float cell,span,foot;'+fn+
        'void main(){gl_FragColor=vec4(tn(q,cell,span),terrainBand(cell,foot),0.,1.);}');

@@ -16,7 +16,7 @@ function rock(x,y,z,r,h,col,k=0){
    return [x+r*rr*Math.cos(a),y,z+r*rr*Math.sin(a)];
   });
   const peak=[x+r*q.dx,y+h,z+r*q.dz];
-  for(let i=0;i<6;i++)tri(arr,pts[i],pts[(i+1)%6],peak,col.map(v=>v*(.73+.27*hash(seed+i,857))));
+  for(let i=0;i<6;i++)tri(arr,pts[i],pts[(i+1)%6],peak,sceneryStoneMaterial(col.map(v=>v*(.73+.27*hash(seed+i,857)))));
   return;
  }
  // Two offset ridge points split the old cone silhouette into a broad
@@ -27,7 +27,7 @@ function rock(x,y,z,r,h,col,k=0){
  });
  const rx=Math.cos(q.phase)*r*q.cap*.66,rz=Math.sin(q.phase)*r*q.cap*.66;
  const A=[x-rx+r*q.dx*.3,y+h*q.ledge,z-rz+r*q.dz*.3],B=[x+rx+r*q.dx*.4,y+h,z+rz+r*q.dz*.4];
- const c=i=>col.map(v=>v*(.72+.26*hash(seed+i,859)));
+ const c=i=>sceneryStoneMaterial(col.map(v=>v*(.72+.26*hash(seed+i,859))));
  tri(arr,pts[0],pts[1],B,c(0));tri(arr,pts[1],pts[2],A,c(1));tri(arr,pts[1],A,B,c(2));
  tri(arr,pts[2],pts[3],A,c(3));tri(arr,pts[3],pts[0],B,c(4));tri(arr,pts[3],B,A,c(5));
 }

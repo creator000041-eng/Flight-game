@@ -21,7 +21,7 @@ with sync_playwright() as pw:
       function shader(type,code){const s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
       const p=gl.createProgram();
       gl.attachShader(p,shader(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
-      gl.attachShader(p,shader(gl.FRAGMENT_SHADER,'precision highp float;uniform sampler2D terrainMaterials;uniform vec3 q,w,col;uniform vec4 material;uniform float foot,steep,mode;uniform vec2 uv;'+helpers+
+      gl.attachShader(p,shader(gl.FRAGMENT_SHADER,'precision highp float;uniform sampler2D terrainMaterials,objectMaterials;uniform vec3 q,w,col;uniform vec4 material;uniform float foot,steep,mode;uniform vec2 uv;'+helpers+
       'void main(){if(mode<.5)gl_FragColor=texture2D(terrainMaterials,uv);else if(mode<1.5)gl_FragColor=terrainPhotoWeights(col,steep);else gl_FragColor=vec4(vec3(.5+terrainPhotoDetail(q,w,material,foot)),1.);}'));
       gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
       gl.useProgram(p);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);

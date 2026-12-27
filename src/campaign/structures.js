@@ -43,7 +43,7 @@ function timberCrossing(s,leg){return leg===5||leg===6||s===stations.braid&&leg=
 function makeStation(s,detail,lights=false,submerged=false){
  const arr=[],{block,quad,column}=geometryBuilder(arr);
  const slate=[.12,.18,.21],iron=[.26,.34,.37],ash=[.68,.72,.70],chalk=[.9,.87,.75],
-   rust=[.81,.29,.09],amber=[1,.65,.19],wood=[.44,.28,.17],sea=[.08,.41,.43],glass=[.12,.26,.32];
+   rust=[.81,.29,.09],amber=[1,.65,.19],wood=artMaterial(18,[.44,.28,.17]),sea=[.08,.41,.43],glass=[.12,.26,.32];
  const y=s.y,style=stationArtStyle(s);
  const box=(x,b,z,w,h,d,c)=>block(x,y+b,z,w,h,d,c);
  const pole=(x,b,z,r,h,c,r2=r)=>column(x,y+b,z,r,h,r2,c,8);
