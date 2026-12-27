@@ -4,17 +4,27 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { readPlan, validatePlan, plannedEdits, plannedAss, loadLatestPlan, PLAN_URL } from './reel-plan.mjs';
-import { CURRENT_CAPTURE as spec, batchFrames } from './capture-spec.mjs';
+import { captureForPlan, captureVersion, batchFrames, reelStartFrame, reelSeconds, framesPerReel } from './capture-spec.mjs';
 import { assembleCapture } from './assemble.mjs';
 
 const dir=path.dirname(fileURLToPath(import.meta.url)),repo=path.resolve(dir,'../..');
-const plan=await readPlan();
+const latest=await readPlan();
+const plan=await readPlan(path.join(dir,'plans','director-v2-example.json'));const spec=captureForPlan(plan);
+const old=await readPlan(path.join(dir,"plans","flight-v1-example.json"));
+assert.equal(batchFrames(captureVersion(3,old)),3600);assert.equal(batchFrames(captureForPlan(old)),3600);
+assert.equal(batchFrames(captureVersion(4,plan)),batchFrames(spec));
+assert.deepEqual(spec.durations,[17,24,21]);assert.deepEqual([0,1,2].map(i=>reelStartFrame(spec,i)),[0,1020,2460]);
 assert.equal(plan.reels.length,3);
 for(const mutate of [
  p=>p.command='cmd.exe',
  p=>p.reels[0].title='../overwrite',
  p=>p.reels[0].music='../../arbitrary',
- p=>p.reels[0].shots[0].seconds=10,
+ p=>p.reels[0].shots[0].seconds=99,
+ p=>p.reels[0].shots[0].hour=30,
+ p=>p.reels[0].shots[0].weather="arbitrary",
+ p=>p.reels[0].shots[0].mode="execute",
+ p=>p.reels[0].shots[0].altitudeMode="depth",
+ p=>p.reels[0].captions[0].end=45,
  p=>p.reels[0].shots[0].from[0]=1e12,
  p=>p.reels[0].captions[0].text='</script><script>alert(1)</script>',
  p=>p.reels[0].captions[0].text='{\\pos(10,20)}unsafe',
@@ -40,7 +50,7 @@ try{
 const edits=plannedEdits(plan);
 assert.equal(new Set(edits.map(x=>x.title)).size,3);
 const template=await fs.readFile(path.join(dir,'assets','01-Cinematic.ass'),'utf8');
-for(const edit of edits){const ass=plannedAss(template,edit.captions);assert(ass.includes('[Events]'));assert.equal(ass.split('\n').filter(x=>x.startsWith('Dialogue:')).length,edit.captions.length);assert(ass.includes('0:00:19.90'))}
+for(const edit of edits){const ass=plannedAss(template,edit.captions);assert(ass.includes('[Events]'));assert.equal(ass.split('\n').filter(x=>x.startsWith('Dialogue:')).length,edit.captions.length);assert(ass.includes('Dialogue: 0,'))}
 // Run the terrain prelude from the current checkout, then the capture harness's
 // pure camera functions. Sample every planned route, including endpoints.
 const manifest=JSON.parse(await fs.readFile(path.join(repo,'src/manifest.json'),'utf8'));
@@ -48,17 +58,55 @@ const terrain=(await Promise.all(manifest.terrain.filter(p=>p!=='workers/terrain
 const harness=(await fs.readFile(path.join(dir,'assets/capture-harness.js'),'utf8')).split('const captureToken=')[0];
 const context={document:{getElementById:()=>null},CAP_PLAN:plan,CAP_FPS:spec.fps,CAP_TOTAL:batchFrames(spec)};
 const results=vm.runInNewContext(terrain+'\n'+harness+'\n'+
- `capScenes.map(s=>({label:s.label,frames:s.frames,firstFrame:s.firstFrame,poses:Array.from({length:11},(_,i)=>{const v=capPose(s,i/10);return {p:v.p,cam:v.cam,look:v.look,focal:v.focal,clearance:v.p[1]-capTerrain(v.p[0],v.p[2]),cameraClearance:v.cam[1]-capTerrain(v.cam[0],v.cam[2]),aimDistance:Math.hypot(...v.look.map((x,j)=>x-v.cam[j]))}})}))`,
+ `capScenes.map(s=>({label:s.label,mode:s.mode,frames:s.frames,firstFrame:s.firstFrame,poses:Array.from({length:21},(_,i)=>{const v=capPose(s,i/20);return {p:v.p,cam:v.cam,look:v.look,focal:v.focal,phase:v.phase,grade:v.grade,base:v.base,clearance:v.p[1]-capTerrain(v.p[0],v.p[2]),seaFloor:naturalHeight(v.p[0],v.p[2]),cameraClearance:v.cam[1]-(s.mode==='swim'?naturalHeight(v.cam[0],v.cam[2]):capSurface(v.cam[0],v.cam[2])),aimDistance:Math.hypot(...v.look.map((x,j)=>x-v.cam[j]))}})}))`,
  context,{timeout:25000,filename:'planned-camera-test.js'});
 let total=0;
 for(const s of results){
  assert.equal(s.firstFrame,total);total+=s.frames;
  for(const v of s.poses){
-  assert([...v.p,...v.cam,...v.look,v.focal].every(Number.isFinite));
-  assert(v.clearance>=14.99&&v.cameraClearance>=4.99&&v.aimDistance>1);
+  assert([...v.p,...v.cam,...v.look,v.focal,v.phase,v.grade].every(Number.isFinite));
+  assert(v.aimDistance>.15);
+  if(s.mode==='flight'||s.mode==='scenic')assert(v.clearance>=14.99&&v.cameraClearance>=4.99);
+  else if(s.mode==='swim')assert(v.p[1]<-.55&&v.cam[1]<=-.55&&v.p[1]-v.seaFloor>=.64&&v.cameraClearance>=.49);
+  else assert(v.p[1]-v.base>=1.7&&v.cameraClearance>=.54);
  }
- console.log(s.label+': '+s.frames+' frames; lowest tested aircraft clearance '+Math.min(...s.poses.map(x=>x.clearance)).toFixed(1)+' m');
+ console.log(s.label+': '+s.frames+' frames; '+s.mode+'; clock '+(s.poses[0].phase*24).toFixed(2)+'h');
 }
 assert.equal(total,batchFrames(spec));
-const html=await assembleCapture(plan);assert(html.includes('CAP_TOTAL=3600'));assert(html.includes(plan.id));
+const sun=phase=>Math.sin((phase-.25)*Math.PI*2);
+assert(sun(results[0].poses[0].phase)<0&&sun(results[1].poses[0].phase)<0&&sun(results[2].poses[0].phase)<-.9);
+// Exercise the actual state adapter and production updateExp solar math
+// together. Only graphics/streaming are stubbed; the pose math and mode
+// assignments come directly from the capture harness.
+const stateHarness=(await fs.readFile(path.join(dir,'assets','capture-harness.js'),'utf8')).split('function captureAfterFrame()')[0];
+const weather=(await fs.readFile(path.join(repo,'src/world/weather.js'),'utf8')).split('// Wildlife:')[0];
+const weatherPrelude=`
+let active=true,mode='flight',photo=null,swim=null,park=null,landing=null,launch=null,tumble=null,fieldAction=null;
+let groundReveal=0,walkVX=0,walkVZ=0,walkPhase=0,walkBob=0,walkSway=0,landingBob=0,jumpHeight=0,jumpVelocity=0;
+let riding=false,bikeSpeed=0,bikeSpin=0,ride={base:0,grade:0,bank:0,crank:0,clock:0};
+let pos=[0,0,0],yaw=0,pitch=0,roll=0,speed=0,target=0,viewFocal=1,cockpit=false,keys={};
+let expedition={clock:.5,cells:{}},expDay=true,expWeather=true,worldWeather={kind:'Clear',strength:0,storm:0};
+let worldLight=1,worldTwilight=0,worldAurora=0,weatherClock=0,shock=0,wasMach=false,expCell='';
+const cfg={};
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function onGround(){return mode==='walk'||mode==='landed'}
+function walkGround(x,z){return capSurface(x,z)}
+function clearGroundScenery(){}
+function clearLocalParticles(){}
+function clearWeatherParticles(){}
+function airReset(){}
+function soundSpeed(){return 340}
+`;
+const adapter=vm.runInNewContext(terrain+'\n'+weatherPrelude+'\n'+weather+'\n'+stateHarness+'\n'+
+ `capScenes.map((s,i)=>{capScene=i;capState='record';capIndex=s.frames-1;captureBeforeFrame();updateExp(100,.016);captureLockLens();return {mode,riding,swim:!!swim,phase:expedition.clock,light:worldLight,twilight:worldTwilight,cam:photo?.p,ship:captureDrawShip(),weather:worldWeather.kind,capState,focal:viewFocal}})`,
+ {document:{getElementById:()=>({})},CAP_PLAN:plan,CAP_FPS:spec.fps,CAP_TOTAL:batchFrames(spec),location:{search:''},URLSearchParams,performance:{now:()=>2000},fetch:async()=>({})},{timeout:25000});
+assert(adapter.every(a=>a.capState==='record'&&a.cam?.every(Number.isFinite)));
+assert(adapter[0].light<.9&&adapter[1].light<.6&&adapter[2].light===.2);
+assert(adapter[1].mode==='landed'&&adapter[1].ship);
+assert(adapter[3].mode==='walk'&&!adapter[3].riding&&!adapter[3].ship);
+assert(adapter[4].riding&&adapter[4].weather==='Rain'&&!adapter[4].ship);
+assert(adapter[8].swim&&!adapter[8].riding&&!adapter[8].ship);
+console.log('PASS: real solar updater, flight/park/walk/bike/swim state, rain, and lens adapter.');
+const html=await assembleCapture(latest);assert(html.includes('CAP_TOTAL='+batchFrames(captureForPlan(latest))));assert(html.includes(latest.id));
+const oldHtml=await assembleCapture(old);assert(oldHtml.includes('CAP_TOTAL=3600'));
 console.log('PASS: plan validation, native frame offsets, sampled terrain and camera clearances, custom ASS captions and current standalone build.');

@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CURRENT_CAPTURE as spec } from './capture-spec.mjs';
+import { LEGACY_PLAN_CAPTURE as spec } from './capture-spec.mjs';
 
 export const PLAN_URL='https://raw.githubusercontent.com/creator000041-eng/Flight-game/development/tools/reels/plans/next-batch.json';
 export const LOCAL_PLAN=path.join(path.dirname(fileURLToPath(import.meta.url)),'plans','next-batch.json');
@@ -26,44 +26,60 @@ function text(x,max,at,pattern=/^[\p{L}\p{N} .,!?':;()&%+–—\-\n]+$/u){
 }
 function xyz(x,mode,at){
  if(!Array.isArray(x)||x.length!==3)bad(at,'expected [x, altitude, z]');
- num(x[0],-1000000,1000000,at+'.x');num(x[2],-1000000,1000000,at+'.z');
- num(x[1],mode==='clearance'?15:0,mode==='clearance'?5000:25000,at+'.altitude');
+ num(x[0],-5000000,5000000,at+'.x');num(x[2],-5000000,5000000,at+'.z');
+ const limits={clearance:[15,5000],absolute:[0,25000],ground:[0,0],depth:[.8,40]};
+ num(x[1],...limits[mode],at+'.altitude');
 }
-function camera(c,at){
+function camera(c,at,legacy){
  exact(c,['side','behind','above','ahead','lookSide','lookHeight','focal'],at);
  num(c.side,-150,150,at+'.side');num(c.behind,-150,200,at+'.behind');num(c.above,-20,120,at+'.above');
  num(c.ahead,-100,150,at+'.ahead');num(c.lookSide,-100,100,at+'.lookSide');num(c.lookHeight,-30,80,at+'.lookHeight');num(c.focal,.55,1.40,at+'.focal');
- if(Math.hypot(c.side,c.behind,c.above)<8)bad(at,'camera too close to the aircraft');
+ if(legacy&&Math.hypot(c.side,c.behind,c.above)<8)bad(at,'camera too close to the aircraft');
 }
 export function validatePlan(plan){
  exact(plan,['version','id','concept','reels'],'plan');
- if(plan.version!==1)bad('version','unsupported schema');
+ if(![1,2].includes(plan.version))bad('version','unsupported schema');
+ const legacy=plan.version===1;
  text(plan.id,64,'id',/^[a-z0-9][a-z0-9-]*$/);
- text(plan.concept,100,'concept');if(!Array.isArray(plan.reels)||plan.reels.length!==spec.reels)bad('reels','exactly three reels required');
- const titles=new Set();
+ text(plan.concept,100,'concept');if(!Array.isArray(plan.reels)||(legacy?plan.reels.length!==spec.reels:plan.reels.length<1||plan.reels.length>5))bad('reels',legacy?'exactly three reels required':'one to five reels required');
+ const titles=new Set();let batchDuration=0;
  for(let i=0;i<plan.reels.length;i++){
   const r=plan.reels[i],at='reels['+i+']';
   exact(r,['title','music','shots','captions'],at);
   text(r.title,55,at+'.title',/^[A-Za-z0-9][A-Za-z0-9 &'\-]*$/);
   const title=r.title.toLowerCase();if(titles.has(title))bad(at+'.title','duplicate title');titles.add(title);
   if(typeof r.music!=='string'||!Object.hasOwn(MUSIC,r.music))bad(at+'.music','choose cinematic, speed or exploration');
-  if(!Array.isArray(r.shots)||r.shots.length<2||r.shots.length>4)bad(at+'.shots','two to four shots required');
+  if(!Array.isArray(r.shots)||r.shots.length<(legacy?2:1)||r.shots.length>(legacy?4:8))bad(at+'.shots','invalid number of shots');
   let duration=0;
   for(let j=0;j<r.shots.length;j++){
    const s=r.shots[j],a=at+'.shots['+j+']';
-   exact(s,['label','seconds','from','to','altitudeMode','clock','roll','speed','cameraFrom','cameraTo'],a);
-   text(s.label,60,a+'.label');num(s.seconds,4,12,a+'.seconds');if(!Number.isInteger(s.seconds))bad(a+'.seconds','whole seconds required');duration+=s.seconds;
-   if(!['absolute','clearance'].includes(s.altitudeMode))bad(a+'.altitudeMode','use absolute or clearance');
+   exact(s,legacy?['label','seconds','from','to','altitudeMode','clock','roll','speed','cameraFrom','cameraTo']:['label','seconds','mode','from','to','altitudeMode','hour','endHour','heading','weather','weatherStrength','roll','speed','cameraFrom','cameraTo'],a);
+   text(s.label,60,a+'.label');num(s.seconds,legacy?4:2,legacy?12:45,a+'.seconds');if(!Number.isInteger(s.seconds))bad(a+'.seconds','whole seconds required');duration+=s.seconds;
+   const mode=legacy?'flight':s.mode;
+   if(!['flight','walk','bike','swim','landed','scenic'].includes(mode))bad(a+'.mode','unknown gameplay mode');
+   const altModes=mode==='swim'?['depth']:['walk','bike','landed'].includes(mode)?['ground']:['absolute','clearance'];
+   if(!altModes.includes(s.altitudeMode))bad(a+'.altitudeMode','altitude mode incompatible with gameplay mode');
    xyz(s.from,s.altitudeMode,a+'.from');xyz(s.to,s.altitudeMode,a+'.to');
-   num(Math.hypot(s.to[0]-s.from[0],s.to[2]-s.from[2]),10,6000,a+'.path length');
-   num(s.clock,0,1,a+'.clock');num(s.roll,-.5,.5,a+'.roll');num(s.speed,40,500,a+'.speed');
-   camera(s.cameraFrom,a+'.cameraFrom');camera(s.cameraTo,a+'.cameraTo');
+   const distance=Math.hypot(s.to[0]-s.from[0],s.to[2]-s.from[2]);
+   const maxDistance=mode==='walk'?11*s.seconds:mode==='bike'?36*s.seconds:mode==='swim'?5*s.seconds:6000;
+   num(distance,legacy?10:0,mode==='landed'?0:maxDistance,a+'.path length');
+   if(mode==='swim'&&Math.hypot(distance,s.to[1]-s.from[1])>5*s.seconds)bad(a+'.path length','swim path exceeds 5 m/s');
+   if(legacy)num(s.clock,0,1,a+'.clock');
+   else{
+    num(s.hour,0,24,a+'.hour');num(s.endHour,0,48,a+'.endHour');num(s.heading,-360,360,a+'.heading');
+    if(!['Clear','Mist','Rain','Thunderstorm','Snow','Sandstorm'].includes(s.weather))bad(a+'.weather','unknown weather');
+    num(s.weatherStrength,0,1,a+'.weatherStrength');
+    if(s.weather==='Clear'&&s.weatherStrength!==0)bad(a+'.weatherStrength','clear weather requires zero strength');
+   }
+   num(s.roll,-.5,.5,a+'.roll');num(s.speed,legacy?40:0,500,a+'.speed');
+   camera(s.cameraFrom,a+'.cameraFrom',legacy||mode==='flight'||mode==='landed');camera(s.cameraTo,a+'.cameraTo',legacy||mode==='flight'||mode==='landed');
   }
-  if(duration!==spec.secondsPerReel)bad(at+'.shots','shot durations must total '+spec.secondsPerReel+' seconds');
-  if(!Array.isArray(r.captions)||r.captions.length<1||r.captions.length>8)bad(at+'.captions','one to eight caption events required');
+  if(legacy?duration!==spec.secondsPerReel:duration<6||duration>45)bad(at+'.shots',legacy?'shot durations must total 20 seconds':'reel duration must be 6–45 seconds');
+  batchDuration+=duration;
+  if(!Array.isArray(r.captions)||r.captions.length<(legacy?1:0)||r.captions.length>(legacy?8:12))bad(at+'.captions','invalid number of caption events');
   for(let j=0;j<r.captions.length;j++){
    const c=r.captions[j],a=at+'.captions['+j+']';
-   exact(c,['start','end','style','text'],a);num(c.start,0,spec.secondsPerReel,a+'.start');num(c.end,0,spec.secondsPerReel,a+'.end');
+   exact(c,['start','end','style','text'],a);num(c.start,0,duration,a+'.start');num(c.end,0,duration,a+'.end');
    if(c.end-c.start<.5)bad(a,'caption must last at least half a second');
    if(!STYLES.has(c.style))bad(a+'.style','unknown caption style');
    text(c.text,92,a+'.text');
@@ -71,6 +87,7 @@ export function validatePlan(plan){
    if(c.style==='URL'&&c.text!=='playsunwardgame.com')bad(a+'.text','only the Sunward website is permitted');
   }
  }
+ if(batchDuration>100)bad('reels','batch duration may not exceed 100 seconds');
  return plan;
 }
 function parsePlan(input){

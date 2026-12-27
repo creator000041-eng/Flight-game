@@ -1,0 +1,513 @@
+{
+  "version": 2,
+  "id": "2026-12-27-multimode-director",
+  "concept": "Sunrise to midnight, a Juniper trail ride and a submerged wreck",
+  "reels": [
+    {
+      "title": "One World Three Hours",
+      "music": "cinematic",
+      "shots": [
+        {
+          "label": "Sunrise over the lake",
+          "seconds": 6,
+          "mode": "flight",
+          "from": [
+            6500,
+            303,
+            7835
+          ],
+          "to": [
+            7040,
+            325,
+            7890
+          ],
+          "altitudeMode": "absolute",
+          "hour": 5.8,
+          "endHour": 6.1,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0.12,
+          "speed": 95,
+          "cameraFrom": {
+            "side": 14,
+            "behind": 36,
+            "above": 10,
+            "ahead": 25,
+            "lookSide": 0,
+            "lookHeight": 8,
+            "focal": 1.05
+          },
+          "cameraTo": {
+            "side": 26,
+            "behind": 48,
+            "above": 18,
+            "ahead": 30,
+            "lookSide": 0,
+            "lookHeight": 14,
+            "focal": 0.9
+          }
+        },
+        {
+          "label": "Sunset at Sandstone Field",
+          "seconds": 5,
+          "mode": "landed",
+          "from": [
+            -38856,
+            0,
+            21442
+          ],
+          "to": [
+            -38856,
+            0,
+            21442
+          ],
+          "altitudeMode": "ground",
+          "hour": 18.15,
+          "endHour": 18.15,
+          "heading": 90,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 13,
+            "behind": 12,
+            "above": 3,
+            "ahead": 0,
+            "lookSide": 0,
+            "lookHeight": 1,
+            "focal": 1.04
+          },
+          "cameraTo": {
+            "side": -12,
+            "behind": 18,
+            "above": 5,
+            "ahead": 0,
+            "lookSide": 0,
+            "lookHeight": 1,
+            "focal": 1.1
+          }
+        },
+        {
+          "label": "Midnight mountain flight",
+          "seconds": 6,
+          "mode": "flight",
+          "from": [
+            83000,
+            9600,
+            -21600
+          ],
+          "to": [
+            83994,
+            9600,
+            -21490
+          ],
+          "altitudeMode": "absolute",
+          "hour": 0.3,
+          "endHour": 0.3,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": -0.12,
+          "speed": 165,
+          "cameraFrom": {
+            "side": 9,
+            "behind": 29,
+            "above": 9,
+            "ahead": 23,
+            "lookSide": 0,
+            "lookHeight": 10,
+            "focal": 1.1
+          },
+          "cameraTo": {
+            "side": 18,
+            "behind": 38,
+            "above": 17,
+            "ahead": 30,
+            "lookSide": 0,
+            "lookHeight": 14,
+            "focal": 0.9
+          }
+        }
+      ],
+      "captions": [
+        {
+          "start": 0.25,
+          "end": 3.6,
+          "style": "Hook",
+          "text": "One world. Three times of day."
+        },
+        {
+          "start": 13.1,
+          "end": 16.9,
+          "style": "Brand",
+          "text": "SUNWARD"
+        },
+        {
+          "start": 13.2,
+          "end": 16.9,
+          "style": "Sub",
+          "text": "Explore without limits"
+        },
+        {
+          "start": 13.3,
+          "end": 16.9,
+          "style": "URL",
+          "text": "playsunwardgame.com"
+        }
+      ]
+    },
+    {
+      "title": "Leave the Ship Behind",
+      "music": "speed",
+      "shots": [
+        {
+          "label": "Walk along the Juniper trail",
+          "seconds": 6,
+          "mode": "walk",
+          "from": [
+            110007,
+            0,
+            -255942
+          ],
+          "to": [
+            110027,
+            0,
+            -255932
+          ],
+          "altitudeMode": "ground",
+          "hour": 9,
+          "endHour": 9,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 16,
+            "lookSide": 0,
+            "lookHeight": 0.25,
+            "focal": 0.9
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 16,
+            "lookSide": -4,
+            "lookHeight": 0.5,
+            "focal": 0.9
+          }
+        },
+        {
+          "label": "Pedal down the forest lane",
+          "seconds": 6,
+          "mode": "bike",
+          "from": [
+            110036,
+            0,
+            -255928
+          ],
+          "to": [
+            110062,
+            0,
+            -255889
+          ],
+          "altitudeMode": "ground",
+          "hour": 10.5,
+          "endHour": 10.5,
+          "heading": 0,
+          "weather": "Rain",
+          "weatherStrength": 0.45,
+          "roll": 0.05,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.12,
+            "ahead": 9,
+            "lookSide": 0,
+            "lookHeight": -1.65,
+            "focal": 0.9
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.12,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": -1.6,
+            "focal": 0.9
+          }
+        },
+        {
+          "label": "Bicycle side tracking",
+          "seconds": 6,
+          "mode": "bike",
+          "from": [
+            110062,
+            0,
+            -255889
+          ],
+          "to": [
+            110099,
+            0,
+            -255864
+          ],
+          "altitudeMode": "ground",
+          "hour": 16.7,
+          "endHour": 16.7,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": -0.12,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 3.8,
+            "behind": 4.5,
+            "above": 0.8,
+            "ahead": 3,
+            "lookSide": 0,
+            "lookHeight": -0.6,
+            "focal": 1.04
+          },
+          "cameraTo": {
+            "side": 3.5,
+            "behind": 2,
+            "above": 0.5,
+            "ahead": 2,
+            "lookSide": 0,
+            "lookHeight": -0.65,
+            "focal": 1.15
+          }
+        },
+        {
+          "label": "Ride into the bend",
+          "seconds": 6,
+          "mode": "bike",
+          "from": [
+            110142,
+            0,
+            -255872
+          ],
+          "to": [
+            110175,
+            0,
+            -255908
+          ],
+          "altitudeMode": "ground",
+          "hour": 17.7,
+          "endHour": 17.7,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0.1,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.1,
+            "ahead": 9,
+            "lookSide": 0,
+            "lookHeight": -1.65,
+            "focal": 0.9
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0.03,
+            "above": 0.1,
+            "ahead": 11,
+            "lookSide": 1,
+            "lookHeight": -1.5,
+            "focal": 0.95
+          }
+        }
+      ],
+      "captions": [
+        {
+          "start": 0.25,
+          "end": 3.6,
+          "style": "Hook",
+          "text": "You can leave the aircraft."
+        },
+        {
+          "start": 20.1,
+          "end": 23.9,
+          "style": "Brand",
+          "text": "SUNWARD"
+        },
+        {
+          "start": 20.2,
+          "end": 23.9,
+          "style": "Sub",
+          "text": "Take the scenic route"
+        },
+        {
+          "start": 20.3,
+          "end": 23.9,
+          "style": "URL",
+          "text": "playsunwardgame.com"
+        }
+      ]
+    },
+    {
+      "title": "Below Keel Sound",
+      "music": "exploration",
+      "shots": [
+        {
+          "label": "Approach the shore",
+          "seconds": 5,
+          "mode": "walk",
+          "from": [
+            60000,
+            0,
+            -254830
+          ],
+          "to": [
+            60000,
+            0,
+            -254809
+          ],
+          "altitudeMode": "ground",
+          "hour": 13,
+          "endHour": 13,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 18,
+            "lookSide": 0,
+            "lookHeight": -2,
+            "focal": 0.9
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 16,
+            "lookSide": 0,
+            "lookHeight": -3,
+            "focal": 0.9
+          }
+        },
+        {
+          "label": "Dive beneath the waves",
+          "seconds": 7,
+          "mode": "swim",
+          "from": [
+            60000,
+            1.2,
+            -254765
+          ],
+          "to": [
+            60000,
+            3.1,
+            -254744
+          ],
+          "altitudeMode": "depth",
+          "hour": 13,
+          "endHour": 13,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 9,
+            "lookSide": 0,
+            "lookHeight": -0.5,
+            "focal": 0.9
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 9,
+            "lookSide": 0,
+            "lookHeight": -0.4,
+            "focal": 0.9
+          }
+        },
+        {
+          "label": "Discover the submerged wreck",
+          "seconds": 9,
+          "mode": "swim",
+          "from": [
+            60000,
+            3.1,
+            -254744
+          ],
+          "to": [
+            60000,
+            4.7,
+            -254733
+          ],
+          "altitudeMode": "depth",
+          "hour": 13,
+          "endHour": 13,
+          "heading": 0,
+          "weather": "Clear",
+          "weatherStrength": 0,
+          "roll": 0,
+          "speed": 0,
+          "cameraFrom": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": -0.7,
+            "focal": 1.05
+          },
+          "cameraTo": {
+            "side": 0,
+            "behind": 0,
+            "above": 0,
+            "ahead": 8,
+            "lookSide": 0,
+            "lookHeight": -0.9,
+            "focal": 1.2
+          }
+        }
+      ],
+      "captions": [
+        {
+          "start": 0.25,
+          "end": 3.6,
+          "style": "Hook",
+          "text": "What lies below the surface?"
+        },
+        {
+          "start": 17.1,
+          "end": 20.9,
+          "style": "Brand",
+          "text": "SUNWARD"
+        },
+        {
+          "start": 17.2,
+          "end": 20.9,
+          "style": "Sub",
+          "text": "Discover Sunward"
+        },
+        {
+          "start": 17.3,
+          "end": 20.9,
+          "style": "URL",
+          "text": "playsunwardgame.com"
+        }
+      ]
+    }
+  ]
+}

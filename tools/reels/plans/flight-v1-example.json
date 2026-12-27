@@ -1,0 +1,445 @@
+{
+  "version": 1,
+  "id": "2026-12-27-three-flight-stories",
+  "concept": "Three flight stories: chase the sunrise, ride the waterline, and escape into the mountains",
+  "reels": [
+    {
+      "title": "Before the World Wakes",
+      "music": "cinematic",
+      "shots": [
+        {
+          "label": "First light above Lumen",
+          "seconds": 6,
+          "from": [
+            6500,
+            303,
+            7835
+          ],
+          "to": [
+            7040,
+            325,
+            7890
+          ],
+          "altitudeMode": "absolute",
+          "clock": 0.285,
+          "roll": 0.09,
+          "speed": 120,
+          "cameraFrom": {
+            "side": -37,
+            "behind": 46,
+            "above": 18,
+            "ahead": 12,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.94
+          },
+          "cameraTo": {
+            "side": 12,
+            "behind": 53,
+            "above": 14,
+            "ahead": 25,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.9
+          }
+        },
+        {
+          "label": "Climb into daylight",
+          "seconds": 7,
+          "from": [
+            8120,
+            544,
+            8070
+          ],
+          "to": [
+            8920,
+            890,
+            8125
+          ],
+          "altitudeMode": "absolute",
+          "clock": 0.315,
+          "roll": -0.19,
+          "speed": 145,
+          "cameraFrom": {
+            "side": 14,
+            "behind": 36,
+            "above": 9,
+            "ahead": 18,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.85
+          },
+          "cameraTo": {
+            "side": -15,
+            "behind": 56,
+            "above": 19,
+            "ahead": 30,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.96
+          }
+        },
+        {
+          "label": "Look back over the valley",
+          "seconds": 7,
+          "from": [
+            8930,
+            900,
+            8125
+          ],
+          "to": [
+            9600,
+            1110,
+            8280
+          ],
+          "altitudeMode": "absolute",
+          "clock": 0.34,
+          "roll": 0.09,
+          "speed": 115,
+          "cameraFrom": {
+            "side": 34,
+            "behind": 56,
+            "above": 30,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 1.02
+          },
+          "cameraTo": {
+            "side": -26,
+            "behind": 112,
+            "above": 48,
+            "ahead": 20,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 1.15
+          }
+        }
+      ],
+      "captions": [
+        {
+          "start": 0.1,
+          "end": 3.6,
+          "style": "Hook",
+          "text": "What if you could fly\nbefore the world wakes?"
+        },
+        {
+          "start": 8.5,
+          "end": 11.5,
+          "style": "Hook",
+          "text": "No roads. Just the horizon."
+        },
+        {
+          "start": 15.5,
+          "end": 19.9,
+          "style": "Brand",
+          "text": "SUNWARD"
+        },
+        {
+          "start": 15.7,
+          "end": 19.9,
+          "style": "Sub",
+          "text": "Take the scenic route."
+        },
+        {
+          "start": 15.9,
+          "end": 19.9,
+          "style": "URL",
+          "text": "playsunwardgame.com"
+        }
+      ]
+    },
+    {
+      "title": "Stay Above the Water",
+      "music": "speed",
+      "shots": [
+        {
+          "label": "Low pass toward the lake",
+          "seconds": 6,
+          "from": [
+            7440,
+            260,
+            7815
+          ],
+          "to": [
+            6700,
+            241,
+            7810
+          ],
+          "altitudeMode": "absolute",
+          "clock": 0.47,
+          "roll": 0.12,
+          "speed": 230,
+          "cameraFrom": {
+            "side": 7,
+            "behind": 27,
+            "above": 8,
+            "ahead": 22,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.78
+          },
+          "cameraTo": {
+            "side": 2,
+            "behind": 23,
+            "above": 6,
+            "ahead": 30,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.75
+          }
+        },
+        {
+          "label": "Bank along the shoreline",
+          "seconds": 7,
+          "from": [
+            6695,
+            246,
+            7815
+          ],
+          "to": [
+            6070,
+            280,
+            7900
+          ],
+          "altitudeMode": "absolute",
+          "clock": 0.48,
+          "roll": -0.22,
+          "speed": 250,
+          "cameraFrom": {
+            "side": -20,
+            "behind": 33,
+            "above": 7,
+            "ahead": 20,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.78
+          },
+          "cameraTo": {
+            "side": 25,
+            "behind": 35,
+            "above": 11,
+            "ahead": 24,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.83
+          }
+        },
+        {
+          "label": "Canyon sprint",
+          "seconds": 7,
+          "from": [
+            -39200,
+            1415,
+            21375
+          ],
+          "to": [
+            -37850,
+            1630,
+            21640
+          ],
+          "altitudeMode": "absolute",
+          "clock": 0.52,
+          "roll": 0.16,
+          "speed": 320,
+          "cameraFrom": {
+            "side": -8,
+            "behind": 26,
+            "above": 9,
+            "ahead": 22,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.76
+          },
+          "cameraTo": {
+            "side": 8,
+            "behind": 40,
+            "above": 13,
+            "ahead": 28,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.85
+          }
+        }
+      ],
+      "captions": [
+        {
+          "start": 0.1,
+          "end": 3.6,
+          "style": "Hook",
+          "text": "How low would YOU fly?"
+        },
+        {
+          "start": 13.1,
+          "end": 15.0,
+          "style": "Hook",
+          "text": "Then find a canyon."
+        },
+        {
+          "start": 15.5,
+          "end": 19.9,
+          "style": "Brand",
+          "text": "SUNWARD"
+        },
+        {
+          "start": 15.7,
+          "end": 19.9,
+          "style": "Sub",
+          "text": "Fly low. Fly fast."
+        },
+        {
+          "start": 15.9,
+          "end": 19.9,
+          "style": "URL",
+          "text": "playsunwardgame.com"
+        }
+      ]
+    },
+    {
+      "title": "Three Different Worlds",
+      "music": "exploration",
+      "shots": [
+        {
+          "label": "Sweep past limestone towers",
+          "seconds": 6,
+          "from": [
+            158500,
+            470,
+            175060
+          ],
+          "to": [
+            159250,
+            530,
+            175420
+          ],
+          "altitudeMode": "absolute",
+          "clock": 0.4,
+          "roll": 0.12,
+          "speed": 130,
+          "cameraFrom": {
+            "side": 32,
+            "behind": 48,
+            "above": 14,
+            "ahead": 10,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.88
+          },
+          "cameraTo": {
+            "side": -15,
+            "behind": 64,
+            "above": 20,
+            "ahead": 28,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 1.0
+          }
+        },
+        {
+          "label": "Cross the desert canyon",
+          "seconds": 7,
+          "from": [
+            -38930,
+            1620,
+            21700
+          ],
+          "to": [
+            -38150,
+            1810,
+            21880
+          ],
+          "altitudeMode": "absolute",
+          "clock": 0.47,
+          "roll": -0.1,
+          "speed": 140,
+          "cameraFrom": {
+            "side": -45,
+            "behind": 65,
+            "above": 22,
+            "ahead": 15,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 1.03
+          },
+          "cameraTo": {
+            "side": 30,
+            "behind": 90,
+            "above": 36,
+            "ahead": 20,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 1.15
+          }
+        },
+        {
+          "label": "Reveal the glacial horizon",
+          "seconds": 7,
+          "from": [
+            83000,
+            9590,
+            -21600
+          ],
+          "to": [
+            84000,
+            9790,
+            -21490
+          ],
+          "altitudeMode": "absolute",
+          "clock": 0.35,
+          "roll": -0.09,
+          "speed": 125,
+          "cameraFrom": {
+            "side": -15,
+            "behind": 53,
+            "above": 20,
+            "ahead": 18,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 0.89
+          },
+          "cameraTo": {
+            "side": 23,
+            "behind": 105,
+            "above": 45,
+            "ahead": 14,
+            "lookSide": 0,
+            "lookHeight": 4,
+            "focal": 1.12
+          }
+        }
+      ],
+      "captions": [
+        {
+          "start": 0.1,
+          "end": 3.6,
+          "style": "Hook",
+          "text": "These are all the same world."
+        },
+        {
+          "start": 8.1,
+          "end": 11.3,
+          "style": "Hook",
+          "text": "No loading screens."
+        },
+        {
+          "start": 15.5,
+          "end": 19.9,
+          "style": "Brand",
+          "text": "SUNWARD"
+        },
+        {
+          "start": 15.7,
+          "end": 19.9,
+          "style": "Sub",
+          "text": "Which would you explore?"
+        },
+        {
+          "start": 15.9,
+          "end": 19.9,
+          "style": "URL",
+          "text": "playsunwardgame.com"
+        }
+      ]
+    }
+  ]
+}

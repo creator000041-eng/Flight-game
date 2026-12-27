@@ -12,18 +12,43 @@ function capTerrain(x,z){
  if(!Number.isFinite(y))throw Error('Terrain sample unavailable at planned camera position');
  return Math.max(0,y);
 }
-function capPose(shot,u){
+function capSurface(x,z){
+ const site=outpostAt(x,z),field=site?fieldSurface(site,x,z):null;
+ return field??capTerrain(x,z);
+}
+function capPose(shot,u,surface=capSurface){
+ const m=shot.mode||'flight',flat=['walk','bike','landed'].includes(m);
  const x=capLerp(shot.from[0],shot.to[0],u),z=capLerp(shot.from[2],shot.to[2],u);
- const terrain=capTerrain(x,z),alt=capLerp(shot.from[1],shot.to[1],u);
- const y=shot.altitudeMode==='clearance'?terrain+alt:Math.max(alt,terrain+15);
- const yaw=Math.atan2(shot.to[0]-shot.from[0],shot.to[2]-shot.from[2]),dx=Math.sin(yaw),dz=Math.cos(yaw),rx=dz,rz=-dx;
+ const alt=capLerp(shot.from[1],shot.to[1],u),travel=Math.hypot(shot.to[0]-shot.from[0],shot.to[2]-shot.from[2]);
+ const yaw=travel>.001?Math.atan2(shot.to[0]-shot.from[0],shot.to[2]-shot.from[2]):(shot.heading||0)*Math.PI/180;
+ const dx=Math.sin(yaw),dz=Math.cos(yaw),rx=dz,rz=-dx;
+ const base=flat?surface(x,z):capTerrain(x,z);
+ let y;
+ if(flat){
+  if(waterAt(x,z))throw Error('Dry-land route enters water: '+shot.label);
+  y=base+(m==='landed'?3:m==='bike'?1.86:1.72);
+ }else if(m==='swim'){
+  const seabed=naturalHeight(x,z);
+  if(seabed>-2.5||seabed<-55||-alt<seabed+.65)throw Error('Dive route outside safe ocean depth: '+shot.label);
+  y=-alt;
+ }else y=shot.altitudeMode==='clearance'?base+alt:Math.max(alt,base+15);
  const v=capEase(u),c0=shot.cameraFrom,c1=shot.cameraTo;
  const param=key=>capLerp(c0[key],c1[key],v);
- const side=param('side'),behind=param('behind'),above=param('above'),ahead=param('ahead'),lookSide=param('lookSide');
+ const stride=travel*u,step=m==='walk'?stride*2*Math.PI/1.8:0;
+ const side=param('side')+(m==='walk'?Math.sin(step)*.03:0),behind=param('behind'),above=param('above')+(m==='walk'?Math.sin(step*2)*.045:0),ahead=param('ahead'),lookSide=param('lookSide');
  const cx=x-dx*behind+rx*side,cz=z-dz*behind+rz*side;
- const cy=Math.max(y+above,capTerrain(cx,cz)+5);
+ let cy;
+ if(m==='swim'){
+  const floor=naturalHeight(cx,cz)+.5;
+  if(floor>-.55)throw Error('Dive camera leaves the ocean: '+shot.label);
+  cy=Math.min(-.55,Math.max(y+above,floor));
+ }else if(flat)cy=Math.max(y+above,surface(cx,cz)+.55);
+ else cy=Math.max(y+above,capTerrain(cx,cz)+5);
  const look=[x+dx*ahead+rx*lookSide,y+param('lookHeight'),z+dz*ahead+rz*lookSide];
- return {p:[x,y,z],yaw,roll:shot.roll*Math.sin(u*Math.PI),cam:[cx,cy,cz],look,focal:param('focal')};
+ if(Math.hypot(look[0]-cx,look[1]-cy,look[2]-cz)<.15)throw Error('Camera has no look direction: '+shot.label);
+ const phase=shot.hour===undefined?shot.clock:((capLerp(shot.hour,shot.endHour,u)/24)%1+1)%1;
+ const grade=m==='bike'?Math.atan2(surface(x+dx*.65,z+dz*.65)-surface(x-dx*.65,z-dz*.65),1.3):0;
+ return {p:[x,y,z],base,yaw,grade,stride,travel,mode:m,phase,roll:shot.roll*Math.sin(u*Math.PI),cam:[cx,cy,cz],look,focal:param('focal')};
 }
 let capOffset=0,capNumber=0;
 const capScenes=CAP_PLAN.reels.flatMap(reel=>reel.shots.map(shot=>{
@@ -33,10 +58,13 @@ const capScenes=CAP_PLAN.reels.flatMap(reel=>reel.shots.map(shot=>{
 }));
 if(capOffset!==CAP_TOTAL)throw Error('Capture plan does not match the expected batch frame count');
 const captureToken=new URLSearchParams(location.search).get('job')||'';
-let lastReport=0,warmTime=0;
+let lastReport=0,warmTime=0,capLastScene=-1,capCurrent=null;
+function captureDirected(){return capCurrent!==null}
+function captureDrawShip(){return !capCurrent||["flight","landed"].includes(capCurrent.mode)}
+function captureLockLens(){if(capCurrent)viewFocal=capCurrent.focal}
 function capStatus(s){
  capLabel.textContent=s;
- if(performance.now()-lastReport>1500||/error|complete|failed|unavailable/i.test(s)){
+ if(performance.now()-lastReport>1500||/error|complete|failed|unavailable|^Ready |^Shot /i.test(s)){
   lastReport=performance.now();
   fetch('/status',{method:'POST',headers:{'X-Capture-Token':captureToken,'Content-Type':'text/plain'},body:s.slice(0,512)}).catch(()=>{});
  }
@@ -45,19 +73,47 @@ function capChoose(i){capState='preview';capScene=i;capIndex=0;capWarm=0;capStat
 function captureBeforeFrame(){
  if(capState==='done'||capState==='finishing'||capState==='error')return;
  try{
- const s=capScenes[capScene],u=capState==='record'?capIndex/(s.frames-1):0,v=capPose(s,u);
+ const s=capScenes[capScene],u=capState==='record'?capIndex/(s.frames-1):0;
+ const nextMode=s.mode||'flight',nextGround=['walk','bike','swim','landed'].includes(nextMode);
+ if(capLastScene!==capScene){
+  if(capCurrent&&onGround()&&!nextGround)clearGroundScenery();
+  capLastScene=capScene;groundReveal=0;clearLocalParticles();clearWeatherParticles();
+  park=null;landing=null;launch=null;tumble=null;fieldAction=null;
+  for(const k in ride)ride[k]=0;
+  walkVX=walkVZ=walkPhase=walkBob=walkSway=landingBob=jumpHeight=jumpVelocity=0;
+  airReset();
+  // Report the actual requested world clock and its solar elevation input.
+  const phase=s.hour===undefined?s.clock:s.hour/24;
+  capStatus('Shot '+s.label+' · '+nextMode+' · '+(phase*24).toFixed(2)+'h · '+(s.weather||'Clear'));
+ }
+ mode=nextMode==='landed'?'landed':nextGround?'walk':'flight';
+ riding=nextMode==='bike';swim=nextMode==='swim'?{shore:[s.from[0],s.from[2]]}:null;
+ // Use real ground height (including the streamed mesh and the field lane)
+ // once available, instead of hovering above a mismatched terrain tile.
+ const v=capPose(s,u,(x,z)=>walkGround(x,z));capCurrent=v;
  photo={p:v.cam.slice(),yaw:0,pitch:0,view:v.focal};
  let dx=v.look[0]-v.cam[0],dy=v.look[1]-v.cam[1],dz=v.look[2]-v.cam[2];
  photo.yaw=Math.atan2(dx,dz);photo.pitch=Math.atan2(dy,Math.hypot(dx,dz));
- pos=v.p.slice();yaw=v.yaw;roll=v.roll;pitch=.01;speed=s.speed;target=speed;viewFocal=v.focal;mode='flight';cockpit=false;keys={};
- expedition.clock=s.clock;expDay=true;expWeather=false;
+ pos=v.p.slice();yaw=v.yaw;roll=v.roll;pitch=nextMode==='flight'?.01:photo.pitch;
+ speed=nextMode==='flight'?s.speed:0;target=speed;viewFocal=v.focal;cockpit=false;keys={};
+ if(riding){
+  ride.base=v.base;ride.grade=v.grade;ride.bank=v.roll;ride.crank=v.stride*.42;
+  bikeSpin=v.stride/.34;bikeSpeed=v.travel/s.seconds;ride.clock=u*s.seconds;
+ }else bikeSpeed=0;
+ expedition.clock=v.phase;expDay=true;
+ const strength=s.weatherStrength||0;expWeather=strength>0;
+ worldWeather={kind:s.weather||'Clear',strength,storm:s.weather==='Thunderstorm'?strength:0};
+ // Ground particles and weather are drawn by the real WebGL renderer.
+ cfg.effects=strength>0||nextGround?1:0;
  }catch(e){capState='error';active=false;capStatus('Capture error: '+e.message)}
 }
 function captureAfterFrame(){
  if(capState==='warm'){
   if(!capWarm)warmTime=performance.now();capWarm++;
   capStatus('Preparing shot '+(capScene+1)+' / '+capScenes.length+' · '+Math.min(capWarm,capWarmTarget)+'/'+capWarmTarget);
-  if(capWarm>=capWarmTarget&&performance.now()-warmTime>2500){capState='record';capIndex=0}
+  if(capWarm>=capWarmTarget&&performance.now()-warmTime>2500&&(!onGround()||swim||groundReady())){
+   capStatus('Ready '+capScenes[capScene].label+' · actual clock '+(expedition.clock*24).toFixed(2)+'h · light '+worldLight.toFixed(3));capState='record';capIndex=0;
+  }else if(performance.now()-warmTime>90000){capState='error';capStatus('Capture error: terrain did not refine for '+capScenes[capScene].label)}
   return;
  }
  if(capState!=='record'||!capEncoder)return;
@@ -106,14 +162,14 @@ async function startCapture(){
   if(!window.VideoEncoder||!window.VideoFrame)throw Error('WebCodecs is not supported by this browser.');
   const config={codec:'vp8',width:CAP_W,height:CAP_H,bitrate:CAP_BITRATE,framerate:CAP_FPS,latencyMode:'quality'};
   if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('VP8 encoder unavailable.');
-  capChunks=[];capIndex=0;capScene=0;capWarm=0;capWarmTarget=90;capState='warm';
+  capChunks=[];capIndex=0;capScene=0;capWarm=0;capLastScene=-1;capWarmTarget=90;capState='warm';
   capEncoder=new VideoEncoder({output(ch){let data=new Uint8Array(ch.byteLength);ch.copyTo(data);capChunks.push({ts:ch.timestamp,key:ch.type==='key',data})},error(e){capState='error';capStatus('Encoder: '+e.message)}});
-  capEncoder.configure(config);document.querySelector('#captureDownload').hidden=true;capStatus('Preparing planned 3-reel batch…');active=true;
+  capEncoder.configure(config);document.querySelector('#captureDownload').hidden=true;capStatus('Preparing planned '+CAP_PLAN.reels.length+'-reel batch…');active=true;
  }catch(e){capState='error';capStatus('Capture unavailable: '+e.message)}
 }
 // Initialize the separate portrait preview and hide the player HUD.
-Object.assign(cfg,presets.Balanced,{view:35,near:2.4,far:1.1,density:2,effects:0,groundTextures:3,adaptive:0,groundDetail:2,clouds:1});
-begun=true;active=true;guideOn=false;recordingMode=true;musicEnabled=0;expWeather=false;menu.style.display='none';document.body.classList.add('playing','recording');document.querySelector('#hud').style.display='none';
+Object.assign(cfg,presets.Balanced,{view:35,near:2.4,far:1.1,density:2,effects:0,groundTextures:3,adaptive:0,groundDetail:2,groundPlants:3,groundClouds:1,groundFps:120,clouds:1});
+begun=true;active=true;guideOn=false;routeState.active=false;recordingMode=true;musicEnabled=0;expWeather=false;menu.style.display='none';document.body.classList.add('playing','recording');document.querySelector('#hud').style.display='none';
 document.querySelector('#captureStart').onclick=startCapture;
 document.querySelectorAll('[data-cap-scene]').forEach(el=>el.onclick=()=>{if(capState==='warm'||capState==='record'||capState==='finishing')return;active=true;capChoose(Number(el.dataset.capScene))});
 capChoose(0);

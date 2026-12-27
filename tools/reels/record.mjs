@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { assembleCapture } from './assemble.mjs';
 import { raiseCaptureWindow } from './focus-window.mjs';
-import { CURRENT_CAPTURE as current, captureVersion, framesPerReel, batchFrames, batchSeconds } from './capture-spec.mjs';
+import { CURRENT_CAPTURE as current, captureVersion, captureForPlan, reelSeconds, reelStartFrame, framesPerReel, batchFrames, batchSeconds } from './capture-spec.mjs';
 import { readPlan, loadLatestPlan, plannedEdits, plannedAss } from './reel-plan.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url)), ASSETS=path.join(ROOT,'assets'), OUTPUT=path.join(ROOT,'output');
@@ -114,7 +114,7 @@ async function checkVideo(ffmpeg,file,spec,duration,frameCount,requireAudio=fals
  await execFile(ffmpeg,['-hide_banner','-v','error','-i',file,'-f','null','-']);
 }
 export async function renderReels(ffmpeg,raw,output,logger=console.log,spec=current,plan=null){
- const fps=spec.fps,seconds=spec.secondsPerReel,frameCount=framesPerReel(spec);
+ const fps=spec.fps;
  const reels=spec.version>=3?plannedEdits(plan):REELS;
  if(reels.length!==spec.reels)throw Error('Reel count mismatch');
  await checkVideo(ffmpeg,raw,spec,batchSeconds(spec),batchFrames(spec));
@@ -128,21 +128,24 @@ export async function renderReels(ffmpeg,raw,output,logger=console.log,spec=curr
   for(let i=0;i<reels.length;i++)await fsp.writeFile(path.join(captionDir,'reel-'+i+'.ass'),plannedAss(template,reels[i].captions));
  }
  for(let i=0;i<reels.length;i++){
-  const reel=reels[i],start=i*frameCount,end=start+frameCount,target=path.join(output,nameFor(reel));
+  const seconds=reelSeconds(spec,i),frameCount=framesPerReel(spec,i);
+  const reel=reels[i],start=reelStartFrame(spec,i),end=start+frameCount,target=path.join(output,nameFor(reel));
   if(exists(target))throw Error('Finished reel already exists: '+target);
   const partial=target+'.part.mp4';
   // Each video frame comes from a separate rendered source sample. Reset
   // timestamps to an exact frame timebase; never synthesize or interpolate frames.
   const captions=spec.version>=3?'reel-'+i+'.ass':reel.slug+(spec.version===1?'':'-long')+'.ass';
   const video=`[0:v]trim=start_frame=${start}:end_frame=${end},settb=expr=1/${fps},setpts=N,fps=${fps},setsar=1,eq=contrast=1.025:saturation=1.035,ass=${captions}[v]`;
-  // Preserve the original instrumental tracks, with short crossfades between
-  // repeats instead of abrupt 8-second music cuts in the new 20-second edit.
-  const input=spec.version===1?'[1:a]':'[1:a][2:a]acrossfade=d=0.65[m01];[m01][3:a]acrossfade=d=0.65,';
+  // The included tracks are eight seconds long. Repeat as many times as
+  // necessary with overlapping 650 ms crossfades; trim to each reel's length.
+  const count=spec.version===1?1:Math.max(1,Math.ceil((seconds-.65)/7.35));
+  let chains=[],input='[1:a]';
+  for(let k=2;k<=count;k++){const out='[music'+k+']';chains.push(input+'['+k+':a]acrossfade=d=0.65'+out);input=out;}
   const fade=spec.version===1?.34:.55;
-  const audio=`${input}atrim=duration=${seconds},asetpts=PTS-STARTPTS,volume=${reel.gain}dB,afade=t=in:st=0:d=0.10,afade=t=out:st=${(seconds-fade).toFixed(2)}:d=${fade}[a]`;
+  const audio=chains.concat(input+'atrim=duration='+seconds+',asetpts=PTS-STARTPTS,volume='+reel.gain+'dB,afade=t=in:st=0:d=0.10,afade=t=out:st='+(seconds-fade).toFixed(2)+':d='+fade+'[a]').join(';');
   const filter=video+';'+audio;
   const track=path.join(ASSETS,reel.slug+'.m4a');
-  let args=['-hide_banner','-loglevel','error','-y','-i',raw,'-i',track,...(spec.version===1?[]:['-i',track,'-i',track]),'-filter_complex_threads','2','-filter_complex',filter,'-map','[v]','-map','[a]','-pix_fmt','yuv420p'];
+  let args=['-hide_banner','-loglevel','error','-y','-i',raw,...Array.from({length:count},()=>['-i',track]).flat(),'-filter_complex_threads','2','-filter_complex',filter,'-map','[v]','-map','[a]','-pix_fmt','yuv420p'];
   const tail=['-c:a','aac','-b:a','192k','-ar','48000','-t',String(seconds),'-movflags','+faststart',partial];
   logger('Editing '+reel.title);
   if(nvenc){
@@ -205,8 +208,9 @@ async function main(){
  console.log('Sunward Local Reels\nNode '+info.node+'\nBrowser: '+(info.chrome||'Chrome or Edge not found')+'\nFFmpeg: '+(info.ffmpeg||(info.ffmpegFound?'Found '+info.ffmpegFound+' but missing ASS subtitle filter':'Not found (PATH, local bin, or WinGet links)')));
  console.log('Loading '+(process.argv.includes('--local-plan')?'local':'latest GitHub')+' creative plan…');
  const plan=process.argv.includes('--local-plan')?await readPlan():await loadLatestPlan();
+ const spec=captureForPlan(plan);
  console.log('PLAN: '+plan.id+' — '+plan.concept);
- for(const r of plan.reels)console.log('  '+r.title+' ('+r.shots.length+' shots)');
+ for(const r of plan.reels)console.log('  '+r.title+' ('+r.shots.length+' shots, '+r.shots.reduce((n,s)=>n+s.seconds,0)+' seconds)');
  console.log('Preparing private capture page from the current checkout…');
  const html=await assembleCapture(plan);
  console.log('CAPTURE_BUILD_OK');
@@ -222,8 +226,8 @@ async function main(){
  await fsp.mkdir(sourceDir);
  await fsp.writeFile(path.join(sourceDir,'Reel Plan.json'),JSON.stringify(plan,null,2)+'\n');
  const statusFile=path.join(OUTPUT,'last-run.json'),logFile=path.join(sourceDir,'Recording Log.txt');
- writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,captureVersion:current.version,planId:plan.id,updated:new Date().toISOString(),...extra},null,2));
- const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) \d{2}|prepar|complete|error|verified|encoder|editing|upload|recorder window/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
+ writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,captureVersion:spec.version,planId:plan.id,updated:new Date().toISOString(),...extra},null,2));
+ const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) \d{2}|actual clock|^Shot |prepar|complete|error|verified|encoder|editing|upload|recorder window/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
    if(!/Capturing|Preparing shot/.test(s)||Date.now()-(logger.last||0)>5000){console.log(s);logger.last=Date.now()}
  }};
   await writeState('recording');
@@ -234,7 +238,7 @@ async function main(){
   focusProcess=raiseCaptureWindow(browser.pid,logger);
   const browserFailed=new Promise((_,reject)=>{browser.once('error',reject);browser.once('exit',code=>reject(Error('Capture browser exited before the recording was saved (code '+code+'). Leave the dedicated window open.')))});
   const timedOut=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Timed out waiting for the local capture. See Source/Recording Log.txt.')),MAX_CAPTURE_MS)});
-  console.log('Recording native '+current.width+' × '+current.height+', '+current.fps+' fps, '+current.secondsPerReel+' seconds per reel ('+batchFrames(current)+' rendered frames). Keep the capture window visible. Output: '+job);
+  console.log('Recording native '+spec.width+' × '+spec.height+', '+spec.fps+' fps, '+spec.durations.join(' / ')+' seconds per reel ('+batchFrames(spec)+' rendered frames). Keep the capture window visible. Output: '+job);
   await Promise.race([capture.result,browserFailed,timedOut]);
   clearTimeout(timer);focusProcess?.kill();server.close();server.closeAllConnections?.();server=null;
   // Only terminate the browser instance launched by this job, which has its own new profile.
@@ -247,7 +251,7 @@ async function main(){
    return;
   }
   await writeState('editing',{raw});
-  const files=await renderReels(info.ffmpeg,raw,job,logger,current,plan);
+  const files=await renderReels(info.ffmpeg,raw,job,logger,spec,plan);
   await writeState('complete',{files,raw});
   console.log('SUCCESS: verified '+files.length+' MP4s in '+job);
  }catch(e){if(writeState)await writeState('failed',{error:e.message});throw e}
@@ -263,7 +267,7 @@ async function finishExisting(){
  if(!raw)throw Error('No completed raw capture in latest job');
  if((await fsp.readdir(job)).some(f=>/\.mp4$/i.test(f)&&!f.endsWith('.part.mp4')))throw Error('Existing finished MP4s present; keep them and run a fresh batch instead of overwriting.');
  const lock=path.join(OUTPUT,'capture.lock');let fd;
- try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const spec=captureVersion(state.captureVersion);const plan=spec.version>=3?await readPlan(path.join(job,'Source','Reel Plan.json')):null;const files=await renderReels(info.ffmpeg,raw,job,console.log,spec,plan);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,captureVersion:spec.version,planId:plan?.id,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
+ try{fd=fs.openSync(lock,'wx');fs.writeFileSync(fd,String(process.pid));const plan=state.captureVersion>=3?await readPlan(path.join(job,'Source','Reel Plan.json')):null;const spec=captureVersion(state.captureVersion,plan);const files=await renderReels(info.ffmpeg,raw,job,console.log,spec,plan);await fsp.writeFile(statePath,JSON.stringify({state:'complete',job,raw,files,captureVersion:spec.version,planId:plan?.id,updated:new Date().toISOString()},null,2));console.log('SUCCESS: verified '+files.length+' MP4s in '+job)}
  finally{if(fd!==undefined){fs.closeSync(fd);await fsp.rm(lock,{force:true})}}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
