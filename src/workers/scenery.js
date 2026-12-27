@@ -5,7 +5,7 @@ onmessage=e=>{
   // Deterministic object data only; no buffers, no scenery epoch, no
   // dependency on worker cfg/landing. Preserve the scenery worker on error.
   try{
-   const site=t.survey==='town'?townSite(t.candidate):t.survey==='landmark'?lmSite(t.candidate):null;
+   const site=t.survey==='town'?townSite(t.candidate):t.survey==='landmark'?lmSite(t.candidate):t.survey==='relic'?relicSite(t.candidate.i,t.candidate.j):null;
    postMessage({kind:'site-survey',survey:t.survey,id:t.candidate.id,token:t.token,site:site??null});
   }catch(err){postMessage({kind:'site-survey',survey:t.survey,id:t.candidate?.id,token:t.token,error:String(err)});}
   return;

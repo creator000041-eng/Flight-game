@@ -11,13 +11,22 @@ const townMeshes=new Map();let townList=[],townQueue=[],townSearchKey='',lastTow
 const SKINS={stock:{name:'Apex alloy',color:null},summit:{name:'Aurora prism',color:[.70,.86,.98]},oasis:{name:'Solar flare',color:[.97,.78,.36]},cliff:{name:'Void carbon',color:[.17,.18,.22]},water:{name:'Verdant pulse',color:[.18,.78,.54]},mesa:{name:'Royal iridium',color:[.68,.55,.94]}};
 function refreshSkins(){let sel=$('skinSelect');sel.replaceChildren();for(let [k,v] of Object.entries(SKINS)){if(k!=='stock'&&(!progress.unlimited||!progress.cosmetics[k]))continue;let o=document.createElement('option');o.value=k;o.textContent=v.name;sel.appendChild(o);}if(!Object.prototype.hasOwnProperty.call(SKINS,progress.skin)||progress.skin!=='stock'&&(!progress.unlimited||!progress.cosmetics[progress.skin]))progress.skin='stock';sel.value=progress.skin;$('relicSummary').textContent=!progress.unlimited?'Unlock Unlimited Drive to discover rare finishes':Object.keys(SKINS).filter(k=>k!=='stock'&&progress.cosmetics[k]).length+'/5 rare finishes discovered';}
 $('skinSelect').onchange=()=>{let k=$('skinSelect').value;if(k==='stock'||(progress.unlimited&&progress.cosmetics[k])){progress.skin=k;saveProgress();}};
-const RELIC_CELL=12000,relicSites=new Map();let relicKey='',relicList=[],relicQueue=[],relicMesh=null,relicMeshKey='',relicLast=0;
-function relicSite(i,j){let id=i+','+j;if(relicSites.has(id))return relicSites.get(id);let result=null;if(hash(i+94271,j-83714)<.24){let x=(i+.25+.5*hash(i+8272,j+723))*RELIC_CELL,z=(j+.25+.5*hash(i-293,j+779))*RELIC_CELL,k=region(x,z),best=null;
-function consider(px,pz,type,score){if(best&&score<=best.score||townAt(px,pz,12))return;let h=height(px,pz);if(h<5||!dryFootprint(px,pz,3))return;let spread=0;for(let [dx,dz] of [[3,0],[-3,0],[0,3],[0,-3]])spread=Math.max(spread,Math.abs(height(px+dx,pz+dz)-h));if(spread>3.5)return;best={id,x:px,z:pz,type,score};}
-// Seek actual local maxima and scenic relief; shore finds require real water nearby.
-for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){let px=x+a*680,pz=z+b*680,h=rawHeight(px,pz),high=-Infinity,low=Infinity;for(let [dx,dz] of [[240,0],[-240,0],[0,240],[0,-240]]){let v=rawHeight(px+dx,pz+dz);high=Math.max(high,v);low=Math.min(low,v);}if(h>900&&h>high+5)consider(px,pz,'summit',4+(h-high)/150);if(h>60&&h-low>45&&Math.abs(h-high)<150)consider(px,pz,[10,14,41,58,74].includes(region(px,pz))?'mesa':'cliff',2+(h-low)/200);let f=localFeature(px,pz,region(px,pz));if(f){if(waterAt(f.cx,f.cz))for(let n=0;n<8;n++){let ang=n*Math.PI/4;for(let r of [1.02,1.15,1.35]){let xx=f.cx+Math.cos(ang)*f.rad*r,zz=f.cz+Math.sin(ang)*f.rad*r;consider(xx,zz,f.kind===1?'oasis':'water',8);}}}}
-result=best;}relicSites.set(id,result);if(relicSites.size>512)relicSites.delete(relicSites.keys().next().value);return result;}
-function scanRelics(t){if(!progress.unlimited){relicKey="";relicList=[];relicQueue=[];return;}let i=Math.floor(pos[0]/RELIC_CELL),j=Math.floor(pos[2]/RELIC_CELL),key=i+','+j+','+0;if(key!==relicKey){relicKey=key;relicQueue=[];relicList=relicList.filter(r=>Math.abs(Math.floor(r.x/RELIC_CELL)-i)<=2+0&&Math.abs(Math.floor(r.z/RELIC_CELL)-j)<=2+0);let n=2+0;for(let a=-n;a<=n;a++)for(let b=-n;b<=n;b++){if(hash(i+a+94271,j+b-83714)<.24)relicQueue.push([i+a,j+b]);}relicQueue.sort((a,b)=>Math.hypot(a[0]-i,a[1]-j)-Math.hypot(b[0]-i,b[1]-j));}if(relicQueue.length&&t-relicLast>350){relicLast=t;let r=relicSite(...relicQueue.shift());if(r&&!relicList.some(v=>v.id===r.id))relicList.push(r);}}
+let relicKey='',relicList=[],relicQueue=[],relicMesh=null,relicMeshKey='',relicLast=0;
+function scanRelics(t){
+ if(!progress.unlimited){relicKey="";relicList=[];relicQueue=[];cancelSiteSurveyWanted('relic');return;}
+ let i=Math.floor(pos[0]/RELIC_CELL),j=Math.floor(pos[2]/RELIC_CELL),key=i+','+j+','+0;
+ if(key!==relicKey){
+  relicKey=key;relicQueue=[];cancelSiteSurveyWanted('relic');
+  relicList=relicList.filter(r=>Math.abs(Math.floor(r.x/RELIC_CELL)-i)<=2&&Math.abs(Math.floor(r.z/RELIC_CELL)-j)<=2);
+  for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const c=relicCandidate(i+a,j+b);if(c)relicQueue.push(c);}
+  // Retain the original nearest cell ordering for distant candidates.
+  relicQueue.sort((a,b)=>Math.hypot(a.i-i,a.j-j)-Math.hypot(b.i-i,b.j-j));
+ }
+ if(relicQueue.length&&t-relicLast>350){
+  relicLast=t;const result=scanSiteCandidate('relic',relicQueue,t);
+  if(result?.site&&!relicList.some(v=>v.id===result.site.id))relicList.push(result.site);
+ }
+}
 function nearestRelic(){if(!progress.unlimited)return null;let best=null,d=Infinity;for(let r of relicList){if(progress.cosmetics[r.type])continue;let n=Math.hypot(pos[0]-r.x,pos[2]-r.z);if(n<d){d=n;best=r;}}return best?{r:best,d}:null;}
 function lootRelic(completed=false){let n=nearestRelic();if(!n||n.d>3.5)return false;
  if(!completed)return beginCacheMotion([n.r.x,walkGround(n.r.x,n.r.z)+1.3,n.r.z],'glass');

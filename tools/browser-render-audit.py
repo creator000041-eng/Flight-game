@@ -29,6 +29,8 @@ SCENES = [
          agl=380, yaw=math.pi/2, pitch=-.06, speed=420, day=.5, motion=True, key="Shift"),
     dict(id="karst-fast", preset="Balanced", mode="flight", x=193000, z=-681000,
          agl=550, yaw=.68, pitch=-.05, speed=420, day=.5, motion=True, key="Shift"),
+    dict(id="relic-cell-cross", preset="Balanced", mode="flight", x=191800, z=-681000,
+         altitude=4000, yaw=math.pi/2, pitch=.0, speed=1600, day=.5, motion=True, key="Shift"),
     dict(id="cloud-cumulus-fast", preset="Balanced", mode="flight", x=-95163.52337379009, z=-12044.5910089463,
          altitude=3375.7694237167016, yaw=.07253033691225574, pitch=.01, speed=900, day=.5, motion=True, key="Shift"),
     dict(id="lumen-reflection", preset="High", mode="flight", x=6420, z=7700,
@@ -69,6 +71,29 @@ SCENES = [
 # routines, WebGL shaders, streaming workers and physics are the actual game.
 HOOK = r"""
 let auditState=null,auditFrameStart=0,auditDraws=0,auditTriangles=0,auditOther=0,auditTownBuilds=0,auditTownPatches=0,auditWildlifeDraws=0,auditWildlifeTriangles=0,auditGroundDraws=0,auditGroundTriangles=0,auditGroundCpu=0,auditVirtualGroundDraws=0,auditVirtualGroundTriangles=0,auditTerrainDraws=0,auditTerrainTriangles=0,auditTerrainBefore=0,auditTerrainBeforeTriangles=0;
+let auditRelicRequests=0,auditRelicCompletions=0,auditRelicCold=0,auditRelicFarCold=0;
+if(typeof relicSite==='function'){
+ const original=relicSite;
+ relicSite=function(i,j){
+  if(auditState&&!relicSites.has(i+','+j)){
+   auditRelicCold++;
+   const x=(i+.25+.5*hash(i+8272,j+723))*RELIC_CELL,z=(j+.25+.5*hash(i-293,j+779))*RELIC_CELL;
+   if(Math.hypot(x-pos[0],z-pos[2])>6000+Math.max(0,speed||0,bikeSpeed||0)*2)auditRelicFarCold++;
+  }
+  return original(i,j);
+ };
+}
+if(typeof completeSiteSurvey==='function'){
+ const original=completeSiteSurvey;
+ completeSiteSurvey=function(data){
+  const matched=siteSurveyPending?.kind==='relic'&&siteSurveyPending.token===data.token&&!data.error;
+  const result=original(data);if(auditState&&matched&&relicSites.has(data.id))auditRelicCompletions++;return result;
+ };
+ if(sceneWorker){
+  const post=sceneWorker.postMessage.bind(sceneWorker);
+  sceneWorker.postMessage=function(msg,...rest){const result=post(msg,...rest);if(auditState&&msg.kind==='site-survey'&&msg.survey==='relic')auditRelicRequests++;return result;};
+ }
+}
 const auditTownGeometry=townGeometry;
 townGeometry=function(...args){if(auditState&&args[1])auditTownBuilds++;return auditTownGeometry(...args);};
 if(typeof refreshTownFootingMesh==='function'){
@@ -119,6 +144,7 @@ function auditEnd(t,terrainLeaves,camera,scale,frameGround){
   wildlife:{land:wildlifeSeen.size,groups:wildlifeGroups.length,flocks:birdFlocks.size,draws:auditWildlifeDraws,triangles:auditWildlifeTriangles},
   terrainMaterialsReady,objectMaterialsReady,equipmentMaterialsReady,
   tileUniforms:{mainDraws:auditMainDraws,virtualWrites:auditMainDraws*3,origin:auditOriginWrites,offset:auditOffsetWrites,mode:auditModeWrites},
+  relicSurvey:{cell:relicKey,queue:relicQueue.length,sites:relicList.length,cached:relicSites.size,pending:siteSurveyPending?.kind==='relic',requests:auditRelicRequests,completed:auditRelicCompletions,cold:auditRelicCold,farCold:auditRelicFarCold},
   width:c.width,height:c.height,scale,draws:auditDraws,triangles:auditTriangles,otherVertices:auditOther,
   siteSurvey:typeof siteSurveyStats!=='undefined'?{...siteSurveyStats,pending:!!siteSurveyPending}:null,
   siteCache:typeof siteMeshStats!=='undefined'?{...siteMeshStats,bytes:siteMeshBytes,entries:siteMeshCache.size,lumenActive:townMeshes.has('lumen')}:null,
@@ -213,9 +239,33 @@ def instrument(source,profile_sections=False):
     assert source.count(marker)==1, "Post render path changed; review harness anchor"
     source=source.replace(marker,marker+"auditEnd(t,terrainLeaves,camera,scale,frameGround);")
     if profile_sections:
-        source=source.replace("let auditState=null,auditFrameStart=0","let auditSections={},auditMark=0,auditState=null,auditFrameStart=0")
-        source=source.replace("auditFrameStart=performance.now();","auditFrameStart=performance.now();auditMark=auditFrameStart;auditSections={};")
-        source=source.replace("const now=performance.now(), data={","const now=performance.now(), data={sections:auditSections,")
+        source=source.replace("let auditState=null,auditFrameStart=0","let auditSections={},auditCalls={},auditMark=0,auditState=null,auditFrameStart=0")
+        source=source.replace("auditFrameStart=performance.now();","auditFrameStart=performance.now();auditMark=auditFrameStart;auditSections={};auditCalls={};")
+        source=source.replace("const now=performance.now(), data={","const now=performance.now(), data={sections:auditSections,profileCalls:auditCalls,")
+        # Nested calls within broad sections distinguish CPU work from
+        # synchronous WebGL/driver waits. Timings overlap; never sum them.
+        functions=["airAdvance","bikeStep","tuneResolution","tuneMaterialFiltering","updateExp","updateEnvAudio",
+                   "watchGoals","campaignTick","campaignHud","worldFog","scanTowns","scanRelics","relicSite","scanLandmarks","drawTowns","drawRelics","drawLandmarks","drawStations","updateTerrainSeams","seamPlan","seamGeometry",
+                   "seamStage","requestSeamJob"]
+        wrappers=r"""
+function auditTimed(name,fn){
+ return function(...args){
+  if(!auditState||auditState.phase==='done')return fn.apply(this,args);
+  const start=performance.now();
+  try{return fn.apply(this,args);}
+  finally{const d=performance.now()-start,c=auditCalls[name]||(auditCalls[name]={count:0,ms:0,max:0});c.count++;c.ms+=d;c.max=Math.max(c.max,d);}
+ };
+}
+"""
+        for name in functions:
+            if "function "+name+"(" in source:
+                wrappers+=f"{name}=auditTimed('{name}',{name});\n"
+        for name in ["clear","bufferData","bufferSubData"]:
+            wrappers+=f"gl.{name}=auditTimed('gl.{name}',gl.{name}.bind(gl));\n"
+        # The entry-point marker follows all production function declarations.
+        entry="loadLocation();requestAnimationFrame(frame);"
+        assert source.count(entry)==1
+        source=source.replace(entry,wrappers+entry)
         upload=[("flushWorldStreaming(realDt*1000);","stream_upload")] if "flushWorldStreaming(realDt*1000);" in source else [("flushTerrain(realDt*1000);","terrain_upload"),("flushScenery();tick++;","scenery_upload")]
         reflection="updatePlanarReflection(camera,cf,cr,cu,fog,w,h,t/1000,realDt);"
         assert source.count(reflection)==1, "Reflection profile marker changed"

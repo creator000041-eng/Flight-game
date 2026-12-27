@@ -4,13 +4,14 @@
 const siteSurveyWanted=new Map();
 let siteSurveyPending=null,siteSurveySerial=0,siteSurveyFailed=false;
 const siteSurveyStats={requested:0,completed:0,cached:0,urgent:0,fallback:0,failures:0};
-function siteSurveyCache(kind){return kind==='town'?TOWN_CACHE:landmarkCache;}
-function buildSiteSurvey(kind,candidate){return kind==='town'?townSite(candidate):lmSite(candidate);}
+function siteSurveyCache(kind){return kind==='town'?TOWN_CACHE:kind==='relic'?relicSites:landmarkCache;}
+function buildSiteSurvey(kind,candidate){return kind==='town'?townSite(candidate):kind==='relic'?relicSite(candidate.i,candidate.j):lmSite(candidate);}
 function cancelSiteSurveyWanted(kind){siteSurveyWanted.delete(kind);}
 function siteSurveyUrgent(kind,candidate,position=pos,velocity=Math.max(0,speed||0,bikeSpeed||0)){
- // Allow for landmark relocation during validation (waterfall grids and
- // local relief search). Keep several seconds of forward travel plus a
- // local collision/landing margin; distant discovery can wait briefly.
+ // Allow for landmark/relic relocation during validation (waterfall grids,
+ // local relief and basin shore searches; relic offset below 2.24 km).
+ // Keep several seconds of forward travel plus a local collision/landing
+ // margin; distant discovery can wait briefly.
  const radius=(kind==='town'?3000:6000)+Math.max(0,velocity)*2;
  return Math.hypot(candidate.x-position[0],candidate.z-position[2])<=radius;
 }
