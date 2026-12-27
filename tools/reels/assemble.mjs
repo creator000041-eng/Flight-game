@@ -35,6 +35,9 @@ export async function assembleCapture(){
   page=replaceOnce(page,'if(active&&!photo&&mode==="flight"){\nairAdvance(dt);}','captureBeforeFrame();if(active&&!photo&&mode==="flight"){\nairAdvance(dt);}');
   page=replaceOnce(page,'drawBloom(w,h,realDt);if(shot)','drawBloom(w,h,realDt);captureAfterFrame();if(shot)');
   page=replaceOnce(page,'updateQuickGuide();loadLocation();requestAnimationFrame(frame);','updateQuickGuide();loadLocation();\n'+harness+'\nrequestAnimationFrame(frame);');
+  const titles=page.match(/<title>[\s\S]*?<\/title>/gi);
+  if(titles?.length!==1)throw Error('Capture page needs a unique window title');
+  page=replaceOnce(page,titles[0],'<title>Sunward Recorder</title>');
   page=replaceOnce(page,'<body>','<body>'+panel);
   page=replaceOnce(page,'</head>',css+'</head>');
   // Reject syntax errors, duplicate declarations or missing integration points

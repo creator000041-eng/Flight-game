@@ -5,8 +5,8 @@ Create three 20-second vertical Sunward videos at native **1080 × 1920, 60 fps*
 ## Windows setup
 
 1. In GitHub Desktop, select the Flight-game repository and the `development` branch, then pull the latest changes. Use **Repository → Show in Explorer** to find the repository folder.
-2. Install [Node.js 20 or newer](https://nodejs.org/) and Chrome or Edge if needed. Enable browser hardware acceleration. Keep the computer awake, unlocked, and the recorder window visible.
-3. For finished MP4s, install [FFmpeg](https://ffmpeg.org/download.html) with the ASS subtitle filter and libx264 (NVENC is used when available). Add it to PATH, or put `ffmpeg.exe` and preferably `ffprobe.exe` in `tools/reels/bin/`. Restart TRIGGERcmd if you changed PATH. Without FFmpeg, the recorder saves raw WebM; you can edit it later.
+2. Install [Node.js 20 or newer](https://nodejs.org/) and Chrome or Edge if needed. Enable browser hardware acceleration. Keep the computer awake and unlocked. On Windows, the isolated recorder window is automatically restored and pinned above normal windows while capturing; it closes before editing. If Windows denies focus or the computer is locked, switch to it manually. Other browser windows are not modified.
+3. For finished MP4s, install [FFmpeg](https://ffmpeg.org/download.html) with the ASS subtitle filter and libx264 (NVENC is used when available). Add it to PATH, or put `ffmpeg.exe` and preferably `ffprobe.exe` in `tools/reels/bin/`. The recorder also checks the standard WinGet portable executable links directly, including when TRIGGERcmd has an older PATH. Restart TRIGGERcmd if you changed PATH. Without FFmpeg, the recorder saves raw WebM; you can edit it later.
 4. Open Command Prompt and run `Check-Setup.cmd` from this directory. It validates the capture build and prints `RECORD_READY` and `MP4_READY`. Both should be true for a complete batch; the check cannot guarantee a hardware capture will succeed.
 5. Double-click `Run-Reels.cmd`, or configure the optional trigger below.
 
@@ -50,4 +50,4 @@ If FFmpeg was missing at capture time, install it and run `Finish-Reels.cmd` to 
 
 The integration lives entirely inside this directory: `assemble.mjs` runs Sunward's normal standalone builder on a disposable copy of the source, then checks and injects the isolated capture harness. The assembler fails clearly if changes to game frame hooks break compatibility. No special URL or dev capture mode is added to the player game. Camera paths may need to be adjusted when the world changes. All normal game asset credits remain in the repository; the music in this folder is original generated instrumental audio (not a commercial soundtrack).
 
-The owner successfully captured the original 30 fps batch using the RTX 3060. The updated 60 fps format is independently checked with a synthetic video fixture; its first actual 60 fps GPU run and visual review are still pending.
+The owner successfully captured both the original 30 fps batch and the 3,600-frame 60 fps batch using the RTX 3060. The 60 fps export pipeline also passed synthetic-video duration, frame-count, frame-rate and full-audio checks. The Windows window-activation helper requires its first test on the owner's PC.

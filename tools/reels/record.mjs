@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { assembleCapture } from './assemble.mjs';
+import { raiseCaptureWindow } from './focus-window.mjs';
 import { CURRENT_CAPTURE as current, captureVersion, framesPerReel, batchFrames, batchSeconds } from './capture-spec.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url)), ASSETS=path.join(ROOT,'assets'), OUTPUT=path.join(ROOT,'output');
@@ -38,11 +39,25 @@ export async function createBatchFolder(output,now=new Date()){
 function exists(p){try{return fs.statSync(p).isFile()}catch{return false}}
 function tryCommand(program,args){return spawnSync(program,args,{encoding:'utf8',windowsHide:true,timeout:12000,maxBuffer:4*1024*1024})}
 function canRun(program,args){const r=tryCommand(program,args);return r.status===0}
-function ffmpegPath(){
- const local=path.join(ROOT,'bin',process.platform==='win32'?'ffmpeg.exe':'ffmpeg');
- if(exists(local)&&canRun(local,['-version']))return local;
- const p=process.platform==='win32'?'ffmpeg.exe':'ffmpeg';
- return canRun(p,['-version'])?p:null;
+// A long-running TRIGGERcmd process can inherit PATH from before a WinGet
+// installation. Check the explicit WinGet portable links as well as PATH.
+function windowsWingetExecutables(name){
+ if(process.platform!=='win32')return [];
+ const roots=[process.env.LOCALAPPDATA,path.join(os.homedir(),'AppData','Local')].filter(Boolean).map(p=>path.join(p,'Microsoft','WinGet','Links'));
+ for(const p of [process.env.ProgramFiles,process.env['ProgramFiles(x86)']].filter(Boolean))roots.push(path.join(p,'WinGet','Links'));
+ return [...new Set(roots.map(p=>path.join(p,name)))];
+}
+function ffmpegInfo(){
+ const exe=process.platform==='win32'?'ffmpeg.exe':'ffmpeg';
+ const candidates=[path.join(ROOT,'bin',exe),exe,...windowsWingetExecutables(exe)];
+ let found=null;
+ for(const p of new Set(candidates)){
+  if(path.isAbsolute(p)&&!exists(p))continue;
+  if(!canRun(p,['-version']))continue;
+  found??=p;
+  if(/\bass\b/.test(tryCommand(p,['-hide_banner','-filters']).stdout||''))return {ffmpeg:p,ffmpegFound:p,ass:true};
+ }
+ return {ffmpeg:null,ffmpegFound:found,ass:false};
 }
 function chromePath(){
  if(process.platform==='win32'){
@@ -60,9 +75,7 @@ function validateAssets(){
 }
 function toolInfo(){
  validateAssets();
- let chrome=chromePath(),ffmpeg=ffmpegPath();
- let supportsAss=ffmpeg&&/\bass\b/.test(tryCommand(ffmpeg,['-hide_banner','-filters']).stdout||'');
- return {chrome,ffmpeg:supportsAss?ffmpeg:null,ffmpegFound:ffmpeg,ass:supportsAss===true,node:process.version};
+ return {chrome:chromePath(),...ffmpegInfo(),node:process.version};
 }
 function execFile(file,args,options={}){
  return new Promise((resolve,reject)=>{
@@ -80,7 +93,8 @@ function ffprobePath(ffmpeg){
  const adjacent=path.join(path.dirname(ffmpeg),process.platform==='win32'?'ffprobe.exe':'ffprobe');
  if(path.isAbsolute(ffmpeg)&&exists(adjacent))return adjacent;
  const bin=process.platform==='win32'?'ffprobe.exe':'ffprobe';
- return canRun(bin,['-version'])?bin:null;
+ for(const p of [bin,...windowsWingetExecutables(bin)]){if((!path.isAbsolute(p)||exists(p))&&canRun(p,['-version']))return p;}
+ return null;
 }
 async function checkVideo(ffmpeg,file,spec,duration,frameCount,requireAudio=false){
  if(!exists(file)||fs.statSync(file).size<1000)throw Error('Missing or empty video: '+file);
@@ -179,7 +193,7 @@ async function main(){
  if(Number(process.versions.node.split('.')[0])<20)throw Error('Node.js 20 or newer is required.');
  const checking=process.argv.includes('--check');
  const info=toolInfo();
- console.log('Sunward Local Reels\nNode '+info.node+'\nBrowser: '+(info.chrome||'Chrome or Edge not found')+'\nFFmpeg: '+(info.ffmpeg||'Not found or missing ASS subtitle filter'));
+ console.log('Sunward Local Reels\nNode '+info.node+'\nBrowser: '+(info.chrome||'Chrome or Edge not found')+'\nFFmpeg: '+(info.ffmpeg||(info.ffmpegFound?'Found '+info.ffmpegFound+' but missing ASS subtitle filter':'Not found (PATH, local bin, or WinGet links)')));
  console.log('Preparing private capture page from the current checkout…');
  const html=await assembleCapture();
  console.log('CAPTURE_BUILD_OK');
@@ -188,14 +202,14 @@ async function main(){
  await fsp.mkdir(OUTPUT,{recursive:true});
  let lock=path.join(OUTPUT,'capture.lock'),lockFd;
  try{lockFd=fs.openSync(lock,'wx');fs.writeFileSync(lockFd,String(process.pid))}catch(e){if(e.code==='EEXIST')throw Error('A capture may already be running. Check output/capture.lock and the open capture window.');throw e}
- let browser,profile,server,timer,writeState;
+ let browser,profile,server,timer,writeState,focusProcess;
  try{
  // New directory for every run; never overwrite existing reels.
  const job=await createBatchFolder(OUTPUT),sourceDir=path.join(job,'Source');
  await fsp.mkdir(sourceDir);
  const statusFile=path.join(OUTPUT,'last-run.json'),logFile=path.join(sourceDir,'Recording Log.txt');
  writeState=async(state,extra={})=>fsp.writeFile(statusFile,JSON.stringify({state,job,captureVersion:current.version,updated:new Date().toISOString(),...extra},null,2));
- const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) 0[1-6]|prepar|complete|error|verified|encoder|editing|upload/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
+ const logger=s=>{fs.appendFileSync(logFile,new Date().toISOString()+' '+s+'\n');if(/renderer|captur(e|ing) 0[1-6]|prepar|complete|error|verified|encoder|editing|upload|recorder window/i.test(s)){// Show concise status to TRIGGERcmd (every 5s for ongoing frames).
    if(!/Capturing|Preparing shot/.test(s)||Date.now()-(logger.last||0)>5000){console.log(s);logger.last=Date.now()}
  }};
   await writeState('recording');
@@ -203,11 +217,12 @@ async function main(){
   const capture=await createCaptureServer({raw,html,token,logger});server=capture.server;
   profile=await fsp.mkdtemp(path.join(os.tmpdir(),'Sunward-Reels-'));
   browser=spawn(info.chrome,[`--user-data-dir=${profile}`,`--app=${capture.origin}/?job=${token}`,'--window-size=900,950','--no-first-run','--no-default-browser-check','--enable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding'],{stdio:'ignore',windowsHide:false,shell:false});
+  focusProcess=raiseCaptureWindow(browser.pid,logger);
   const browserFailed=new Promise((_,reject)=>{browser.once('error',reject);browser.once('exit',code=>reject(Error('Capture browser exited before the recording was saved (code '+code+'). Leave the dedicated window open.')))});
   const timedOut=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Timed out waiting for the local capture. See Source/Recording Log.txt.')),MAX_CAPTURE_MS)});
   console.log('Recording native '+current.width+' × '+current.height+', '+current.fps+' fps, '+current.secondsPerReel+' seconds per reel ('+batchFrames(current)+' rendered frames). Keep the capture window visible. Output: '+job);
   await Promise.race([capture.result,browserFailed,timedOut]);
-  clearTimeout(timer);server.close();server.closeAllConnections?.();server=null;
+  clearTimeout(timer);focusProcess?.kill();server.close();server.closeAllConnections?.();server=null;
   // Only terminate the browser instance launched by this job, which has its own new profile.
   browser.kill();browser=null;
   await writeState('captured',{raw});
@@ -222,7 +237,7 @@ async function main(){
   await writeState('complete',{files,raw});
   console.log('SUCCESS: verified '+files.length+' MP4s in '+job);
  }catch(e){if(writeState)await writeState('failed',{error:e.message});throw e}
- finally{clearTimeout(timer);server?.close();server?.closeAllConnections?.();browser?.kill();if(lockFd!==undefined)fs.closeSync(lockFd);await fsp.rm(lock,{force:true});if(profile){try{await fsp.rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:300})}catch{/* Browser may still be shutting down; temporary profile is isolated. */}}}
+ finally{clearTimeout(timer);focusProcess?.kill();server?.close();server?.closeAllConnections?.();browser?.kill();if(lockFd!==undefined)fs.closeSync(lockFd);await fsp.rm(lock,{force:true});if(profile){try{await fsp.rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:300})}catch{/* Browser may still be shutting down; temporary profile is isolated. */}}}
 }
 async function finishExisting(){
  const info=toolInfo();if(!info.ffmpeg)throw Error('FFmpeg with ASS filters was not found.');
