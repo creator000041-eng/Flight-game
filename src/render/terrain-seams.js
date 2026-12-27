@@ -36,36 +36,51 @@ function seamAt(p,t){
  while(hi-lo>1){const mid=(lo+hi)>>1;if(p[mid][0]<=t)lo=mid;else hi=mid;}
  return seamInterpolate(p[lo],p[hi],t);
 }
-function seamSlice(p,a,b){
- return [seamAt(p,a),...p.filter(v=>v[0]>a+1e-6&&v[0]<b-1e-6),seamAt(p,b)];
+// Preserve the exact sorted profile endpoints and tolerance exclusions.
+// Construct a single replacement array rather than filter/spread temporaries.
+function seamSplice(profile,points,a,b){
+ const out=[],lo=a-1e-6,hi=b+1e-6,innerLo=a+1e-6,innerHi=b-1e-6;
+ for(const v of profile){if(v[0]>=lo)break;out.push(v);}
+ out.push(seamAt(points,a));
+ for(const v of points){if(v[0]>=innerHi)break;if(v[0]>innerLo)out.push(v);}
+ out.push(seamAt(points,b));
+ for(const v of profile)if(v[0]>hi)out.push(v);
+ return out;
 }
 function seamSame(a,b){
- return a.length===b.length&&a.every((p,i)=>p.every((v,j)=>Math.abs(v-b[i][j])<1e-6));
-}
-function seamLineKey(e){return e.axis+','+e.line;}
-function seamCorner(lines,x,z,axis){
- // Any prior edge crossing the corner supplies the same endpoint, including
- // a T-junction halfway along a larger tile. Prefer the earliest owner.
- let found=null;
- for(const [a,line,t] of [[0,z,x],[1,x,z]])for(const p of lines.get(a+','+line)||[]){
-  if(t>=p.start-1e-6&&t<=p.end+1e-6&&(!found||p.order<found.order))found={order:p.order,point:seamAt(p.points,t)};
+ if(a.length!==b.length)return false;
+ for(let i=0;i<a.length;i++){
+  const p=a[i],q=b[i];
+  for(let j=0;j<p.length;j++)if(!(Math.abs(p[j]-q[j])<1e-6))return false;
  }
- return found?[axis===0?x:z,...found.point.slice(1)]:null;
+ return true;
+}
+function seamCorner(lines,x,z,axis){
+ // As before, horizontal owners are considered before vertical owners;
+ // equal order retains the first. Interpolate only the winning edge.
+ let found=null,t=x;
+ const horizontal=lines[0].get(z);
+ if(horizontal)for(const p of horizontal)if(x>=p.start-1e-6&&x<=p.end+1e-6&&(!found||p.order<found.order))found=p;
+ const vertical=lines[1].get(x);
+ if(vertical)for(const p of vertical)if(z>=p.start-1e-6&&z<=p.end+1e-6&&(!found||p.order<found.order)){found=p;t=z;}
+ return found?[axis===0?x:z,...seamAt(found.points,t).slice(1)]:null;
 }
 function seamPlan(meshes,overlays=[]){
- const lines=new Map(),out=new Map(),ordered=[...meshes].sort((a,b)=>Number(!!b.runwayProtected)-Number(!!a.runwayProtected)||Number(!!b.water)-Number(!!a.water)||b.size-a.size||a.segments-b.segments||a.x0-b.x0||a.z0-b.z0);
+ const lines=[new Map(),new Map()],out=new Map(),ordered=[...meshes].sort((a,b)=>Number(!!b.runwayProtected)-Number(!!a.runwayProtected)||Number(!!b.water)-Number(!!a.water)||b.size-a.size||a.segments-b.segments||a.x0-b.x0||a.z0-b.z0);
  function plan(m,order,register){
   const native=m.nativeEdges||(m.nativeEdges=[0,1,2,3].map(e=>seamNative(m,e))),edges=[],width=[];
   for(let e=0;e<4;e++){
    const edge=seamEdge(m,e),raw=native[e],pts=raw.slice(),{axis,line,start,end}=edge;
-   const corner=t=>seamCorner(lines,axis===0?t:line,axis===0?line:t,axis);
-   pts[0]=corner(start)||pts[0];pts[pts.length-1]=corner(end)||pts[pts.length-1];
-   const other=(lines.get(seamLineKey(edge))||[]).filter(p=>p.e===seamOpposite[e]&&p.start<end-1e-6&&p.end>start+1e-6).sort((a,b)=>a.start-b.start);
+   pts[0]=seamCorner(lines,axis===0?start:line,axis===0?line:start,axis)||pts[0];
+   pts[pts.length-1]=seamCorner(lines,axis===0?end:line,axis===0?line:end,axis)||pts[pts.length-1];
+   const other=[],neighbors=lines[axis].get(line);
+   if(neighbors)for(const p of neighbors)if(p.e===seamOpposite[e]&&p.start<end-1e-6&&p.end>start+1e-6)other.push(p);
+   if(other.length>1)other.sort((a,b)=>a.start-b.start);
    let scale=m.size/m.segments;
    let profile=pts;
    for(const p of other){
     const a=Math.max(start,p.start),b=Math.min(end,p.end);
-    profile=[...profile.filter(v=>v[0]<a-1e-6),...seamSlice(p.points,a,b),...profile.filter(v=>v[0]>b+1e-6)];
+    profile=seamSplice(profile,p.points,a,b);
     scale=Math.max(scale,p.step);
    }
    // An unowned edge still has its shared corner corrected. Apply the
@@ -74,9 +89,9 @@ function seamPlan(meshes,overlays=[]){
    width.push(seamSame(profile,raw)?0:Math.min(m.size/3,Math.max(2*m.size/m.segments,scale*1.5)));
   }
   if(register)for(const edge of edges){
-   const key=seamLineKey(edge);
-   if(!lines.has(key))lines.set(key,[]);
-   lines.get(key).push(edge);
+   const byLine=lines[edge.axis];let row=byLine.get(edge.line);
+   if(!row){row=[];byLine.set(edge.line,row);}
+   row.push(edge);
   }
   out.set(m,{edges:edges.map(e=>e.points),width});
  }
