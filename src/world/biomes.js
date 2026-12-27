@@ -30,8 +30,38 @@ function sat(v){return Math.max(0,Math.min(1,v))}function smooth(a,b,v){let t=sa
 // Domain-warped regions. Narrow transitions keep large regional interiors intact.
 // Cache the deterministic regional sites; only distances vary per sample.
 const regionSites=new Map();
-function regionalSites(i,j){let key=i+','+j,site=regionSites.get(key);if(site)return site;site=[];for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){let u=i+a,v=j+b,k=hash(u+5021,v-9173)<.24?80+Math.floor(hash(u+7191,v+4327)*24):Math.floor(hash(u+319,v-227)*80);site.push([u+.16+.68*hash(u+71,v-18),v+.16+.68*hash(u-22,v+91),k]);}if(regionSites.size>=192)regionSites.delete(regionSites.keys().next().value);regionSites.set(key,site);return site;}
-function biomeMix(x,z,onlyRegion=false){if(lumenRange(x,z)<4000)return onlyRegion?1:[1,[1],[1]];let X=x/104000+.8*(noise(x/125000+8,z/125000-19)-.5)+.48*(noise(x/34000,z/34000)-.5),Z=z/82000+.8*(noise(x/125000-41,z/125000+37)-.5)+.48*(noise(x/34000+37,z/34000-21)-.5),sites=regionalSites(Math.floor(X),Math.floor(Z)),best=Infinity,main=0,site;for(let s of sites){let dx=X-s[0],dz=Z-s[1],d=dx*dx+dz*dz;if(d<best){best=d;main=s[2];site=s;}}if(onlyRegion==='site')return site;if(onlyRegion)return main;let nd=Math.sqrt(best),cut=(nd+.16)**2,ids=[],ws=[],sum=0;for(let s of sites){let dx=X-s[0],dz=Z-s[1],d=dx*dx+dz*dz;if(d>cut)continue;let w=1-smooth(0,.16,Math.sqrt(d)-nd);if(w<=0)continue;let idx=ids.indexOf(s[2]);if(idx<0){ids.push(s[2]);ws.push(w)}else ws[idx]+=w;sum+=w;}for(let q=0;q<ws.length;q++)ws[q]/=sum;return [main,ids,ws,site];}
+let lastRegionI,lastRegionJ,lastRegionSites=null;
+function regionalSites(i,j){
+ // Consecutive world samples usually occupy the same warped cell.
+ // The last entry is owned by the existing bounded FIFO map; every lookup
+ // of another cell updates it, so it cannot outlive a FIFO eviction.
+ if(lastRegionSites&&i===lastRegionI&&j===lastRegionJ)return lastRegionSites;
+ let key=i+','+j,site=regionSites.get(key);
+ if(!site){
+  site=[];for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){let u=i+a,v=j+b,k=hash(u+5021,v-9173)<.24?80+Math.floor(hash(u+7191,v+4327)*24):Math.floor(hash(u+319,v-227)*80);site.push([u+.16+.68*hash(u+71,v-18),v+.16+.68*hash(u-22,v+91),k]);}
+  if(regionSites.size>=192)regionSites.delete(regionSites.keys().next().value);regionSites.set(key,site);
+ }
+ lastRegionI=i;lastRegionJ=j;lastRegionSites=site;return site;
+}
+function biomeMix(x,z,onlyRegion=false){
+ if(lumenRange(x,z)<4000)return onlyRegion?1:[1,[1],[1]];
+ let X=x/104000+.8*(noise(x/125000+8,z/125000-19)-.5)+.48*(noise(x/34000,z/34000)-.5),Z=z/82000+.8*(noise(x/125000-41,z/125000+37)-.5)+.48*(noise(x/34000+37,z/34000-21)-.5),sites=regionalSites(Math.floor(X),Math.floor(Z)),best=Infinity,main=0,site;
+ // Region/site-only requests don't need a runner-up.
+ if(onlyRegion){
+  for(let s of sites){let dx=X-s[0],dz=Z-s[1],d=dx*dx+dz*dz;if(d<best){best=d;main=s[2];site=s;}}
+  return onlyRegion==='site'?site:main;
+ }
+ let second=Infinity;
+ for(let s of sites){let dx=X-s[0],dz=Z-s[1],d=dx*dx+dz*dz;if(d<best){second=best;best=d;main=s[2];site=s;}else if(d<second)second=d;}
+ let nd=Math.sqrt(best),cut=(nd+.16)**2;
+ // Only the nearest site can contribute in a broad regional interior.
+ // Preserve equal-distance ties and the original ordered boundary blend.
+ if(second>cut)return [main,[main],[1],site];
+ let ids=[],ws=[],sum=0;
+ for(let s of sites){let dx=X-s[0],dz=Z-s[1],d=dx*dx+dz*dz;if(d>cut)continue;let w=1-smooth(0,.16,Math.sqrt(d)-nd);if(w<=0)continue;let idx=ids.indexOf(s[2]);if(idx<0){ids.push(s[2]);ws.push(w)}else ws[idx]+=w;sum+=w;}
+ for(let q=0;q<ws.length;q++)ws[q]/=sum;
+ return [main,ids,ws,site];
+}
 function region(x,z){return biomeMix(x,z,true);}
 // Shared geological coordinates computed once even at biome boundaries.
 function geo(x,z){let X=x+18000*(noise(x/44000+13,z/44000-7)-.5)+2900*(noise(x/9700-8,z/9700+21)-.5),Z=z+18000*(noise(x/44000-37,z/44000+19)-.5)+2900*(noise(x/9700+41,z/9700-14)-.5);let broad=noise(x/38000+71,z/38000-11),n=noise(X/12600,Z/12600),m=noise(X/2200+9,Z/2200-5),d=noise(X/360,Z/360);return {x,z,X,Z,broad,n,m,d}}
