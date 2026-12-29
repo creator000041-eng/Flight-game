@@ -66,13 +66,14 @@ radialNeighborhoods.clear();
 const digest=arrays=>{const h=createHash('sha256');for(const a of arrays)h.update(Buffer.from(a.buffer,a.byteOffset,a.byteLength));return h.digest('hex');};
 function compare(c){
  const heights=vm.runInContext('sampleRoutes()',c),meshes=vm.runInContext('sampleMeshes()',c);
- return {heights:heights.length,meshVertices:meshes.filter((_,i)=>i%4===0).reduce((n,a)=>n+a.length/6,0),hash:digest([heights,...meshes])};
+ const others=routes.flatMap(([x,z],i)=>x===8000&&z===8000?[]:[heights.subarray(i*1800,(i+1)*1800),...meshes.slice(i*4,i*4+4)]);
+ return {outsideHash:digest(others),heights:heights.length,meshVertices:meshes.filter((_,i)=>i%4===0).reduce((n,a)=>n+a.length/6,0),hash:digest([heights,...meshes])};
 }
 const a=compare(current),b=previous?compare(previous):null;
-assert.equal(a.hash,'aa69fa82e7afec7b4e6fd5c110697488cc1551b1e38e872ab12935e4a74c6221');
-if(b)assert.deepEqual(a,b);
+assert.equal(a.hash,'054334d6d7c16093e89bc93a03c92b96c9cff76da2fc17b9675de7a5d0f07f04');
+if(b){if(process.argv.includes('--lumen-art-change'))assert.equal(a.outsideHash,b.outsideHash);else assert.deepEqual(a,b);}
 console.log('Radial geological neighborhood exact checks:',a);
-if(base){
+if(base&&!process.argv.includes('--lumen-art-change')){
  // Instrument independent cold contexts only for counts, not timing.
  const counts={};
  for(const old of [true,false]){

@@ -9,7 +9,7 @@ const flightSurface=read('src/flight/integration.js').split('function airAdvance
 vm.runInNewContext(JSON.parse(worker.slice('const WORKER_CODE='.length,-1))+'\n'+flightSurface+'\n'+pure+`
  const ground=(x,z)=>Math.max(0,height(x,z)),footGround=ground;
  const biomes=new Set(),modes=new Set();
- assert.equal(DEV_REVIEW_STOPS.length,6);
+ assert.equal(DEV_REVIEW_STOPS.length,7);
  for(const stop of DEV_REVIEW_STOPS){
   const a=devReviewPlacement(stop);assert.ok(a.p.every(Number.isFinite));
   biomes.add(region(stop.x,stop.z));modes.add(stop.mode);
@@ -29,4 +29,4 @@ vm.runInNewContext(JSON.parse(worker.slice('const WORKER_CODE='.length,-1))+'\n'
  const stats=devReviewStats(Array(30).fill(1000/30));assert.ok(Math.abs(stats.fps-30)<1e-8);assert.equal(stats.hitches,0);
  const slow=devReviewStats([...Array(19).fill(10),100,120]);assert.equal(slow.hitches,2);assert.equal(slow.p95,100);
 `,{assert,postMessage(){}})
-console.log('Developer review: six safe viewpoints, four biomes, both modes, real-frame timing math; production bundle unchanged.')
+console.log('Developer review: seven safe viewpoints, four biomes, both modes, real-frame timing math; production bundle unchanged.')

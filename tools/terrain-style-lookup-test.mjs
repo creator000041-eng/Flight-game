@@ -60,8 +60,10 @@ function data(ctx){
  }
  return {meshes:all.length,vertices,sha:h.digest('hex')};
 }
+// Reference refreshed for the intentional Lumen Valley artwork; the direct
+// interpolation parity and bounded-cache checks above remain unchanged.
 const actual=data(now);
-assert.equal(actual.sha,'462d10ee5c3c7cdee7694d57d740295aa449dfeb9c779b4813aef49690ae1fe8','reference vertex, index, normal, water and bound bytes');
+assert.equal(actual.sha,'3699c3f5a821257922605b12022df208eb55f54d71313ec699afc313eea297aa','reference vertex, index, normal, water and bound bytes');
 if(old){assert.deepEqual(actual,data(old));assert.equal(before.total,after.total);assert.equal(before.checks,after.checks);}
 console.log('Terrain style lookup parity:',{...actual,probes,after,before});
 if(old){

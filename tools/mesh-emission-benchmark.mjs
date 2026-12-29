@@ -97,14 +97,15 @@ function makeContext(base,withoutRamps=false){
  return context;
 }
 const now=makeContext(),old=(baseline||trailBase)?makeContext(baseline||trailBase):null;
-function hashGeometry(ctx,nonDirt=false){
- const out=vm.runInContext(nonDirt?'buildNonDirt()':'build()',ctx),hash=createHash('sha256');let vertices=0;
+function hashGeometry(ctx,nonDirt=false,withoutLumen=false){
+ const out=vm.runInContext(nonDirt?'buildNonDirt()':'build()',ctx).filter(([id])=>!withoutLumen||!id.startsWith('town:lumen:')),hash=createHash('sha256');let vertices=0;
  for(const [id,v] of out){assert.ok(v.every(Number.isFinite),id);assert.equal(v.length%18,0,id);hash.update(id);hash.update(Buffer.from(v.buffer,v.byteOffset,v.byteLength));vertices+=v.length/6;}
  return {fixtures:out.length,vertices,digest:hash.digest('hex')};
 }
 const result=hashGeometry(now);
 if(old){
  if(trailBase){const a=hashGeometry(now,true),b=hashGeometry(old,true);assert.deepEqual(a,b,'only the intended dirt surface may change');console.log('Exact non-dirt native geometry:',a);}
+ else if(process.argv.includes('--lumen-art-change'))assert.deepEqual(hashGeometry(old,false,true),hashGeometry(now,false,true),'non-Lumen geometry identical');
  else assert.deepEqual(hashGeometry(old),result,'all packed vertex streams exactly identical');
  const b=vm.runInContext('landmarkSamples()',old),a=vm.runInContext('landmarkSamples()',now);
  console.log('Exact landmark sample queries:',{before:b,after:a});
@@ -114,10 +115,10 @@ if(rampBase){
  assert.deepEqual(a,b,'all non-ramp geometry exactly identical');
  console.log('Exact non-ramp native geometry:',a);
 }
-assert.equal(result.digest,'c7821f02ea3e34c881a3880d1ab48288e5e1de998a9567cd3e94c01932cbc563');
+assert.equal(result.digest,'0be7fa0e73a44cc2f4021231de2993babc5ce02bb210f5c6f5ea638c3d56fba0');
 
 function measure(ctx,code='timed()'){const cpu=process.cpuUsage(),t=performance.now(),n=vm.runInContext(code,ctx),used=process.cpuUsage(cpu);return {wall:performance.now()-t,cpu:(used.user+used.system)/1000,n};}
-if(baseline){
+if(baseline&&!process.argv.includes('--lumen-art-change')){
  for(let i=0;i<2;i++){measure(now);measure(old);}
  const a=[],b=[];
  for(let i=0;i<7;i++)for(const [ctx,arr] of i%2?[[old,b],[now,a]]:[[now,a],[old,b]])arr.push(measure(ctx));

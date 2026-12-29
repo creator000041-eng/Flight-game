@@ -40,7 +40,7 @@ dryFootprint=(...a)=>{probeCounts.foot++;return realFoot(...a)};
 `;
 function instrument(c){vm.runInContext(instrumentation,c);}
 function output(c,timing){
- const h=createHash('sha256'),hBounds=createHash('sha256');let vertices=0,colliders=0,nonempty=0;
+ const h=createHash('sha256'),hBounds=createHash('sha256'),outside=createHash('sha256');let vertices=0,colliders=0,nonempty=0;
  for(const f of fixtures){
   const t=timing&&performance.now(),cpu=timing&&process.cpuUsage();
   c.onmessage({data:f});let r=c.reply;
@@ -48,22 +48,31 @@ function output(c,timing){
   assert.ok(r&&!r.error,r?.error);assert.ok(r.vertices.every(Number.isFinite));
   h.update(Buffer.from(r.vertices.buffer,r.vertices.byteOffset,r.vertices.byteLength));
   if(compareBounds){assert.equal(!!r.bounds,!!r.vertices.length);hBounds.update(JSON.stringify(r.bounds));}
-  h.update(JSON.stringify([r.colliders,r.heroTrees,f.kind==='ground'?null:r.bounds,r.x0,r.z0]));
+  const metadata=JSON.stringify([r.colliders,r.heroTrees,f.kind==='ground'?null:r.bounds,r.x0,r.z0]);
+  h.update(metadata);
+  // Lumen and its 5.6 km transition are the only intended art changes.
+  if(Math.max(Math.abs(r.x0+f.tile.size*.5-8000),Math.abs(r.z0+f.tile.size*.5-8000))>=6000){outside.update(Buffer.from(r.vertices.buffer,r.vertices.byteOffset,r.vertices.byteLength));outside.update(metadata);}
   if(r.bounds){const b=r.bounds;for(let i=0;i<r.vertices.length;i+=6){const x=r.vertices[i]+r.x0,y=r.vertices[i+1],z=r.vertices[i+2]+r.z0;assert.ok(x>=b[0]&&x<=b[3]&&y>=b[1]&&y<=b[4]&&z>=b[2]&&z<=b[5]);}}
   vertices+=r.vertices.length/6;colliders+=r.colliders.length;nonempty+=+!!r.vertices.length;
  }
- return {hash:h.digest('hex'),vertices,colliders,nonempty,...(compareBounds?{boundsHash:hBounds.digest('hex')}: {})};
+ return {hash:h.digest('hex'),outsideHash:outside.digest('hex'),vertices,colliders,nonempty,...(compareBounds?{boundsHash:hBounds.digest('hex')}: {})};
 }
 instrument(current);
 if(previous)instrument(previous);
 const a=output(current),b=base?output(previous):null;
-assert.equal(a.hash,'3d8b6fea48307f881772cd6e55d2227ca7f6731e9e5026a5b51deeb32e9a33cb');
-assert.equal(a.vertices,1408614);assert.equal(a.colliders,2760);assert.equal(a.nonempty,68);
-if(b)assert.deepEqual(a,b);
+// Intentional Lumen-specific art baseline. Keep the outside digest fixed
+// and normal compare mode exact; opt in only for the pre-art comparison.
+assert.equal(a.hash,'640c306d9c84117af7f716b93bf4cfdf65215c8667419edf6bba8bad10807392');
+assert.equal(a.outsideHash,'6d246360e400e70383c80db949bf1c8e7948afcf3d598b04d558bd04ffd1e1d0');
+assert.equal(a.vertices,1410540);assert.equal(a.colliders,2741);assert.equal(a.nonempty,68);
+if(b){
+ if(process.argv.includes('--lumen-art-change'))assert.equal(a.outsideHash,b.outsideHash,'non-Lumen scenery must be byte-identical');
+ else assert.deepEqual(a,b);
+}
 const counted=c=>JSON.parse(vm.runInContext('JSON.stringify(probeCounts)',c));
 console.log('Scenery real-world worker fixtures:',{cases:fixtures.length,...a,baseline:b,after:counted(current),before:previous&&counted(previous)});
 // Cold caches for each independent run; fixture terrain computed separately.
-if(base&&!process.argv.includes('--counts-only')){
+if(base&&!process.argv.includes('--counts-only')&&!process.argv.includes('--lumen-art-change')){
  const times={before:[],after:[]};
  for(let i=0;i<5;i++)for(const old of (i%2?[false,true]:[true,false])){
   const c=context(old),timing={ground:{cpu:0,wall:0},flight:{cpu:0,wall:0}};

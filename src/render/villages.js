@@ -3,12 +3,21 @@
 function townArchitecture(s,p){
  const seed=n=>hash(s.i*173+p.index*97+n*17+11,s.j*137+p.index*53-n*29);
  const type=(p.index+p.district*2+Math.floor(seed(1)*3))%5;
- const colors=[
+ let colors=[
   {wall:[.67,.60,.45],roof:[.26,.18,.11],trim:[.74,.62,.41],timber:[.26,.17,.10]},
   {wall:[.69,.73,.68],roof:[.21,.37,.39],trim:[.84,.82,.70],timber:[.32,.39,.36]},
   {wall:[.70,.47,.35],roof:[.44,.19,.12],trim:[.83,.67,.44],timber:[.31,.18,.12]},
   {wall:[.51,.55,.58],roof:[.20,.25,.31],trim:[.68,.71,.72],timber:[.27,.30,.32]},
   {wall:[.76,.72,.57],roof:[.33,.39,.25],trim:[.80,.74,.58],timber:[.35,.25,.15]}
+ ][type];
+ // The opening settlement is a coordinated alpine hamlet: warm timber,
+ // mineral plaster and slate/oxidised copper roofs, not random districts.
+ if(s.id==='lumen')colors=[
+  {wall:[.77,.71,.59],roof:[.16,.23,.25],trim:[.59,.46,.29],timber:[.29,.20,.14]},
+  {wall:[.73,.69,.63],roof:[.18,.27,.27],trim:[.66,.57,.40],timber:[.28,.21,.15]},
+  {wall:[.64,.52,.40],roof:[.34,.21,.14],trim:[.74,.62,.43],timber:[.28,.19,.12]},
+  {wall:[.69,.69,.62],roof:[.16,.23,.27],trim:[.64,.59,.46],timber:[.28,.22,.17]},
+  {wall:[.75,.70,.57],roof:[.24,.31,.29],trim:[.70,.59,.40],timber:[.32,.24,.15]}
  ][type];
  return {...colors,type,rise:2.75+seed(2)*1.04,skew:(seed(3)-.5)*.60,transverse:type===1||type===3,hip:.28+seed(4)*.39,wide:type===1||type===4};
 }
@@ -62,11 +71,11 @@ let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58]
 roof=[[.13,.245,.293],[.64,.228,.13],[.15,.345,.325]][style];
  const accent=[[.146,.29,.239],[.63,.255,.143],[.68,.55,.39],[.18,.24,.31],[.33,.48,.44]][p.district];
  roof=roof.map((a,i)=>a*.28+accent[i]*.72);
- if(s.id==='lumen')roof=p.index===0||p.index===4?[.31,.175,.105]:[.165,.213,.218];
+ if(s.id==='lumen')roof=p.index===0||p.index===4?[.32,.20,.13]:[.16,.24,.26];
  roof=artMaterial(16,roof.map((v,i)=>v*.57+architecture.roof[i]*.43));
 let color=walls[Math.floor(hash(s.i+p.index*113,s.j+97)*walls.length)];const plaster=[[.46,.335,.235],[.85,.687,.51],[.82,.78,.67],[.51,.56,.59],[.56,.36,.235]][p.district];
  const localPlaster=geologyColor(biome,plaster,.23);
- const localWall=s.id==='lumen'?(p.index%3===0?[.62,.56,.45]:[.55,.49,.39]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16);color=artMaterial(14,localWall.map((v,i)=>v*.68+architecture.wall[i]*.32));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),top=y+h,front=z-side*(sz-.19),back=z+side*(sz-.19),opening=doorHalf+.31,half=(sx-.38-opening)/2;
+ const localWall=s.id==='lumen'?(p.index%3===0?[.78,.72,.61]:[.71,.64,.52]):color.map((v,i)=>v*.20+localPlaster[i]*.64+palette[i]*.16);color=artMaterial(14,localWall.map((v,i)=>v*.68+architecture.wall[i]*.32));if(!grounded){block(x,base-3,z,sx,h+y-base+3,sz,color);}else{let floor=houseFloor(s,p),top=y+h,front=z-side*(sz-.19),back=z+side*(sz-.19),opening=doorHalf+.31,half=(sx-.38-opening)/2;
  footing(()=>{const bottom=Math.min(baseAt(),p.floor)-3,wh=top-bottom;
   block(x-sx+.19,bottom,z,.19,wh,sz,color);block(x+sx-.19,bottom,z,.19,wh,sz,color);block(x,bottom,back,sx-.38,wh,.19,color);
   for(let d of [-1,1])block(x+d*(opening+half),bottom,front,half,wh,.19,color);
@@ -114,6 +123,16 @@ if(p.roofKind===0){
 const facade= z-side*(sz+.028),panel=artMaterial(46,architecture.timber),facing=side;
 function frontPanel(cx,cy,w,h,col,off=0){
  const q=facade-facing*off;quad([cx-w,cy,q],[cx+w,cy,q],[cx+w,cy+h,q],[cx-w,cy+h,q],col);
+}
+if(s.id==='lumen'){
+ const baseStone=artMaterial(26,[.37,.38,.35]);
+ for(const d of [-1,1]){
+  const cx=x+d*(sx+doorHalf+.50)*.5,w=(sx-doorHalf-.75)*.5;
+  frontPanel(cx,y+.08,w,.96,baseStone,.013);
+  frontPanel(cx,y+1.02,w,.12,panel,.027);
+ }
+ // Window row sill and timber framing above the door, no solid obstacles.
+ frontPanel(x,y+4.28,sx-.20,.15,panel,.024);
 }
 if(architecture.type===0||architecture.type===2){
  for(const d of [-1,1])frontPanel(x+d*(sx-.36),y+.5,.11,h-.75,panel);
@@ -395,6 +414,27 @@ if(workshop(s)){
  for(let i=0;i<6;i++)block(0,s.y+.5+i*.42,2.82,3.45,.055,.06,[.27,.19,.15]);
 }
 if(s.id==='lumen'){
+ // A legible village square connects the arrival apron to all eight
+ // cottages. These are flush stone surface panels on the existing flat
+ // shelf, not new collision objects or a second terrain system.
+ const paving=artMaterial(20,[.46,.457,.412]),edgeStone=artMaterial(26,[.56,.54,.48]);
+ const laneY=s.y+.037;
+ function pave(x0,x1,z0,z1,col){
+  quad([x0,laneY,z0],[x1,laneY,z0],[x1,laneY,z1],[x0,laneY,z1],col);
+ }
+ for(let x=-32;x<68;x+=4){
+  const end=Math.min(68,x+4),tone=.94+.12*hash(x+290,81);
+  pave(x,end,-2.65,2.65,shade(paving,tone));
+  pave(x,end,-2.85,-2.65,edgeStone);pave(x,end,2.65,2.85,edgeStone);
+ }
+ // Connect every doorway to the common lane, stopping short of its
+ // existing threshold/ramp. A continuous visual route survives flight LOD.
+ for(const p of s.buildings){
+  const near=p.side*2.85,far=p.z-p.side*(p.sz+7.0);
+  if((far-near)*p.side<=0)continue;
+  const z0=Math.min(near,far),z1=Math.max(near,far);
+  pave(p.x-1.45,p.x+1.45,z0,z1,shade(paving,.92));
+ }
  // Radial apron and stone footpath on the level part of the shelf.
  const slate=artMaterial(20,[.22,.30,.31]),rim=artMaterial(26,[.54,.60,.54]),paint=[.97,.68,.29];
  const pt=(r,a)=>[-50+r*Math.cos(a),202.058,r*Math.sin(a)];

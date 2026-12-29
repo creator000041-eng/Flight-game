@@ -3,6 +3,7 @@
 const DEV_REVIEW_STOPS=[
  {id:'lumen-ground',label:'Lumen · Settlement on foot',mode:'walk',x:7995,z:8014,yaw:0,pitch:0,park:[7984,8003]},
  {id:'lumen-flight',label:'Lumen · Forest valley flight',mode:'flight',x:6080,z:8000,y:519,yaw:Math.PI/2,pitch:-.12},
+ {id:'lumen-lake',label:'Lumen · Lake and cascade approach',mode:'flight',x:6680,z:8190,y:530,yaw:Math.atan2(580,-720),pitch:-.22},
  {id:'gorge',label:'South Gorge · Mountain flight',mode:'flight',x:145400,z:-210300,y:545,yaw:.32,pitch:-.08},
  {id:'sandstone',label:'Sandstone · Desert flight',mode:'flight',x:-39210,z:21434,y:1380,yaw:Math.PI/2,pitch:-.12},
  {id:'salt-house',label:'Salt House · Ruins on foot',mode:'walk',x:60000,z:-268716,yaw:Math.PI,pitch:0,park:[60015,-268705]},

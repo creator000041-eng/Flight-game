@@ -114,7 +114,7 @@ function put(x,y,z,c,gx=0,gz=0){let index=vcount++,a=index*6,b=index*2,norm=Math
 }function face(a,b,c){indices[icount++]=a;indices[icount++]=b;indices[icount++]=c;}
 const styleNodeAt=terrainStyleLookup(x0,z0,tile,step);
 for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=j*N+i,p=samples[q],h=ys[q],x=x0+i*step,z=z0+j*step,style=terrainStyleAt(x,z,styleNodeAt),gx=style[0],gz=style[1],slope=Math.hypot(gx,gz),light=.54+.46*sat((-.61*gx+.78-.23*gz)/Math.hypot(1,gx,gz)),patch=noise(x/1100+3,z/1100-7),fine=noise(x/110,z/110),c=p.col.slice();
-if(p.h<=0){let shall=smooth(-180,0,p.h),deep=[.055,.20,.29],shoal=[.19,.49,.46];c=deep.map((v,k)=>lerp(v,shoal[k],shall));light=1;}else{let cliff=smooth(.32,1.35,slope)*(.75+.25*p.rock)*(1-.7*p.salt),snowline=lerp(4350,1420,p.snow)+650*(patch-.5)+550*p.dry,snow=smooth(snowline-250,snowline+500,h)*(1-.72*smooth(.60,1.9,slope));snow=Math.max(snow,p.ice*.88);let shore=(1-smooth(0,32,h))*(.35+.65*p.wet)*(1-.7*p.salt),band=.94+.11*(patch-.5)+.07*(fine-.5)+p.rock*.065*Math.sin(h*.037+patch*2);let geoStyle=p.lumen?lumenGeology:geologyStyle(p.k),baseStone=[lerp(.416,.63,p.dry),lerp(.443,.386,p.dry),lerp(.49,.26,p.dry)],stone=p.lumen?[.345,.38,.405]:p.geologyMix?null:geologyColor(p.k,baseStone,.61);
+if(p.h<=0){let shall=smooth(-180,0,p.h),deep=[.055,.20,.29],shoal=[.19,.49,.46];c=deep.map((v,k)=>lerp(v,shoal[k],shall));light=1;}else{let cliff=smooth(.32,1.35,slope)*(.75+.25*p.rock)*(1-.7*p.salt),snowline=lerp(4350,1420,p.snow)+650*(patch-.5)+550*p.dry,snow=smooth(snowline-250,snowline+500,h)*(1-.72*smooth(.60,1.9,slope));snow=Math.max(snow,p.ice*.88);let shore=(1-smooth(0,32,h))*(.35+.65*p.wet)*(1-.7*p.salt),band=.94+.11*(patch-.5)+.07*(fine-.5)+p.rock*.065*Math.sin(h*.037+patch*2);let geoStyle=p.lumen?lumenGeology:geologyStyle(p.k),baseStone=[lerp(.416,.63,p.dry),lerp(.443,.386,p.dry),lerp(.49,.26,p.dry)],stone=p.lumen?[.385,.407,.408]:p.geologyMix?null:geologyColor(p.k,baseStone,.61);
 const phase=noise(x/60,z/60)*2.5;let stratum=1+cliff*geoStyle.layer*Math.sin(h*geoStyle.frequency+phase);
 if(!p.lumen&&p.geologyMix)[stone,stratum]=terrainMixedGeology(p.geologyMix,h,phase,baseStone,cliff);for(let k=0;k<3;k++){c[k]=lerp(c[k],stone[k],cliff);c[k]=lerp(c[k],(p.lumen?[.51,.485,.385]:[.71,.63,.46])[k],shore);c[k]=lerp(c[k],[.85,.89,.92][k],snow);c[k]*=band*light*stratum;}}if(p.h>0&&p.waterDepth>0){let muddy=[.23,.22,.16];for(let k=0;k<3;k++)c[k]=lerp(c[k],muddy[k],smooth(0,.7,p.waterDepth)*.82);}if(p.h>0&&light<.87){
  const shade=(.87-light)*.27;c[2]+=shade;c[1]+=shade*.39;
@@ -139,8 +139,8 @@ return {vertices,indices,styleNormals,...wet,x0,z0,minY,maxY};}
 // Row-major triangles reuse grid vertices. Keep only two rows of immutable
 // point coordinates and their lazily packed output, never a second mesh-wide
 // cache. Cut points remain local to each triangle to preserve edge arithmetic.
-const terrainWaterShallow=[[.25,.40,.36],[.25,.43,.33],[.25,.32,.21],[.22,.43,.39]],
- terrainWaterDark=[[.055,.21,.24],[.055,.21,.24],[.09,.17,.12],[.055,.205,.245]];
+const terrainWaterShallow=[[.25,.40,.36],[.25,.43,.33],[.25,.32,.21],[.26,.50,.48]],
+ terrainWaterDark=[[.055,.21,.24],[.055,.21,.24],[.09,.17,.12],[.043,.225,.27]];
 function terrainWaterMesh(samples,ys,N,step){
  const S=N-1,water=[];let waterMinY=Infinity,waterMaxY=-Infinity,points=null;
  function wp(q){
