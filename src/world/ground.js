@@ -61,7 +61,22 @@ function sceneryStoneMaterial(c){return [26+Math.max(0,Math.min(.999,c[0])),c[1]
 // Mushroom stem/cap share the non-furred organic grain used for shells.
 function sceneryGlassMaterial(c){return [24+Math.max(0,Math.min(.999,c[0])),c[1],c[2]];}
 function sceneryOrganicMaterial(c){return [40+Math.max(0,Math.min(.999,c[0])),c[1],c[2]];}
-function groundTile(t,m){let arr=[],colliders=[],heroTrees=[],x0=m.x0,z0=m.z0,S=t.size;const rnd=(a,b,c)=>hash(a+Math.imul(c,137),b-Math.imul(c,193)),shade=(c,f)=>c.map(v=>clamp(v*f,0,1));function localBiome(x,z){return region(x,z)}
+// A six-metre world cell owns a single plant identity at every LOD.
+// Keep the original hash channels and scatter order for ground collisions.
+function plantRandom(a,b,c){return hash(a+Math.imul(c,137),b-Math.imul(c,193))}
+function plantCoordinate(gx,gz,axis){
+ return ((axis===1?gx:gz)+.14+.72*plantRandom(gx,gz,axis))*6;
+}
+function woodlandHeight(gx,gz,x,y,z,k,f,slope,r,density){
+ const oasis=f&&f.kind===1,lumen=lumenRange(x,z)<2850;
+ if(!(evergreen.has(k)||broadleaf.has(k)||oasis)||y>=(lumen?1680:2600)||slope>=.9)return 0;
+ const dense=evergreen.has(k)||[1,33,48,66,67,69,73,82,86,90,93,97,99,102].includes(k);
+ const patch=noise(x/45,z/45);
+ const forest=lumen?lumenWoodland(x,z,y):smooth(.32,.68,noise(x/310+71,z/310-19)*.72+noise(x/85,z/85)*.28);
+ const chance=oasis?.60:dense?(lumen?.035+.77*forest:.12+.70*forest):(.035+.25*forest);
+ return r<chance*(.70+.40*patch)*[0,.55,.8,1][density]?5+(dense?22:15)*plantRandom(gx,gz,8):0;
+}
+function groundTile(t,m){let arr=[],colliders=[],heroTrees=[],x0=m.x0,z0=m.z0,S=t.size;const rnd=plantRandom,shade=(c,f)=>c.map(v=>clamp(v*f,0,1));function localBiome(x,z){return region(x,z)}
 function emit(a,b,c,col){tri(arr,a,b,c,col)}
 function ring(x,y,z,r,h,r2,col,n=7,lean=0){for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n,A=[x+Math.cos(a)*r,y,z+Math.sin(a)*r],B=[x+Math.cos(b)*r,y,z+Math.sin(b)*r],C=[x+lean+Math.cos(b)*r2,y+h,z+Math.sin(b)*r2],D=[x+lean+Math.cos(a)*r2,y+h,z+Math.sin(a)*r2],c=sceneryPlantMaterial(shade(col,.76+.24*(.5+.5*Math.cos(a+.7))));emit(A,B,C,c);emit(A,C,D,c)}}
 function lump(x,y,z,rx,ry,rz,col,seed,n=8,form=0){
@@ -141,10 +156,11 @@ function tree(x,y,z,h,k,seed){
  colliders.push({x,z,r:Math.max(.18,trunk*1.29),trunk,treeHeight:h});
 }
 // Large plants and boulders use stable world-space positions. Coarse tiles retain only larger objects.
-let stride=Math.max(cfg.groundPlants===1?2:1,S<=120?1:S<=240?2:S<=480?4:8),nx=S/6;if(cfg.groundPlants)for(let j=0;j<nx;j+=stride)for(let i=0;i<nx;i+=stride){let gx=x0/6+i,gz=z0/6+j,x=(gx+.14+.72*rnd(gx,gz,1))*6,z=(gz+.14+.72*rnd(gx,gz,2))*6;let y=meshHeight(m,x,z),r=rnd(gx,gz,3),seed=Math.floor(rnd(gx,gz,7)*1000000);if(y<2||townClearing(x,z))continue;let mix=biomeMix(x,z),k=mix[0];if(waterAt(x,z,k,mix)>.10||landing&&Math.hypot(x-landing.x,z-landing.z)<22)continue;let f=localFeature(x,z,k);let slope=Math.max(Math.abs(meshHeight(m,x+1,z)-y),Math.abs(meshHeight(m,x,z+1)-y)),patch=noise(x/45,z/45),forest=smooth(.32,.68,noise(x/310+71,z/310-19)*.72+noise(x/85,z/85)*.28),dense=evergreen.has(k)||[1,33,48,66,67,69,73,82,86,90,93,97,99,102].includes(k);const lumen=lumenRange(x,z)<2850;if(lumen)forest=lumenWoodland(x,z,y);let canTree=(evergreen.has(k)||broadleaf.has(k)||f&&f.kind===1)&&y<(lumen?1680:2600)&&slope<.9;
+let stride=Math.max(cfg.groundPlants===1?2:1,S<=120?1:S<=240?2:S<=480?4:8),nx=S/6;if(cfg.groundPlants)for(let j=0;j<nx;j+=stride)for(let i=0;i<nx;i+=stride){let gx=x0/6+i,gz=z0/6+j,x=plantCoordinate(gx,gz,1),z=plantCoordinate(gx,gz,2);let y=meshHeight(m,x,z),r=rnd(gx,gz,3),seed=Math.floor(rnd(gx,gz,7)*1000000);if(y<2||townClearing(x,z))continue;let mix=biomeMix(x,z),k=mix[0];if(waterAt(x,z,k,mix)>.10||landing&&Math.hypot(x-landing.x,z-landing.z)<22)continue;let f=localFeature(x,z,k);let slope=Math.max(Math.abs(meshHeight(m,x+1,z)-y),Math.abs(meshHeight(m,x,z+1)-y));
+const treeHeight=woodlandHeight(gx,gz,x,y,z,k,f,slope,r,cfg.groundPlants);
 // Reject the seeded tree chance before probing eight surrounding water points.
 // The center passed waterAt above; no collision or shoreline check is skipped.
-if(canTree&&r<(f&&f.kind===1?.60:dense?(lumen?.035+.77*forest:.12+.70*forest):(.035+.25*forest))*(.70+.40*patch)*[0,.55,.8,1][cfg.groundPlants]&&dryFootprint(x,z,2.5,k,true)){tree(x,y,z,5+(dense?22:15)*rnd(gx,gz,8),f&&f.kind===1?25:k,seed)}else if(slope<1.7&&r<.11+(arid.has(k)||snowBiomes.has(k)?.14:0)){let R=.35+Math.pow(rnd(gx,gz,9),2)*2.5;let c=k===19?[.43,.72,.76]:shade(geologyColor(k,palettes[k]),.65+.45*rnd(gx,gz,10));lump(x,y-R*.08,z,R,R*(.55+rnd(gx,gz,11)*.7),R*.83,c,seed,8,geologyStyle(k).form);colliders.push({x,z,r:R*1.05,rock:R,rz:R*.83,rise:R*(.47+rnd(gx,gz,11)*.7),bikeOnly:R<=.45})}else if(slope<.8&&arid.has(k)&&![12,23,35,62].includes(k)&&r<.24){let H=.5+rnd(gx,gz,11)*2.8;ring(x,y-.1,z,H*.09,H,H*.06,[.25,.40,.21],7);for(let a of [-1,1])ring(x+a*H*.20,y+H*.40,z,H*.065,H*.35,H*.035,[.30,.43,.22],6,a*H*.08);colliders.push({x,z,r:H*.29,trunk:H*.105,rise:H-.1})}else if(lush.has(k)&&slope<1&&r<.36){let R=.3+rnd(gx,gz,10)*.9;shrub(x,y-.08,z,R,shade(localGroundCoverStyle(k,x,z,y).shrub,.88+.24*rnd(gx,gz,12)),seed,k)}}
+if(treeHeight&&dryFootprint(x,z,2.5,k,true)){tree(x,y,z,treeHeight,f&&f.kind===1?25:k,seed)}else if(slope<1.7&&r<.11+(arid.has(k)||snowBiomes.has(k)?.14:0)){let R=.35+Math.pow(rnd(gx,gz,9),2)*2.5;let c=k===19?[.43,.72,.76]:shade(geologyColor(k,palettes[k]),.65+.45*rnd(gx,gz,10));lump(x,y-R*.08,z,R,R*(.55+rnd(gx,gz,11)*.7),R*.83,c,seed,8,geologyStyle(k).form);colliders.push({x,z,r:R*1.05,rock:R,rz:R*.83,rise:R*(.47+rnd(gx,gz,11)*.7),bikeOnly:R<=.45})}else if(slope<.8&&arid.has(k)&&![12,23,35,62].includes(k)&&r<.24){let H=.5+rnd(gx,gz,11)*2.8;ring(x,y-.1,z,H*.09,H,H*.06,[.25,.40,.21],7);for(let a of [-1,1])ring(x+a*H*.20,y+H*.40,z,H*.065,H*.35,H*.035,[.30,.43,.22],6,a*H*.08);colliders.push({x,z,r:H*.29,trunk:H*.105,rise:H-.1})}else if(lush.has(k)&&slope<1&&r<.36){let R=.3+rnd(gx,gz,10)*.9;shrub(x,y-.08,z,R,shade(localGroundCoverStyle(k,x,z,y).shrub,.88+.24*rnd(gx,gz,12)),seed,k)}}
 // Close carpet: hundreds to thousands of separate three-dimensional blades, flowers, and stones per tile.
 if(cfg.groundPlants>=2&&S<=120){let spacing=[5,3.4,2.0][cfg.groundDetail]*(cfg.groundPlants===3?1:1.35),stride=S===60?1:3,N=Math.round(S/spacing);for(let j=0;j<N;j+=stride)for(let i=0;i<N;i+=stride){let gx=Math.round(x0/spacing)+i,gz=Math.round(z0/spacing)+j,x=x0+(i+.05+.9*rnd(gx,gz,21))*spacing,z=z0+(j+.05+.9*rnd(gx,gz,22))*spacing,y=meshHeight(m,x,z),r=rnd(gx,gz,23),seed=Math.floor(rnd(gx,gz,24)*1e6);if(y<2||townClearing(x,z))continue;let mix=biomeMix(x,z),k=mix[0];if(waterAt(x,z,k,mix)>.10||landing&&Math.hypot(x-landing.x,z-landing.z)<10)continue;let f=localFeature(x,z,k);let slope=Math.max(Math.abs(meshHeight(m,x+.6,z)-y),Math.abs(meshHeight(m,x,z+.6)-y))/.6,patch=noise(x/12,z/12),snow=[16,52].includes(k)||snowBiomes.has(k)&&y>1200||y>3800;
 if((lush.has(k)||f)&&!snow&&slope<1.2&&r<.55+patch*.40){let reed=!!f||[13,32,43,46,51,60,63,69].includes(k),style=localGroundCoverStyle(k,x,z,y),col=style.grass;grass(x,y,z,(reed?.48:.18)+rnd(gx,gz,25)*(reed?.65:.42),shade(col,.74+.43*rnd(gx,gz,26)),seed,reed,r<.09&&S===60,style)}else if(r<(snow||sand.has(k)?.10:.22)){let R=.07+rnd(gx,gz,25)*.22;lump(x,y-.02,z,R,R*.6,R*.8,shade(geologyColor(k,palettes[k],.5),.7+.5*rnd(gx,gz,26)),seed,5,geologyStyle(k).form)}else if(arid.has(k)&&!snow&&r<.18&&slope<.7){grass(x,y,z,.15+rnd(gx,gz,25)*.3,groundCoverStyle(k).grass,seed,false,false,groundCoverStyle(k))}}}

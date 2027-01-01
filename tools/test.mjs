@@ -571,6 +571,7 @@ await import('./hero-tree-test.mjs')
 
 await import('./tree-variety-test.mjs')
 await import('./ground-variety-test.mjs')
+await import('./scenery-lod-test.mjs')
 await import('./scenery-hydrology-test.mjs')
 await import('./radial-neighborhood-test.mjs')
 await import('./asset-audit-test.mjs')

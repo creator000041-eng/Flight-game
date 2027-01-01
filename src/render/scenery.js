@@ -29,17 +29,33 @@ function detailBoundsVisible(bounds,camera,planes){
   if(dx*x+dy*y+dz*z+Math.abs(x)*rx+Math.abs(y)*ry+Math.abs(z)*rz<offset)return false;
  return true;
 }
-function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016){
+// Airborne close-ups use the existing terrain leaf meshes. Do not ask for
+// detailed scatter while crossing the entire near ring in a few frames.
+function closeSceneryWeight(agl,velocity){
+ return (1-smooth(30,125,agl))*(1-smooth(95,180,velocity));
+}
+// Only the tiles touching the ship clearance disk need different geometry.
+// Tile descriptors belong to the terrain cache and must stay immutable here.
+function sceneryLeafKey(tile,site){
+ const reach=tile.size*.5+22;
+ if(!site||Math.abs(tile.cx-site.x)>reach||Math.abs(tile.cz-site.z)>reach)return tile.k;
+ return tile.k+'@'+site.x+','+site.z;
+}
+function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016,nearWeight=0,nearCoverage=null){
  const center=photo?camera:pos,kmh=photo||onGround()?0:speed*3.6;
  if(!cfg.density||kmh>=cfg.off||center[1]>18000+cfg.alt||center[1]-ground(center[0],center[2])>cfg.alt)return;
  const radius=flightSceneRadius(cfg,kmh,currentLodScale()),tail=Math.max(0,Math.min(1,(kmh-cfg.cutoff)/(cfg.off-cfg.cutoff)));
  const outer=forestDetailRadius(radius,cfg.quality,cfg.density,tail),ix=Math.floor(center[0]/DETAIL),iz=Math.floor(center[2]/DETAIL),range=Math.ceil(outer/DETAIL)+1,near=[],far=[];
- const grounded=groundApproach(),sceneClock=performance.now(),planes=detailFrustum(cf,cr,cu,aspect,viewFocal);
+ const inner=nearWeight>0?Math.max(DETAIL,groundSceneryReach()+DETAIL*.37):0;
+ const sceneClock=performance.now(),planes=detailFrustum(cf,cr,cu,aspect,viewFocal);
  for(let z=iz-range;z<=iz+range;z++)for(let x=ix-range;x<=ix+range;x++){
   const dx=(x+.5)*DETAIL-center[0],dz=(z+.5)*DETAIL-center[2],d=Math.hypot(dx,dz);
   if(d>outer+DETAIL*.71)continue;
-  if(grounded&&d<Math.max(DETAIL,groundSceneryReach()+DETAIL*.37))continue;
-  const key=x+','+z,base=detailCache.get(key),proxy=detailCache.get('far:'+key);
+  const key=x+','+z;
+  const replacement=nearCoverage?(nearCoverage.get(key)||0):nearWeight;
+  const coverage=d<inner?1-replacement:1;
+  if(coverage<=0)continue;
+  const base=detailCache.get(key),proxy=detailCache.get('far:'+key);
   // A camera aimed nearly straight down has a wide ground footprint. Use
   // exact bounds for loaded tiles below and don't reject pending tiles by
   // horizontal camera axes in steep views.
@@ -49,7 +65,7 @@ function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016){
   }
   const baseVisible=!!base&&detailBoundsVisible(base.bounds,camera,planes),proxyVisible=!!proxy&&detailBoundsVisible(proxy.bounds,camera,planes);
   if((base||proxy)&&!baseVisible&&!proxyVisible)continue;
-  (d<=radius+DETAIL*.71?near:far).push({x,z,d,key,base,proxy,baseVisible,proxyVisible});
+  (d<=radius+DETAIL*.71?near:far).push({x,z,d,coverage,key,base,proxy,baseVisible,proxyVisible});
  }
  near.sort((a,b)=>a.d-b.d);far.sort((a,b)=>a.d-b.d);
  let made=0;
@@ -57,7 +73,7 @@ function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016){
   m.used=tick;
   if(!m.n||!(m===t.base?t.baseVisible:t.proxyVisible))return;
   if(m.visibleAt===undefined)m.visibleAt=sceneClock;
-  const reveal=(paired?1:Math.min(1,(sceneClock-m.visibleAt)/720))*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
+  const reveal=t.coverage*(paired?1:Math.min(1,(sceneClock-m.visibleAt)/720))*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
   if(reveal<1)gl.uniform1f(u.sceneryReveal,reveal);
   if(mask!==0)gl.uniform1f(u.lodFade,mask);
   draw(m);

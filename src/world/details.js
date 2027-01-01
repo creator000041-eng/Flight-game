@@ -41,15 +41,40 @@ function scrub(x,y,z,r,h,k){
 function box(x,y,z,sx,sy,sz,col){let p=[[x-sx,y,z-sz],[x+sx,y,z-sz],[x+sx,y,z+sz],[x-sx,y,z+sz],[x-sx,y+sy,z-sz],[x+sx,y+sy,z-sz],[x+sx,y+sy,z+sz],[x-sx,y+sy,z+sz]],faces=[[0,1,2,3],[4,7,6,5],[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0]];for(let f of faces){tri(arr,p[f[0]],p[f[1]],p[f[2]],col);tri(arr,p[f[0]],p[f[2]],p[f[3]],col)}}
 function hoodoo(x,y,z,r,h,col,k){for(let n=0;n<3;n++)rock(x,y+h*n*.22,z,r*(1-.18*n),h*.28,col.map(v=>v*(1+.05*n)),k);rock(x,y+h*.72,z,r*.85,h*.18,col.map(v=>v*1.08),k);}
 function mushroom(x,y,z,r,h){cone(x,y,z,r*.16,h*.72,[.76,.68,.57],6,sceneryOrganicMaterial);for(let i=0;i<8;i++){let a=i*Math.PI/4,b=(i+1)*Math.PI/4;tri(arr,[x,y+h,z],[x+Math.cos(a)*r,y+h*.84,z+Math.sin(a)*r],[x+Math.cos(b)*r,y+h*.84,z+Math.sin(b)*r],sceneryOrganicMaterial([.67,.24,.58]))}}
-const grove=lumenRange(x0+240,z0+240)<2850;let grid=(grove?[0,8,18,22]:[0,4,7,11])[cfg.density]||4;for(let j=0;j<grid;j++)for(let i=0;i<grid;i++){
-let gx=ix*grid+i,gz=iz*grid+j,x=x0+(i+.12+.76*hash(gx+98,gz))*DETAIL/grid,z=z0+(j+.12+.76*hash(gx,gz+81))*DETAIL/grid;if(hash(gx+913,gz-721) > (grove?.075+(cfg.quality>0?.78:.68)*lumenForestCover(x,z):.28+.65*noise(x/850,z/850)**2))continue;let mx=biomeMix(x,z),pick=hash(gx+100,gz-25),k=mx[0];for(let q=0;q<mx[1].length;q++){pick-=mx[2][q];if(pick<=0){k=mx[1][q];break}}let chance=hash(gx+11,gz-43),treeCandidate=detailTreeCandidate(k,chance);if(distant&&!treeCandidate)continue;let y=height(x,z,mx),h=(7+hash(gx-21,gz+31)*17)*(grove?1.42:1);if(y<4||townClearing(x,z,Math.max(4,h*.34))||!dryFootprint(x,z,Math.max(4,h*.34),mx[0],false,mx))continue;let slope=Math.max(Math.abs(height(x+8,z)-y),Math.abs(height(x,z+8)-y));if(slope>(grove?6:13)&&![2,8,20,28,29].includes(k))continue;
-let st=SIZE/[20,40,60][cfg.quality],ax=Math.floor(x/st)*st,az=Math.floor(z/st)*st,fx=(x-ax)/st,fz=(z-az)/st;let wa=wetVertex(ax,az),wb=wetVertex(ax+st,az),wc=wetVertex(ax,az+st),wd=wetVertex(ax+st,az+st),wet=fx+fz<=1?wa*(1-fx-fz)+wb*fx+wc*fz:wd*(fx+fz-1)+wc*(1-fx)+wb*(1-fz);if(wet>.08)continue;let A=ground(ax,az),B=ground(ax+st,az),C=ground(ax,az+st),D=ground(ax+st,az+st);y=fx+fz<=1?A+(B-A)*fx+(C-A)*fz:D+(C-D)*(1-fx)+(B-D)*(1-fz);y-=1;
-if(treeCandidate&&y<2200){
-  if(lumenRange(x,z)<2850&&hash(gx+152,gz+273)>1-smooth(1080,1680,y))continue;
-  woodlandTree(arr,x,y,z,h,grove?lumenTreeSpecies(x,z,y):k,Math.floor(hash(gx-44,gz+31)*1000000),distant?-1:cfg.groundTextures===3&&cfg.density===3?1:0,cfg.quality>0&&cfg.importedAsset===true);
+// Project the same trunk onto the active flight grid. The cheap and
+// detailed representations sample identical cells, even at negative X/Z.
+function flightBase(x,z){
+ let st=SIZE/[20,40,60][cfg.quality],ax=Math.floor(x/st)*st,az=Math.floor(z/st)*st,fx=(x-ax)/st,fz=(z-az)/st;let wa=wetVertex(ax,az),wb=wetVertex(ax+st,az),wc=wetVertex(ax,az+st),wd=wetVertex(ax+st,az+st),wet=fx+fz<=1?wa*(1-fx-fz)+wb*fx+wc*fz:wd*(fx+fz-1)+wc*(1-fx)+wb*(1-fz);if(wet>.08)return null;let A=ground(ax,az),B=ground(ax+st,az),C=ground(ax,az+st),D=ground(ax+st,az+st);let y=fx+fz<=1?A+(B-A)*fx+(C-A)*fz:D+(C-D)*(1-fx)+(B-D)*(1-fz);return y-1;
 }
-else if(distant)continue;
-else if(k===19&&chance<.45){for(let q=0;q<3;q++)cone(x+q*2,y,z-q*2,1.2+q*.6,h*(.9+q*.25),[.48,.73,.78],5,sceneryGlassMaterial)}
+const grove=lumenRange(x0+240,z0+240)<2850;
+const retention=(grove?[0,.18,.62,1]:[0,.045,.13,.32])[cfg.density]||0;
+const density=cfg.groundPlants||cfg.density;
+for(let j=0;j<DETAIL/6;j+=4)for(let i=0;i<DETAIL/6;i+=4){
+ const gx=x0/6+i,gz=z0/6+j;
+ if(hash(gx+913,gz-721)>retention)continue;
+ const r=plantRandom(gx,gz,3);
+ if(r>.98*[0,.55,.8,1][density])continue;
+ const x=plantCoordinate(gx,gz,1),z=plantCoordinate(gx,gz,2);
+ if(townClearing(x,z))continue;
+ const mix=biomeMix(x,z),k=mix[0],f=localFeature(x,z,k);
+ if(!(evergreen.has(k)||broadleaf.has(k)||f&&f.kind===1))continue;
+ const y=height(x,z,mix);
+ if(y<2)continue;
+ const h=woodlandHeight(gx,gz,x,y,z,k,f,0,r,density);
+ if(!h||Math.max(Math.abs(height(x+1,z)-y),Math.abs(height(x,z+1)-y))>=.9)continue;
+ if(!dryFootprint(x,z,2.5,k,false,mix))continue;
+ const base=flightBase(x,z);
+ if(base===null)continue;
+ const species=lumenRange(x,z)<2850?lumenTreeSpecies(x,z,y):f&&f.kind===1?25:k;
+ const tier=distant?-1:cfg.groundTextures===3&&cfg.density===3?1:0;
+ woodlandTree(arr,x,base,z,h,species,Math.floor(plantRandom(gx,gz,7)*1000000),tier,cfg.quality>0&&cfg.importedAsset===true);
+}
+// Retain the existing non-tree decoration budget and exclusion masks.
+let grid=(grove?[0,8,18,22]:[0,4,7,11])[cfg.density]||4;
+if(!distant)for(let j=0;j<grid;j++)for(let i=0;i<grid;i++){
+let gx=ix*grid+i,gz=iz*grid+j,x=x0+(i+.12+.76*hash(gx+98,gz))*DETAIL/grid,z=z0+(j+.12+.76*hash(gx,gz+81))*DETAIL/grid;if(hash(gx+913,gz-721) > (grove?.075+(cfg.quality>0?.78:.68)*lumenForestCover(x,z):.28+.65*noise(x/850,z/850)**2))continue;let mx=biomeMix(x,z),pick=hash(gx+100,gz-25),k=mx[0];for(let q=0;q<mx[1].length;q++){pick-=mx[2][q];if(pick<=0){k=mx[1][q];break}}let chance=hash(gx+11,gz-43),treeCandidate=detailTreeCandidate(k,chance);if(treeCandidate)continue;let y=height(x,z,mx),h=(7+hash(gx-21,gz+31)*17)*(grove?1.42:1);if(y<4||townClearing(x,z,Math.max(4,h*.34))||!dryFootprint(x,z,Math.max(4,h*.34),mx[0],false,mx))continue;let slope=Math.max(Math.abs(height(x+8,z)-y),Math.abs(height(x,z+8)-y));if(slope>(grove?6:13)&&![2,8,20,28,29].includes(k))continue;
+y=flightBase(x,z);if(y===null)continue;
+if(k===19&&chance<.45){for(let q=0;q<3;q++)cone(x+q*2,y,z-q*2,1.2+q*.6,h*(.9+q*.25),[.48,.73,.78],5,sceneryGlassMaterial)}
 else if([7,16,29,36,44,52,56].includes(k)&&chance<.22){cone(x,y,z,2+h*.2,h*.9,[.72,.82,.85],5,sceneryGlassMaterial)}
 else if([6,26,38,53,61].includes(k)&&chance<.22){box(x,y,z,.7,h*.55,.7,sceneryPlantMaterial([.24,.39,.19]));box(x+1.7,y+h*.25,z,1.6,.7,.65,sceneryPlantMaterial([.24,.39,.19]));box(x+3,y+h*.25,z,.65,h*.25,.65,sceneryPlantMaterial([.24,.39,.19]))}
 else if(k===21&&chance<.22){mushroom(x,y,z,4+h*.24,4+h*.35)}
