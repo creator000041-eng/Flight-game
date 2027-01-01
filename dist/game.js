@@ -3474,10 +3474,28 @@ function townArchitecture(s,p){
  ][type];
  return {...colors,type,rise:2.75+seed(2)*1.04,skew:(seed(3)-.5)*.60,transverse:type===1||type===3,hip:.28+seed(4)*.39,wide:type===1||type===4};
 }
+// Town buffers use local X/Z and absolute Y. Keep the original triangle
+// order so visible neighbors can share a draw and footing offsets stay valid.
+function extendTownBounds(bounds,arr,x,z,start=0,end=arr.length){
+ for(let i=start;i<end;i+=6){
+  const a=x+Math.fround(arr[i]),b=Math.fround(arr[i+1]),c=z+Math.fround(arr[i+2]);
+  if(a<bounds[0])bounds[0]=a;
+  if(b<bounds[1])bounds[1]=b;
+  if(c<bounds[2])bounds[2]=c;
+  if(a>bounds[3])bounds[3]=a;
+  if(b>bounds[4])bounds[4]=b;
+  if(c>bounds[5])bounds[5]=c;
+ }
+ return bounds;
+}
+function townBounds(arr,x,z,start,end){
+ return extendTownBounds([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity],arr,x,z,start,end);
+}
 function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,shade=artShade;
  // Record the actual footing cells sampled by this mesh, including paths,
  // props, exterior cache and foundations. 60 m cells align with all nine
  // terrain sizes; one selected leaf covers every point within a cell.
+ const starts=[];
  const cells=grounded?new Map():null,patches=[];
  // Record the existing emitters only for height-dependent ranges. Keep
  // their original ordering and exact floating point computations. Static
@@ -3503,7 +3521,9 @@ function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,shade=artShade;
  };
  const at=(x,z)=>grounded?surface(X+x,Z+z):ground(X+x,Z+z);
 function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){meshBlock(arr,x,y,z,sx,h,sz,col,.82,.68);}
-let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=p.floor,base=y;const baseAt=()=>{let b=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])b=Math.min(b,at(x+dx,z+dz));return b;};if(!grounded)base=baseAt();let style=p.trimType;const architecture=townArchitecture(s,p);
+let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){
+ if(grounded)starts.push(arr.length);
+ let {x,z,sx,sz,h,side}=p,y=p.floor,base=y;const baseAt=()=>{let b=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])b=Math.min(b,at(x+dx,z+dz));return b;};if(!grounded)base=baseAt();let style=p.trimType;const architecture=townArchitecture(s,p);
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
   const face=z-side*(sz+.15),beam=artMaterial(46,[.29,.195,.13]);
@@ -3826,6 +3846,7 @@ if(grounded){
  block(wx,y+2.5,face, .055,1.8,.07,timber);
  block(wx,y+3.35,face,1.25,.085,.07,timber);
  if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],artMaterial(24,glass));}}}
+if(grounded)starts.push(arr.length);
 // Furniture shares the same placement and solid envelope as walking/bike
 // collision. Far meshes preserve silhouettes with a bounded number of faces.
 footing(()=>{for(const q of townOutdoorProps(s)){
@@ -3951,6 +3972,13 @@ block(cx,y+.83,cz,.3,.055,.045,artMaterial(44,[.25,.27,.26]));
 block(cx,y,cz,.60,.62,.43,artMaterial(32,[.19,.23,.24]));block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
 });
 let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;
+// One range for distant towns. Detailed towns keep a range per building
+// plus one for shared paths, furniture and equipment.
+if(!starts.length)starts.push(0);
+m.townRanges=starts.map((start,i)=>{
+ const end=starts[i+1]??arr.length;
+ return {first:start/6,end:end/6,bounds:townBounds(arr,X,Z,start,end)};
+});
 if(cells){m.footingCells=[...cells.values()];m.footingPatches=patches;m.footingPlanCurrent=()=>cells.size===m.footingCells.length;}
 // Release the large JS array even though the small emitters remain live.
 arr=null;return m;}
@@ -3968,7 +3996,15 @@ function refreshTownFootingMesh(m){
  if(!m.footingPlanCurrent())return false;
  if(updates.length){
   gl.bindBuffer(gl.ARRAY_BUFFER,m.b);
-  for(const {patch,values} of updates){gl.bufferSubData(gl.ARRAY_BUFFER,patch.start*4,values);patch.values=values;}
+  for(const {patch,values} of updates){gl.bufferSubData(gl.ARRAY_BUFFER,patch.start*4,values);patch.values=values;
+   // A refreshed foundation can extend below its original bounds.
+   for(const r of m.townRanges){
+    if(patch.start>=r.first*6&&patch.start<r.end*6){
+     extendTownBounds(r.bounds,values,m.x0,m.z0);
+     break;
+    }
+   }
+  }
  }
  return true;
 }
@@ -4045,13 +4081,15 @@ function cascadeGeometry(){
  }
  return {verts,foam};
 }
-function drawCascade(){
+function drawCascade(camera,planes){
  if(swim||Math.abs(pos[0]-7260)>6100||Math.abs(pos[2]-7470)>6100)return;
  if(!cascadeMesh){
   const {verts,foam}=cascadeGeometry();
   cascadeMesh=mesh(verts);cascadeFoamMesh=mesh(foam);
+  cascadeMesh.bounds=extendTownBounds(townBounds(verts,7260,7470),foam,7260,7470);
   for(const m of [cascadeMesh,cascadeFoamMesh]){m.x0=7260;m.z0=7470;m.local=true;}
  }
+ if(planes&&!detailBoundsVisible(cascadeMesh.bounds,camera,planes))return;
  draw(cascadeMesh);
  // The shallow foam is the only translucent piece of the cascade.
  gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -4069,8 +4107,22 @@ function releaseTownMesh(id,entry){
 function townDetail(distance,wasDetailed){
  return distance<(wasDetailed?620:520);
 }
-function drawTowns(t,grounded,camera=pos){
- drawCascade();
+function submitTown(m,camera,planes){
+ if(!planes||!m.townRanges){draw(m);return;}
+ let first=0,end=0;
+ for(const r of m.townRanges){
+  if(detailBoundsVisible(r.bounds,camera,planes)){
+   if(end!==r.first){
+    if(end>first)draw(m,first,end-first);
+    first=r.first;
+   }
+   end=r.end;
+  }
+ }
+ if(end>first)draw(m,first,end-first);
+}
+function drawTowns(t,grounded,camera=pos,planes=null){
+ drawCascade(camera,planes);
  const range=Math.min(8000,(grounded?cfg.groundView:cfg.view||8)*1000);
  const distance=s=>Math.hypot(camera[0]-s.x,camera[1]-s.y,camera[2]-s.z);
  const visible=townList.filter(s=>distance(s)<range);
@@ -4111,14 +4163,14 @@ function drawTowns(t,grounded,camera=pos){
   if(entry.previous){
    const mix=smooth(0,420,t-entry.since);
    if(mix<1&&d>150){
-    if(mix>0){gl.uniform1f(u.lodFade,mix);draw(entry.mesh)}
-    gl.uniform1f(u.lodFade,-mix);draw(entry.previous.mesh);
+    if(mix>0){gl.uniform1f(u.lodFade,mix);submitTown(entry.mesh,camera,planes)}
+    gl.uniform1f(u.lodFade,-mix);submitTown(entry.previous.mesh,camera,planes);
     gl.uniform1f(u.lodFade,0);
     continue;
    }
    releaseTownMesh(s.id,entry.previous);entry.previous=null;
   }
-  draw(entry.mesh);
+  submitTown(entry.mesh,camera,planes);
  }
  for(const [id,entry] of townMeshes)if(!keep.has(id)){
   releaseTownMesh(id,entry);townMeshes.delete(id);
@@ -5511,8 +5563,9 @@ function appendNearGroundColliders(list,x,z,radius,out){
 }
 function drawGroundScenery(leaves,camera,cf,cr,cu,aspect,collect=true,coverage=null){const planes=cf?detailFrustum(cf,cr,cu,aspect,viewFocal):null,sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);const heroPlan=groundHeroPlan(leaves,nearRange,sceneTime);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){if(sceneWorkAvailable()&&requestScene("ground",key,tile,m))made++}if(g){g.used=tick;if(collect&&tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)appendNearGroundColliders(g.colliders,pos[0],pos[2],nearRange,groundColliders);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
  const fraction=fade*Math.min(1,(sceneTime-g.revealStart)/650);
- if(coverage)markSceneryPatches(coverage,m.x0,m.z0,tile.size,fraction);
  const heroes=heroPlan.get(key),submit=groundTileVisible(g,heroes,camera,planes);
+ // A culled close mesh cannot replace a visible coarse silhouette.
+ if(submit&&coverage)markSceneryPatches(coverage,m.x0,m.z0,tile.size,fraction);
  // Keep the virtual budget and reveal/collider/streaming state exactly
  // as before. Looking away only suppresses GPU submissions.
  if(submit&&fraction<1)gl.uniform1f(u.sceneryReveal,fraction);
@@ -9953,6 +10006,6 @@ if(grounded&&!swim){
 // entire cache in one frame. Keep the active leaf and reflection buffers.
 if(tick%8===4||meshBytes>[48,96,160][cfg.quality]*1048576)
  pruneTerrainCache(tick,[48,96,160][cfg.quality]*1048576);
-if(tick%4===1)scanTowns(t);if(tick%4===3)scanRelics(t);if(!swim){drawTowns(t,contact,camera);drawRelics(contact);drawLandmarks(t,contact);}
+if(tick%4===1)scanTowns(t);if(tick%4===3)scanRelics(t);if(!swim){drawTowns(t,contact,camera,terrainPlanes);drawRelics(contact);drawLandmarks(t,contact);}
 drawStations(camera);drawWildlife(t,cf,cr,cu,w/h);pruneSiteMeshCache();drawSeaFloor();drawBicycle();if(tick%8===1)updateTownHUD(true);serviceSiteSurvey(t,true);if(!swim&&(!onGround()||cfg.groundPlants>0))drawDetails(camera,cf,cr,cu,w/h,realDt,nearCoverage);pruneFlightScenery();serviceSiteSurvey(t);if(!swim){if(mode==="walk"&&park){let saved=pos;pos=park.p;drawShip([Math.cos(park.yaw),0,-Math.sin(park.yaw)],[0,1,0],[Math.sin(park.yaw),0,Math.cos(park.yaw)],camera);pos=saved}else if(!cockpit||mode!=="flight"||photo)drawShip(rr,uu,f,camera);drawLandingGear(camera);}drawHalos(cf,cr,cu,w,h);drawClouds(camera,cf,cr,cu,fog,w/h,t/1000);drawMotion(dt);drawExpFX(t,dt,cf,cr,cu);drawBloom(w,h,realDt);if(shot){shot=false;saveScreenshot();}if(tick%8===1){expHUD();if(mode==='walk'&&!swim&&!tumble&&!progress.bicycle){let b=bicycleSite(townAt(pos[0],pos[2]));if(b&&Math.hypot(b.x-pos[0],b.z-pos[2])<3)msg(keyLabel(bindings.bike.find(Boolean))+' · DISCOVER LOST BICYCLE');}}flightDisplay(t);aimAt(camera,cf,cr,cu,w/h);if(tick%8===1||mode==="flight"&&tick%3===1)updateNotice(flightError||flightWarning()||(performance.now()<messageUntil?groundMessage:!$('guide').hidden?'':riding||swim||tumble||campaignOn()&&mode==="walk"?'':mode==="walk"?`${progress.bicycle?"ON FOOT · "+keyLabel(bindings.bike.find(Boolean))+" SUMMON BIKE":"ON FOOT"} · SHIP ${Math.round(Math.hypot(pos[0]-park.p[0],pos[2]-park.p[2]))} M · ${keyLabel(bindings.board.find(Boolean))} BOARD${nearbyFeatureText()}`:mode==="landed"?(groundReady()?`LANDED · ${keyLabel(bindings.board.find(Boolean))} EXIT · ${keyLabel(bindings.land.find(Boolean))} TAKE OFF`:"LANDED · LOADING LOCAL TERRAIN"):mode==="landing"?(landing.t<landing.brakeTime?"LANDING · RETRO BRAKING":landing.t<landing.alignEnd?"LANDING · SITE ALIGNMENT":"LANDING · CONTROLLED DESCENT"):flash>0?'TERRAIN WARNING':''),t)}updateQuickGuide();loadLocation();requestAnimationFrame(frame);
 })();

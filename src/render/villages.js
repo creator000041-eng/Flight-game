@@ -21,10 +21,28 @@ function townArchitecture(s,p){
  ][type];
  return {...colors,type,rise:2.75+seed(2)*1.04,skew:(seed(3)-.5)*.60,transverse:type===1||type===3,hip:.28+seed(4)*.39,wide:type===1||type===4};
 }
+// Town buffers use local X/Z and absolute Y. Keep the original triangle
+// order so visible neighbors can share a draw and footing offsets stay valid.
+function extendTownBounds(bounds,arr,x,z,start=0,end=arr.length){
+ for(let i=start;i<end;i+=6){
+  const a=x+Math.fround(arr[i]),b=Math.fround(arr[i+1]),c=z+Math.fround(arr[i+2]);
+  if(a<bounds[0])bounds[0]=a;
+  if(b<bounds[1])bounds[1]=b;
+  if(c<bounds[2])bounds[2]=c;
+  if(a>bounds[3])bounds[3]=a;
+  if(b>bounds[4])bounds[4]=b;
+  if(c>bounds[5])bounds[5]=c;
+ }
+ return bounds;
+}
+function townBounds(arr,x,z,start,end){
+ return extendTownBounds([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity],arr,x,z,start,end);
+}
 function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,shade=artShade;
  // Record the actual footing cells sampled by this mesh, including paths,
  // props, exterior cache and foundations. 60 m cells align with all nine
  // terrain sizes; one selected leaf covers every point within a cell.
+ const starts=[];
  const cells=grounded?new Map():null,patches=[];
  // Record the existing emitters only for height-dependent ranges. Keep
  // their original ordering and exact floating point computations. Static
@@ -50,7 +68,9 @@ function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,shade=artShade;
  };
  const at=(x,z)=>grounded?surface(X+x,Z+z):ground(X+x,Z+z);
 function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){meshBlock(arr,x,y,z,sx,h,sz,col,.82,.68);}
-let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=p.floor,base=y;const baseAt=()=>{let b=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])b=Math.min(b,at(x+dx,z+dz));return b;};if(!grounded)base=baseAt();let style=p.trimType;const architecture=townArchitecture(s,p);
+let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){
+ if(grounded)starts.push(arr.length);
+ let {x,z,sx,sz,h,side}=p,y=p.floor,base=y;const baseAt=()=>{let b=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])b=Math.min(b,at(x+dx,z+dz));return b;};if(!grounded)base=baseAt();let style=p.trimType;const architecture=townArchitecture(s,p);
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
   const face=z-side*(sz+.15),beam=artMaterial(46,[.29,.195,.13]);
@@ -373,6 +393,7 @@ if(grounded){
  block(wx,y+2.5,face, .055,1.8,.07,timber);
  block(wx,y+3.35,face,1.25,.085,.07,timber);
  if(style===2)glass=[.76,.56,.31];quad([wx-1.25,y+2.5,face],[wx+1.25,y+2.5,face],[wx+1.25,y+4.3,face],[wx-1.25,y+4.3,face],artMaterial(24,glass));}}}
+if(grounded)starts.push(arr.length);
 // Furniture shares the same placement and solid envelope as walking/bike
 // collision. Far meshes preserve silhouettes with a bounded number of faces.
 footing(()=>{for(const q of townOutdoorProps(s)){
@@ -498,6 +519,13 @@ block(cx,y+.83,cz,.3,.055,.045,artMaterial(44,[.25,.27,.26]));
 block(cx,y,cz,.60,.62,.43,artMaterial(32,[.19,.23,.24]));block(cx,y+.62,cz,.65,.13,.48,color);block(cx,y+.27,cz+.44,.13,.12,.025,color);}
 });
 let m=mesh(arr);m.x0=X;m.z0=Z;m.local=true;
+// One range for distant towns. Detailed towns keep a range per building
+// plus one for shared paths, furniture and equipment.
+if(!starts.length)starts.push(0);
+m.townRanges=starts.map((start,i)=>{
+ const end=starts[i+1]??arr.length;
+ return {first:start/6,end:end/6,bounds:townBounds(arr,X,Z,start,end)};
+});
 if(cells){m.footingCells=[...cells.values()];m.footingPatches=patches;m.footingPlanCurrent=()=>cells.size===m.footingCells.length;}
 // Release the large JS array even though the small emitters remain live.
 arr=null;return m;}
@@ -515,7 +543,15 @@ function refreshTownFootingMesh(m){
  if(!m.footingPlanCurrent())return false;
  if(updates.length){
   gl.bindBuffer(gl.ARRAY_BUFFER,m.b);
-  for(const {patch,values} of updates){gl.bufferSubData(gl.ARRAY_BUFFER,patch.start*4,values);patch.values=values;}
+  for(const {patch,values} of updates){gl.bufferSubData(gl.ARRAY_BUFFER,patch.start*4,values);patch.values=values;
+   // A refreshed foundation can extend below its original bounds.
+   for(const r of m.townRanges){
+    if(patch.start>=r.first*6&&patch.start<r.end*6){
+     extendTownBounds(r.bounds,values,m.x0,m.z0);
+     break;
+    }
+   }
+  }
  }
  return true;
 }
@@ -592,13 +628,15 @@ function cascadeGeometry(){
  }
  return {verts,foam};
 }
-function drawCascade(){
+function drawCascade(camera,planes){
  if(swim||Math.abs(pos[0]-7260)>6100||Math.abs(pos[2]-7470)>6100)return;
  if(!cascadeMesh){
   const {verts,foam}=cascadeGeometry();
   cascadeMesh=mesh(verts);cascadeFoamMesh=mesh(foam);
+  cascadeMesh.bounds=extendTownBounds(townBounds(verts,7260,7470),foam,7260,7470);
   for(const m of [cascadeMesh,cascadeFoamMesh]){m.x0=7260;m.z0=7470;m.local=true;}
  }
+ if(planes&&!detailBoundsVisible(cascadeMesh.bounds,camera,planes))return;
  draw(cascadeMesh);
  // The shallow foam is the only translucent piece of the cascade.
  gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -616,8 +654,22 @@ function releaseTownMesh(id,entry){
 function townDetail(distance,wasDetailed){
  return distance<(wasDetailed?620:520);
 }
-function drawTowns(t,grounded,camera=pos){
- drawCascade();
+function submitTown(m,camera,planes){
+ if(!planes||!m.townRanges){draw(m);return;}
+ let first=0,end=0;
+ for(const r of m.townRanges){
+  if(detailBoundsVisible(r.bounds,camera,planes)){
+   if(end!==r.first){
+    if(end>first)draw(m,first,end-first);
+    first=r.first;
+   }
+   end=r.end;
+  }
+ }
+ if(end>first)draw(m,first,end-first);
+}
+function drawTowns(t,grounded,camera=pos,planes=null){
+ drawCascade(camera,planes);
  const range=Math.min(8000,(grounded?cfg.groundView:cfg.view||8)*1000);
  const distance=s=>Math.hypot(camera[0]-s.x,camera[1]-s.y,camera[2]-s.z);
  const visible=townList.filter(s=>distance(s)<range);
@@ -658,14 +710,14 @@ function drawTowns(t,grounded,camera=pos){
   if(entry.previous){
    const mix=smooth(0,420,t-entry.since);
    if(mix<1&&d>150){
-    if(mix>0){gl.uniform1f(u.lodFade,mix);draw(entry.mesh)}
-    gl.uniform1f(u.lodFade,-mix);draw(entry.previous.mesh);
+    if(mix>0){gl.uniform1f(u.lodFade,mix);submitTown(entry.mesh,camera,planes)}
+    gl.uniform1f(u.lodFade,-mix);submitTown(entry.previous.mesh,camera,planes);
     gl.uniform1f(u.lodFade,0);
     continue;
    }
    releaseTownMesh(s.id,entry.previous);entry.previous=null;
   }
-  draw(entry.mesh);
+  submitTown(entry.mesh,camera,planes);
  }
  for(const [id,entry] of townMeshes)if(!keep.has(id)){
   releaseTownMesh(id,entry);townMeshes.delete(id);

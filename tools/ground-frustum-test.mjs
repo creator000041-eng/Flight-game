@@ -39,7 +39,8 @@ function render(base,enabled){
   const sceneWorkAvailable=()=>true,requestScene=(kind,key,tile,m)=>{requests.push(key);return true;};
   function pruneSceneryCache(...args){prunes.push(args.slice(1,4));}
   function groundHeroPlan(){return heroPlan;}
-  function draw(m,first=0,count=m.n){if(count)calls.push([m.id,first,count]);}
+  const submittedTiles=new Set();
+  function draw(m,first=0,count=m.n){submittedTiles.add(m.id.replace(/:hero$/,''));if(count)calls.push([m.id,first,count]);}
   function axes(yaw,pitch){const f=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)],r=[Math.cos(yaw),0,-Math.sin(yaw)],up=[f[1]*r[2]-f[2]*r[1],f[2]*r[0]-f[0]*r[2],f[0]*r[1]-f[1]*r[0]];return [f,r,up];}
   const groups=[];for(let i=0;i<fixtures.length;i+=25)groups.push(fixtures.slice(i,i+25));
   const states=[],submitted=[];let totalVertices=0,totalDraws=0;
@@ -56,14 +57,24 @@ function render(base,enabled){
     cfg.groundDetail=i%3;cfg.quality=i%3;cfg.groundTextures=i%3+1;
     const leaves=group.map(({tile,m})=>({tile:{...tile,dist:Math.hypot((tile.x+.5)*tile.size-pos[0],(tile.z+.5)*tile.size-pos[2])},m}));
     const [f,r,up]=axes(i*.23,Math.sin(i*.7)*1.25),aspect=[.56,1.78,2.4][i%3];
-    if(enabled)drawGroundScenery(leaves,pos,f,r,up,aspect);else drawGroundScenery(leaves);
+    if(enabled){
+     submittedTiles.clear();
+     const coverage=new Map(),expected=new Map();
+     drawGroundScenery(leaves,pos,f,r,up,aspect,true,coverage);
+     for(const {tile,m} of leaves){
+      const g=groundScenery.get(tile.k);
+      if(!submittedTiles.has(tile.k))continue;
+      markSceneryPatches(expected,m.x0,m.z0,tile.size,Math.min(1,(performance.now()-g.revealStart)/650));
+     }
+     assert.deepEqual(coverage,expected);
+    }else drawGroundScenery(leaves);
     states.push(JSON.stringify([requests,prunes,groundColliders,[...groundScenery].map(([k,v])=>[k,v.used,v.revealStart])]));
     submitted.push(calls.slice());
     totalDraws+=calls.length;totalVertices+=calls.reduce((s,c)=>s+c[2],0);
    }
   }
   ({states,submitted,totalDraws,totalVertices})
- `,{fixtures,enabled});
+ `,{fixtures,enabled,assert,DETAIL:480});
 }
 const a=render(null,true),b=render(base||null,false);
 assert.deepEqual(JSON.parse(JSON.stringify(a.states)),JSON.parse(JSON.stringify(b.states)));

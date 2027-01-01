@@ -44,6 +44,22 @@ window.footingProbe=()=>{
  fixture('0,0,60',20,2);const stable=render(600);
  const valid=first.entry===second.entry&&second.entry===stable.entry&&gl.isBuffer(stable.entry.mesh.b)&&stable.entry.footing!==firstSig&&stable.entry.footing===townGroundKey(stable.entry.mesh.footingCells);
  const town={valid,patchBytes,patchCalls,fullBytes:stable.entry.mesh.n*24,errors:[first.error,second.error,stable.error],cells:stable.entry.mesh.footingCells.length,vertices:stable.entry.mesh.n,drawn:!!c.toDataURL()};
+ // Compare the identical patched buffer and shader state from street level.
+ const m=stable.entry.mesh,street=[s.x,s.y+2,s.z];
+ town.views=[];
+ for(const angle of [0,Math.PI/2,Math.PI,3*Math.PI/2]){
+  const f=[Math.sin(angle),0,Math.cos(angle)],r=[f[2],0,-f[0]],vertical=[0,1,0];
+  const planes=detailFrustum(f,r,vertical,1.5,1.25);
+  setup(street,f,r,vertical);
+  const blank=c.toDataURL();
+  draw(m);
+  const full=c.toDataURL();
+  setup(street,f,r,vertical);
+  submitTown(m,street,planes);
+  const culled=c.toDataURL();
+  const vertices=m.townRanges.reduce((n,v)=>n+(detailBoundsVisible(v.bounds,street,planes)?v.end-v.first:0),0);
+  town.views.push({vertices,identical:full===culled,visible:full!==blank,error:gl.getError()});
+ }
  const lm=lmSite(lmCandidate(19,-16)),landmark=lmGeometry(lm);
  setup([lm.x,lm.y+25,lm.z-60],forward,right,up);draw(landmark);
  const falls={kind:lm.kind,vertices:landmark.n,error:gl.getError(),drawn:!!c.toDataURL()};
@@ -64,6 +80,9 @@ try:
         report=page.evaluate("footingProbe()")
         print(report,flush=True)
         assert 0<report["town"]["patchBytes"]<report["town"]["fullBytes"]*.15 and report["town"]["valid"] and report["town"]["errors"]==[0,0,0] and report["town"]["vertices"]>0
+        views=report["town"]["views"]
+        assert all(v["identical"] and not v["error"] for v in views)
+        assert any(v["visible"] and 0<v["vertices"]<report["town"]["vertices"] for v in views)
         assert report["falls"]["kind"]=="falls" and report["falls"]["vertices"]>0 and report["falls"]["error"]==0
         assert not errors,errors
         browser.close()

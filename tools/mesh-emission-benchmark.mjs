@@ -207,6 +207,10 @@ vm.runInContext(`
    const b=patchBytes,c=patchCalls,t0=performance.now();
    assert.ok(refreshTownFootingMesh(m));patchMs+=performance.now()-t0;
    const begin=performance.now(),fresh=townGeometry(town,true);fullMs+=performance.now()-begin;
+   if(fresh.townRanges)fresh.townRanges.forEach(({bounds},i)=>{
+    const actual=m.townRanges[i].bounds;
+    for(let a=0;a<3;a++)assert.ok(actual[a]<=bounds[a]&&actual[a+3]>=bounds[a+3],'patched bounds enclose rebuilt geometry');
+   });
    totalPatch+=patchBytes-b;groups+=patchCalls-c;totalFull+=fresh.data.byteLength;
    assert.deepEqual(m.data,fresh.data,'partial patch absolutely matches full regenerated draw stream');
   }

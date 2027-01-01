@@ -52,3 +52,27 @@ The regression fixtures already reduce terrain submissions from 2,864,376 to 1,2
 ## Hardware decision gate
 
 Repeat on the target Chromebook with `--hardware --native-range --width 1366 --height 768`, check the adapter, and record device, power mode and thermal state. Compare at least three matched runs per revision with 300+ intervals after warm-up. Separate cold traversal from stationary, fully streamed views. Repeat with adaptive resolution enabled and log actual dimensions. Capture p95 and p99, frames above 33.3 ms, uploaded bytes, pending age, cache peaks and disjoint-safe GPU timings where available. Include a turn back across the 520/620 m town band and descent below 30 m. Keep changes only when gains exceed run-to-run variation without additional gaps, transition spikes, memory growth or altered collision results.
+
+## First optimization pass after 4a0ecdc
+
+The main camera now tests building ranges in the detailed town buffer and merges consecutive visible ranges. Distant towns and the Lumen waterfall each use a single visibility decision. Terrain-dependent updates expand the affected bounds. Reflections still see the original intact meshes. The ground pass now marks coarse coverage after the close mesh passes the frustum test. The virtual budget, collision collection and reveal clocks still include culled candidates.
+
+### Controlled tests
+
+- `node tools/settlement-variety-test.mjs` rotates through 12 headings at each of ten town centers at both detail levels. Submitted town triangles fell from 3,148,464 to 1,471,674 (53.3% fewer) across 240 views. Draws increased from 240 to 462. This fixture emphasizes split visibility. Views with every range visible still use one call.
+- `python tools/browser-town-footing.py` compares full and culled draws of one patched Lumen buffer in four directions. All four nonblank images matched exactly, with 40,290–46,068 of 78,738 vertices submitted and WebGL error 0.
+- `node tools/ground-frustum-test.mjs` compares actual coverage with the submitted tile set across 192 frames. This tests the masking rule. It does not prove every placement or camera turn is free of popping.
+
+### Streaming browser rerun
+
+Use the command above with the three Lumen scenes. All 21 samples per scene passed the local readiness check, with WebGL error 0. The table compares median town-pass work against the original baseline, including cascade and foam. Total work also depends on asynchronous mesh arrivals.
+
+| Scene | Town draws before → after | Town triangles before → after | Total draws after | Total triangles after | Median / p95 interval ms after |
+|---|---:|---:|---:|---:|---:|
+| lumen-low | 3 → 1 | 28,092 → 26,086 | 65 | 79,120 | 1,649.95 / 4,433.2 |
+| lumen-fast | 3 → 3 | 3,932 → 3,932 | 65 | 51,480 | 1,358.25 / 3,199.9 |
+| lumen-foot | 3 → 1 | 28,092 → 15,179 | 70 | 87,922 | 1,466.6 / 3,283.2 |
+
+The low approach still submitted zero median close draws, and its total triangles rose from 78,163. The town savings alone do not establish a frame-time win. SwiftShader shared CPU time with tests during this run, and p95 intervals rose in all three scenes. Repeat under controlled hardware conditions before changing quality budgets.
+
+With `--profile-sections`, inspect `profileCalls.drawMotion`, `drawExpFX` and `drawBloom`. Fast flight recorded one 1,637.9 ms drawMotion call at tick 100 around 437 m/s. Each subsequent call took at most 0.4 ms. Effects and bloom calls peaked at 0.1 ms in that scene. Next isolate the first canvas resize and first paint from waits on previous GPU work. The call timing alone cannot identify the source of the wait.

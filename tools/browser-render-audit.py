@@ -262,7 +262,7 @@ def instrument(source,profile_sections=False):
         # Nested calls within broad sections distinguish CPU work from
         # synchronous WebGL/driver waits. Timings overlap; never sum them.
         functions=["airAdvance","bikeStep","tuneResolution","tuneMaterialFiltering","updateExp","updateEnvAudio",
-                   "watchGoals","campaignTick","campaignHud","worldFog","scanTowns","scanRelics","relicSite","scanLandmarks","drawTowns","drawRelics","drawLandmarks","drawStations","updateTerrainSeams","seamPlan","seamGeometry",
+                   "drawMotion","drawExpFX","drawBloom","watchGoals","campaignTick","campaignHud","worldFog","scanTowns","scanRelics","relicSite","scanLandmarks","drawTowns","drawRelics","drawLandmarks","drawStations","updateTerrainSeams","seamPlan","seamGeometry",
                    "seamStage","requestSeamJob"]
         wrappers=r"""
 function auditTimed(name,fn){
