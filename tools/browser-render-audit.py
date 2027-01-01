@@ -25,6 +25,8 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright
 
 SCENES = [
+    dict(id="lumen-low", preset="Balanced", mode="flight", x=7690, z=8000,
+         agl=55, yaw=math.pi/2, pitch=0, speed=80, day=.5, motion=True, clearance=45),
     dict(id="lumen-fast", preset="Balanced", mode="flight", x=6080, z=8000,
          agl=380, yaw=math.pi/2, pitch=-.06, speed=420, day=.5, motion=True, key="Shift"),
     dict(id="karst-fast", preset="Balanced", mode="flight", x=193000, z=-681000,
@@ -116,6 +118,19 @@ draw=function(m,first=0,count=m.n){if(auditState&&count)auditMainDraws++;return 
 const auditUniform3f=gl.uniform3f.bind(gl),auditUniform1f=gl.uniform1f.bind(gl);
 gl.uniform3f=function(loc,...v){if(auditState){if(loc===u.tileOrigin)auditOriginWrites++;if(loc===u.tileOffset)auditOffsetWrites++;}return auditUniform3f(loc,...v);};
 gl.uniform1f=function(loc,v){if(auditState&&loc===u.tileMode)auditModeWrites++;return auditUniform1f(loc,v);};
+let auditPasses={};
+function auditPass(name,fn){
+ return function(...args){
+  const before=auditDraws,triangles=auditTriangles;
+  const result=fn.apply(this,args);
+  const pass=auditPasses[name]??={draws:0,triangles:0};
+  pass.draws+=auditDraws-before;
+  pass.triangles+=auditTriangles-triangles;
+  return result;
+ };
+}
+drawDetails=auditPass('coarse',drawDetails);
+drawTowns=auditPass('towns',drawTowns);
 const auditWildlife=drawWildlife;
 drawWildlife=function(...args){const before=auditDraws,triangles=auditTriangles;const result=auditWildlife(...args);auditWildlifeDraws=auditDraws-before;auditWildlifeTriangles=auditTriangles-triangles;return result;};
 const auditHeroTile=drawHeroTile;
@@ -126,6 +141,7 @@ function auditTerrainStart(){auditTerrainBefore=auditDraws;auditTerrainBeforeTri
 function auditTerrainEnd(){auditTerrainDraws=auditDraws-auditTerrainBefore;auditTerrainTriangles=auditTriangles-auditTerrainBeforeTriangles;}
 function auditBegin(t){
  if(!auditState||auditState.phase==='done')return;
+ auditPasses={};auditWildlifeDraws=auditWildlifeTriangles=0;
  auditMainDraws=auditOriginWrites=auditOffsetWrites=auditModeWrites=0;
  auditFrameStart=performance.now();auditDraws=auditTriangles=auditOther=auditGroundDraws=auditGroundTriangles=auditGroundCpu=auditVirtualGroundDraws=auditVirtualGroundTriangles=0;
  expedition.clock=auditState.scene.day;weatherScan=Infinity;mouse=[0,0];
@@ -133,6 +149,7 @@ function auditBegin(t){
 function auditEnd(t,terrainLeaves,camera,scale,frameGround){
  const a=auditState;if(!a||a.phase==='done')return;
  const now=performance.now(), data={
+  passes:auditPasses,agl:pos[1]-ground(pos[0],pos[2]),
   tick,mode,riding,crashed,tumble:!!tumble,pos:pos.slice(),camera:camera.slice(),
   speed,bikeSpeed,viewFocal,cloudVeil:cloudEntry,groundReady:frameGround?groundReady():null,
   nearLeaf:terrainLeaves.some(({m})=>m.size<=960&&Math.hypot(m.x0+m.size*.5-pos[0],m.z0+m.size*.5-pos[2])<1700),
@@ -194,7 +211,7 @@ window.sunwardRenderAudit={
    speed=target=0;
   }else{
    let y=scene.altitude??(flightSurface(scene.x,scene.z)+scene.agl);
-   for(let d=0;d<=700;d+=50)y=Math.max(y,flightSurface(scene.x+Math.sin(yaw)*d,scene.z+Math.cos(yaw)*d)+105);
+   for(let d=0;d<=700;d+=50)y=Math.max(y,flightSurface(scene.x+Math.sin(yaw)*d,scene.z+Math.cos(yaw)*d)+(scene.clearance??105));
    pos=[scene.x,y,scene.z];speed=target=scene.speed;park=null;
   }
   airReset();weatherClock=0;windClock=0;
