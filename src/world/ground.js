@@ -76,6 +76,41 @@ function woodlandHeight(gx,gz,x,y,z,k,f,slope,r,density){
  const chance=oasis?.60:dense?(lumen?.035+.77*forest:.12+.70*forest):(.035+.25*forest);
  return r<chance*(.70+.40*patch)*[0,.55,.8,1][density]?5+(dense?22:15)*plantRandom(gx,gz,8):0;
 }
+// The near mesh and its airborne proxy resolve the same cell in the same
+// priority order. Only the near mesh owns physics and fine surface detail.
+function scatterProp(gx,gz,k,slope,r){
+ if(slope<1.7&&r<.11+(arid.has(k)||snowBiomes.has(k)?.14:0)){
+  const radius=.35+plantRandom(gx,gz,9)**2*2.5;
+  const tint=.65+.45*plantRandom(gx,gz,10);
+  const color=k===19?[.43,.72,.76]:geologyColor(k,palettes[k]).map(v=>clamp(v*tint,0,1));
+  return {kind:'rock',radius,height:radius*(.55+plantRandom(gx,gz,11)*.7),color};
+ }
+ // Use unoccupied arid cells. The former r<.24 branch was swallowed by rocks below .25.
+ if(slope<.8&&arid.has(k)&&!lush.has(k)&&![12,23,35,62].includes(k)&&r<.29)
+  return {kind:'cactus',height:.45+plantRandom(gx,gz,11)*.75};
+ if(lush.has(k)&&slope<1&&r<.36)
+  return {kind:'shrub',radius:.3+plantRandom(gx,gz,10)*.9,tint:.88+.24*plantRandom(gx,gz,12)};
+ return null;
+}
+// Ice, crystals and mushroom caps stay inside the same boulder footprint.
+function specialOutcrop(arr,x,y,z,k,r,h,seed){
+ if(k!==21&&k!==19&&![7,16,29,36,44,52,56].includes(k))return false;
+ if(k!==19&&k!==21&&seed%3)return false;
+ const fungus=k===21,phase=hash(seed,601)*6.2831853;
+ const rim=(i,R,Y)=>[x+Math.cos(phase+i*Math.PI/3)*R,y+Y,z+Math.sin(phase+i*Math.PI/3)*R*.83];
+ for(let i=0;i<6;i++){
+  const light=.78+.22*(i%2);
+  const col=fungus?sceneryOrganicMaterial([.67*light,.24,.18]):sceneryGlassMaterial([.52*light,.76*light,.85*light]);
+  const lip=fungus?h*.68:h*.22;
+  tri(arr,rim(i,r,lip),rim(i+1,r,lip),[x,y+h,z],col);
+  const base=fungus?r*.28:r*.88,top=fungus?base:r;
+  const stem=fungus?sceneryOrganicMaterial([.76,.68,.57]):col;
+  const a=rim(i,base,-.18),b=rim(i+1,base,-.18),c=rim(i,top,lip),d=rim(i+1,top,lip);
+  tri(arr,a,b,c,stem);tri(arr,c,b,d,stem);
+  if(fungus)tri(arr,rim(i,r,lip),rim(i+1,r,lip),[x,y+lip,z],col);
+ }
+ return true;
+}
 function groundTile(t,m){let arr=[],colliders=[],heroTrees=[],x0=m.x0,z0=m.z0,S=t.size;const rnd=plantRandom,shade=(c,f)=>c.map(v=>clamp(v*f,0,1));function localBiome(x,z){return region(x,z)}
 function emit(a,b,c,col){tri(arr,a,b,c,col)}
 function ring(x,y,z,r,h,r2,col,n=7,lean=0){for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n,A=[x+Math.cos(a)*r,y,z+Math.sin(a)*r],B=[x+Math.cos(b)*r,y,z+Math.sin(b)*r],C=[x+lean+Math.cos(b)*r2,y+h,z+Math.sin(b)*r2],D=[x+lean+Math.cos(a)*r2,y+h,z+Math.sin(a)*r2],c=sceneryPlantMaterial(shade(col,.76+.24*(.5+.5*Math.cos(a+.7))));emit(A,B,C,c);emit(A,C,D,c)}}
@@ -160,7 +195,24 @@ let stride=Math.max(cfg.groundPlants===1?2:1,S<=120?1:S<=240?2:S<=480?4:8),nx=S/
 const treeHeight=woodlandHeight(gx,gz,x,y,z,k,f,slope,r,cfg.groundPlants);
 // Reject the seeded tree chance before probing eight surrounding water points.
 // The center passed waterAt above; no collision or shoreline check is skipped.
-if(treeHeight&&dryFootprint(x,z,2.5,k,true)){tree(x,y,z,treeHeight,f&&f.kind===1?25:k,seed)}else if(slope<1.7&&r<.11+(arid.has(k)||snowBiomes.has(k)?.14:0)){let R=.35+Math.pow(rnd(gx,gz,9),2)*2.5;let c=k===19?[.43,.72,.76]:shade(geologyColor(k,palettes[k]),.65+.45*rnd(gx,gz,10));lump(x,y-R*.08,z,R,R*(.55+rnd(gx,gz,11)*.7),R*.83,c,seed,8,geologyStyle(k).form);colliders.push({x,z,r:R*1.05,rock:R,rz:R*.83,rise:R*(.47+rnd(gx,gz,11)*.7),bikeOnly:R<=.45})}else if(slope<.8&&arid.has(k)&&![12,23,35,62].includes(k)&&r<.24){let H=.5+rnd(gx,gz,11)*2.8;ring(x,y-.1,z,H*.09,H,H*.06,[.25,.40,.21],7);for(let a of [-1,1])ring(x+a*H*.20,y+H*.40,z,H*.065,H*.35,H*.035,[.30,.43,.22],6,a*H*.08);colliders.push({x,z,r:H*.29,trunk:H*.105,rise:H-.1})}else if(lush.has(k)&&slope<1&&r<.36){let R=.3+rnd(gx,gz,10)*.9;shrub(x,y-.08,z,R,shade(localGroundCoverStyle(k,x,z,y).shrub,.88+.24*rnd(gx,gz,12)),seed,k)}}
+if(treeHeight&&dryFootprint(x,z,2.5,k,true)){
+ tree(x,y,z,treeHeight,f&&f.kind===1?25:k,seed);
+ continue;
+}
+const prop=scatterProp(gx,gz,k,slope,r);
+if(!prop)continue;
+if(prop.kind==='rock'){
+ const R=prop.radius;
+ if(!specialOutcrop(arr,x,y-R*.08,z,k,R,prop.height,seed))
+  lump(x,y-R*.08,z,R,prop.height,R*.83,prop.color,seed,8,geologyStyle(k).form);
+ colliders.push({x,z,r:R*1.05,rock:R,rz:R*.83,rise:R*(.47+rnd(gx,gz,11)*.7),bikeOnly:R<=.45});
+}else if(prop.kind==='cactus'){
+ const H=prop.height;
+ ring(x,y-.1,z,H*.09,H,H*.06,[.25,.40,.21],7);
+ for(let a of [-1,1])ring(x+a*H*.20,y+H*.40,z,H*.065,H*.35,H*.035,[.30,.43,.22],6,a*H*.08);
+ // Small desert plants are visual cover, leaving traversal unchanged.
+}else shrub(x,y-.08,z,prop.radius,shade(localGroundCoverStyle(k,x,z,y).shrub,prop.tint),seed,k);
+}
 // Close carpet: hundreds to thousands of separate three-dimensional blades, flowers, and stones per tile.
 if(cfg.groundPlants>=2&&S<=120){let spacing=[5,3.4,2.0][cfg.groundDetail]*(cfg.groundPlants===3?1:1.35),stride=S===60?1:3,N=Math.round(S/spacing);for(let j=0;j<N;j+=stride)for(let i=0;i<N;i+=stride){let gx=Math.round(x0/spacing)+i,gz=Math.round(z0/spacing)+j,x=x0+(i+.05+.9*rnd(gx,gz,21))*spacing,z=z0+(j+.05+.9*rnd(gx,gz,22))*spacing,y=meshHeight(m,x,z),r=rnd(gx,gz,23),seed=Math.floor(rnd(gx,gz,24)*1e6);if(y<2||townClearing(x,z))continue;let mix=biomeMix(x,z),k=mix[0];if(waterAt(x,z,k,mix)>.10||landing&&Math.hypot(x-landing.x,z-landing.z)<10)continue;let f=localFeature(x,z,k);let slope=Math.max(Math.abs(meshHeight(m,x+.6,z)-y),Math.abs(meshHeight(m,x,z+.6)-y))/.6,patch=noise(x/12,z/12),snow=[16,52].includes(k)||snowBiomes.has(k)&&y>1200||y>3800;
 if((lush.has(k)||f)&&!snow&&slope<1.2&&r<.55+patch*.40){let reed=!!f||[13,32,43,46,51,60,63,69].includes(k),style=localGroundCoverStyle(k,x,z,y),col=style.grass;grass(x,y,z,(reed?.48:.18)+rnd(gx,gz,25)*(reed?.65:.42),shade(col,.74+.43*rnd(gx,gz,26)),seed,reed,r<.09&&S===60,style)}else if(r<(snow||sand.has(k)?.10:.22)){let R=.07+rnd(gx,gz,25)*.22;lump(x,y-.02,z,R,R*.6,R*.8,shade(geologyColor(k,palettes[k],.5),.7+.5*rnd(gx,gz,26)),seed,5,geologyStyle(k).form)}else if(arid.has(k)&&!snow&&r<.18&&slope<.7){grass(x,y,z,.15+rnd(gx,gz,25)*.3,groundCoverStyle(k).grass,seed,false,false,groundCoverStyle(k))}}}

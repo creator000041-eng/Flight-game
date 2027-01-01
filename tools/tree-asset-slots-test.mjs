@@ -5,13 +5,13 @@ const read=p=>fs.readFileSync(p,'utf8');
 const game=read('dist/game.js');
 const parts=['src/world/imported-models-data.js','src/world/imported-models.js','src/world/trees.js'].map(read).join('\n');
 const yard=read('tools/dev-asset-yard.js').split('let devYardPage=')[0];
-const sets=read('src/world/details.js').match(/const detailTreeBiomes=new Set\(\[[^\]]+\]\)/)[0]+';'+read('src/render/ground-streaming.js').match(/const evergreen=new Set\(\[[^\]]+\]\),broadleaf=new Set\(\[[^\]]+\]\)/)[0]+';';
+const sets=read('src/render/ground-streaming.js').match(/const evergreen=new Set\(\[[^\]]+\]\),broadleaf=new Set\(\[[^\]]+\]\)/)[0]+';';
 const ctx={assert,Math,hash:(a,b)=>{const x=Math.sin(a*12.9898+b*78.233)*43758.5453;return x-Math.floor(x)},tri:(a,p,q,r,c)=>{for(const t of [p,q,r])a.push(...t,...c)}};
 vm.runInNewContext(parts+'\n'+sets+'\n'+yard+`
  const families=new Set();
- for(const k of new Set([...detailTreeBiomes,...evergreen,...broadleaf,11,25,67]))
+ for(const k of new Set([...evergreen,...broadleaf,...treeAssetSlots.map(slot=>slot.biome)]))
   for(const choice of [0,.999])families.add(treeAssetSlot(k,woodlandIsFir(k,choice)));
- assert.deepEqual([...families].sort(),treeAssetSlots.map(s=>s.id).sort(),'All actual tree families have named slots');
+ assert.deepEqual([...families].sort(),treeAssetSlots.map(s=>s.id).sort(),'All world and yard tree families have named slots');
  assert.equal(families.size,14);
  for(const id of Object.keys(importedModelMeshes))if(id.startsWith('tree-'))delete importedModelMeshes[id];
  const example=[-5000,0,0,10,20,5000,0,0,100,20,5000,10000,0,100,200,-5000,0,0,10,20,5000,10000,0,100,200,-5000,10000,0,10,200];

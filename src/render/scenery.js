@@ -41,20 +41,51 @@ function sceneryLeafKey(tile,site){
  if(!site||Math.abs(tile.cx-site.x)>reach||Math.abs(tile.cz-site.z)>reach)return tile.k;
  return tile.k+'@'+site.x+','+site.z;
 }
-function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016,nearWeight=0,nearCoverage=null){
+// Each flight mesh covers 8 x 8 of the smallest terrain leaves. Record
+// only replacements that survived the existing ground submission budget.
+function markSceneryPatches(map,x,z,size,fraction){
+ const i=Math.floor(x/DETAIL),j=Math.floor(z/DETAIL),key=i+','+j;
+ let patch=map.get(key);
+ if(!patch){patch=new Float32Array(64);map.set(key,patch)}
+ const start=(z-j*DETAIL)/60*8+(x-i*DETAIL)/60;
+ for(let n=0;n<size/60;n++)patch.fill(fraction,start+n*8,start+n*8+size/60);
+}
+// Merge adjacent runs. Most meshes still submit once. Negative reveal
+// draws exactly the pixels left uncovered by the positive near mask.
+function drawSceneryPatches(m,patch,reveal){
+ if(!patch||!m.ends){
+  if(reveal<1)gl.uniform1f(u.sceneryReveal,reveal);
+  draw(m);
+  if(reveal<1)gl.uniform1f(u.sceneryReveal,1);
+  return;
+ }
+ let first=0,end=0,weight=0;
+ function flush(){
+  if(end>first&&weight<1){
+   gl.uniform1f(u.sceneryReveal,weight>0?-weight:reveal);
+   draw(m,first,end-first);
+  }
+  first=end;
+ }
+ for(let i=0;i<64;i++){
+  if(m.ends[i]===end)continue;
+  if(weight!==patch[i]){flush();weight=patch[i]}
+  end=m.ends[i];
+ }
+ flush();gl.uniform1f(u.sceneryReveal,1);
+}
+function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016,nearCoverage=null){
  const center=photo?camera:pos,kmh=photo||onGround()?0:speed*3.6;
  if(!cfg.density||kmh>=cfg.off||center[1]>18000+cfg.alt||center[1]-ground(center[0],center[2])>cfg.alt)return;
  const radius=flightSceneRadius(cfg,kmh,currentLodScale()),tail=Math.max(0,Math.min(1,(kmh-cfg.cutoff)/(cfg.off-cfg.cutoff)));
  const outer=forestDetailRadius(radius,cfg.quality,cfg.density,tail),ix=Math.floor(center[0]/DETAIL),iz=Math.floor(center[2]/DETAIL),range=Math.ceil(outer/DETAIL)+1,near=[],far=[];
- const inner=nearWeight>0?Math.max(DETAIL,groundSceneryReach()+DETAIL*.37):0;
  const sceneClock=performance.now(),planes=detailFrustum(cf,cr,cu,aspect,viewFocal);
  for(let z=iz-range;z<=iz+range;z++)for(let x=ix-range;x<=ix+range;x++){
   const dx=(x+.5)*DETAIL-center[0],dz=(z+.5)*DETAIL-center[2],d=Math.hypot(dx,dz);
   if(d>outer+DETAIL*.71)continue;
   const key=x+','+z;
-  const replacement=nearCoverage?(nearCoverage.get(key)||0):nearWeight;
-  const coverage=d<inner?1-replacement:1;
-  if(coverage<=0)continue;
+  const coverage=nearCoverage?.get(key);
+  if(coverage&&coverage.every(v=>v>=1))continue;
   const base=detailCache.get(key),proxy=detailCache.get('far:'+key);
   // A camera aimed nearly straight down has a wide ground footprint. Use
   // exact bounds for loaded tiles below and don't reject pending tiles by
@@ -73,26 +104,32 @@ function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016,nearWeight=0,nearC
   m.used=tick;
   if(!m.n||!(m===t.base?t.baseVisible:t.proxyVisible))return;
   if(m.visibleAt===undefined)m.visibleAt=sceneClock;
-  const reveal=t.coverage*(paired?1:Math.min(1,(sceneClock-m.visibleAt)/720))*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
-  if(reveal<1)gl.uniform1f(u.sceneryReveal,reveal);
+  const reveal=(paired?1:Math.min(1,(sceneClock-m.visibleAt)/720))*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
   if(mask!==0)gl.uniform1f(u.lodFade,mask);
-  draw(m);
+  drawSceneryPatches(m,t.coverage,reveal);
   if(mask!==0)gl.uniform1f(u.lodFade,0);
-  if(reveal<1)gl.uniform1f(u.sceneryReveal,1);
  }
  for(let t of near){
   let key=t.key,m=t.base;
+  if(outer>radius&&t.d>radius-DETAIL*.35&&!t.proxy&&made<2&&sceneWorkAvailable()&&requestScene("distant","far:"+key,t,null))made++;
   if(!m&&made<2&&sceneWorkAvailable()&&requestScene("flight",key,t,null))made++;
-  // Keep the proxy while the full detail mesh streams, then crossfade
-  // between the two silhouettes with complementary pixel coverage.
-  let proxy=t.proxy;
-  if(proxy&&m&&fps>=20&&frameSeconds<=.075){
-   if(m.proxyBlendAt===undefined)m.proxyBlendAt=sceneClock;
-   let mix=smooth(0,450,sceneClock-m.proxyBlendAt);
-   if(mix<1){if(mix>0)render(t,m,outer,mix,true);else m.used=tick;render(t,proxy,outer,mix>0?-mix:0,true);}
-   else {m.visibleAt=Math.min(m.visibleAt??sceneClock,sceneClock-720);render(t,m,outer);}
-  }else if(m)render(t,m,outer);
-  else if(proxy)render(t,proxy,outer);
+  renderPair(t);
+ }
+ // Blend in both directions across a distance band. Also limit the
+ // per-frame change when either mesh first finishes streaming.
+ function renderPair(t){
+  const m=t.base,proxy=t.proxy;
+  if(!m||!proxy){
+   if(m||proxy)render(t,m||proxy,outer);
+   if(m)m.treeMix=1;
+   return;
+  }
+  const target=1-smooth(0,DETAIL*.71,t.d-radius);
+  const old=m.treeMix??0,step=Math.min(.25,frameSeconds/.45);
+  const mix=m.treeMix=old+Math.max(-step,Math.min(step,target-old));
+  if(mix===1)render(t,m,outer,0,true);
+  else if(mix===0)render(t,proxy,outer,0,true);
+  else{render(t,m,outer,mix,true);render(t,proxy,outer,-mix,true)}
  }
  // Limit extra tiles and give near/ground work priority. Keep the far ring
  // subordinate to the existing quality settings, including adaptive low mode.
@@ -101,7 +138,7 @@ function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016,nearWeight=0,nearC
   for(let t of far.slice(0,cap)){
    let key='far:'+t.key,proxy=t.proxy,m=proxy||t.base;
    if(!proxy&&made<2&&sceneWorkAvailable()&&requestScene("distant",key,t,null))made++;
-   if(m)render(t,m,outer);
+   if(m)renderPair(t);
   }
  }
 }

@@ -50,7 +50,7 @@ function townGeometry(s,grounded){let arr=[],X=s.x,Z=s.z,shade=artShade;
  };
  const at=(x,z)=>grounded?surface(X+x,Z+z):ground(X+x,Z+z);
 function quad(a,b,c,d,col){tri(arr,a,b,c,col);tri(arr,a,c,d,col)}function block(x,y,z,sx,h,sz,col){meshBlock(arr,x,y,z,sx,h,sz,col,.82,.68);}
-let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=grounded?p.floor:at(x,z),base=y;const baseAt=()=>{let b=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])b=Math.min(b,at(x+dx,z+dz));return b;};if(!grounded)base=baseAt();let style=p.trimType;const architecture=townArchitecture(s,p);
+let biome=region(X,Z),palette=palettes[biome],walls=[[.58,.55,.49],[.68,.65,.58],[.46,.47,.44],[.64,.51,.40]],roof=[.20,.25,.27];for(let p of s.buildings){let {x,z,sx,sz,h,side}=p,y=p.floor,base=y;const baseAt=()=>{let b=y;for(let dx of [-sx,sx])for(let dz of [-sz,sz])b=Math.min(b,at(x+dx,z+dz));return b;};if(!grounded)base=baseAt();let style=p.trimType;const architecture=townArchitecture(s,p);
  if(grounded){
   // Timber sill, copper drip cap and paired supports at each open doorway.
   const face=z-side*(sz+.15),beam=artMaterial(46,[.29,.195,.13]);
@@ -607,23 +607,30 @@ function drawCascade(){
 
 function townRenderKey(s,tag){return siteMeshKey('town',s.id,tag);}
 function releaseTownMesh(id,entry){
+ if(entry.previous)releaseTownMesh(id,entry.previous);
  // Only the flight variant is independent of the ground leaf partition.
  if(entry.tag.startsWith('flight:'))parkSiteMesh(siteMeshKey('town',id,entry.tag),entry.mesh);
  else gl.deleteBuffer(entry.mesh.b);
 }
-function drawTowns(t,grounded){
+// Hysteresis prevents rebuilds while circling at the detail boundary.
+function townDetail(distance,wasDetailed){
+ return distance<(wasDetailed?620:520);
+}
+function drawTowns(t,grounded,camera=pos){
  drawCascade();
- const range=grounded?Math.min(cfg.groundView*1000,Math.max(1800,cfg.groundRange*sceneryZoom*2)):8000;
- const visible=townList.filter(s=>townDist(s)<range);
+ const range=Math.min(8000,(grounded?cfg.groundView:cfg.view||8)*1000);
+ const distance=s=>Math.hypot(camera[0]-s.x,camera[1]-s.y,camera[2]-s.z);
+ const visible=townList.filter(s=>distance(s)<range);
  const here=lumenRange(pos[0],pos[2])<3000?townSite(townCandidate(0,0)):townAt(pos[0],pos[2]);
  if(here&&!visible.some(s=>s.id===here.id))visible.push(here);
- visible.sort((a,b)=>townDist(a)-townDist(b));
+ visible.sort((a,b)=>distance(a)-distance(b));
  const keep=new Set();
  for(const s of visible.slice(0,8)){
   keep.add(s.id);
-  const detail=(grounded||s.id==="lumen")&&townDist(s)<550;
-  const tag=(detail?'ground':'flight')+':'+!!progress.claimed[s.id]+':'+!!progress.floodlights;
   let entry=townMeshes.get(s.id);
+  const d=distance(s),detail=townDetail(d,entry?.tag.startsWith('ground:'));
+  const state=':'+!!progress.claimed[s.id]+':'+!!progress.floodlights;
+  const tag=(detail?'ground':'flight')+state;
   const footingChanged=detail&&entry?.mesh.footingCells&&townFootingChanged(entry,townGroundKey(entry.mesh.footingCells));
   if(!entry||entry.tag!==tag||footingChanged){
    // Reuse exact flight geometry immediately; no build throttle is
@@ -637,11 +644,28 @@ function drawTowns(t,grounded){
     }else m=townGeometry(s,detail);
    }
    if(m){
-    if(entry)releaseTownMesh(s.id,entry);
-    entry={mesh:m,tag,footing:detail?townGroundKey(m.footingCells):null};townMeshes.set(s.id,entry);
+    // Never fade through stale rewards or keep chains of old GPU buffers.
+    const previous=entry&&entry.tag!==tag&&entry.tag.endsWith(state)&&d>150?entry:null;
+    if(previous?.previous){
+     releaseTownMesh(s.id,previous.previous);previous.previous=null;
+    }
+    if(entry&&!previous)releaseTownMesh(s.id,entry);
+    entry={mesh:m,tag,previous,since:t,footing:detail?townGroundKey(m.footingCells):null};
+    townMeshes.set(s.id,entry);
    }
   }
-  if(entry)draw(entry.mesh);
+  if(!entry)continue;
+  if(entry.previous){
+   const mix=smooth(0,420,t-entry.since);
+   if(mix<1&&d>150){
+    if(mix>0){gl.uniform1f(u.lodFade,mix);draw(entry.mesh)}
+    gl.uniform1f(u.lodFade,-mix);draw(entry.previous.mesh);
+    gl.uniform1f(u.lodFade,0);
+    continue;
+   }
+   releaseTownMesh(s.id,entry.previous);entry.previous=null;
+  }
+  draw(entry.mesh);
  }
  for(const [id,entry] of townMeshes)if(!keep.has(id)){
   releaseTownMesh(id,entry);townMeshes.delete(id);

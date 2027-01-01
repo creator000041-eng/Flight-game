@@ -184,11 +184,7 @@ function appendNearGroundColliders(list,x,z,radius,out){
 }
 function drawGroundScenery(leaves,camera,cf,cr,cu,aspect,collect=true,coverage=null){const planes=cf?detailFrustum(cf,cr,cu,aspect,viewFocal):null,sceneTime=performance.now(),nearRange=Math.max(35,(riding?bikeSpeed:0)*.075+4),fade=easeLanding(0,1,groundReveal);let made=0,triangles=0,draws=0,cap=cfg.groundTextures===3&&cfg.groundDetail===2?390000:[32000,100000,270000][cfg.groundDetail],drawCap=[25,52,95][cfg.groundDetail],radius=groundSceneryReach()*sceneryZoom;groundColliders=[];leaves.sort((a,b)=>a.tile.dist-b.tile.dist);const heroPlan=groundHeroPlan(leaves,nearRange,sceneTime);for(let {tile,m} of leaves){if(tile.dist>radius||tile.size>480)continue;let key=tile.k,g=groundScenery.get(key);if(!g&&made<(cfg.groundDetail===0?1:2)&&draws<drawCap&&triangles<cap){if(sceneWorkAvailable()&&requestScene("ground",key,tile,m))made++}if(g){g.used=tick;if(collect&&tile.dist<tile.size*.5+nearRange+5){if(g.revealStart!==undefined&&sceneTime-g.revealStart>240)appendNearGroundColliders(g.colliders,pos[0],pos[2],nearRange,groundColliders);}if((tile.dist<tile.size*.5+nearRange+5)||(draws<drawCap&&(triangles+g.n/3<cap||draws===0))){if(g.revealStart===undefined)g.revealStart=sceneTime;
  const fraction=fade*Math.min(1,(sceneTime-g.revealStart)/650);
- // Only retire coarse trees once a replacement has actually streamed.
- if(coverage){
-  const cell=Math.floor(m.x0/DETAIL)+','+Math.floor(m.z0/DETAIL);
-  coverage.set(cell,Math.max(coverage.get(cell)||0,fraction));
- }
+ if(coverage)markSceneryPatches(coverage,m.x0,m.z0,tile.size,fraction);
  const heroes=heroPlan.get(key),submit=groundTileVisible(g,heroes,camera,planes);
  // Keep the virtual budget and reveal/collider/streaming state exactly
  // as before. Looking away only suppresses GPU submissions.

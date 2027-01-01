@@ -62,9 +62,9 @@ if(previous)instrument(previous);
 const a=output(current),b=base?output(previous):null;
 // Shared world-cell tree baseline. Keep the outside digest fixed
 // and normal compare mode exact; opt in only for the pre-art comparison.
-assert.equal(a.hash,'4a2454cd044cd9cf73e68e38fd66cabfc6caaa9ea0269da626ada2c9a8723ca6');
-assert.equal(a.outsideHash,'280f7c4663662e382ba801db4c0f918037f338dc6d5c599e90240b88e9dc3525');
-assert.equal(a.vertices,1411320);assert.equal(a.colliders,2741);assert.equal(a.nonempty,70);
+assert.equal(a.hash,'c5ef38fc4996575317b0282f96c3555344d377e9fdeb14739e975400559a9f50');
+assert.equal(a.outsideHash,'bbe146f47bf3307336821f7e3b3b0ce4859f8da1dd53622b095dd27507a872c7');
+assert.equal(a.vertices,1433139);assert.equal(a.colliders,2741);assert.equal(a.nonempty,70);
 if(b){
  if(process.argv.includes('--lumen-art-change'))assert.equal(a.outsideHash,b.outsideHash,'non-Lumen scenery must be byte-identical');
  else assert.deepEqual(a,b);
