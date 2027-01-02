@@ -29,12 +29,18 @@ vm.runInNewContext(read('src/world/trees.js')+`
     assert.equal(a.length%18,0);
     assert.ok(a.length/18<=maxima[tier+1],slot.id+' budget '+tier);
     if(count)assert.equal(a.length,count,slot.id+' stable topology '+tier);count=a.length;
-    let radius=0,peak=-Infinity;
+    let radius=0,peak=-Infinity,trunk=-Infinity,gradient=false;
     for(let i=0;i<a.length;i+=6){
      const tag=a[i+3];if(tag>=10&&tag<14){radius=Math.max(radius,Math.hypot(a[i]-x,a[i+2]-z));peak=Math.max(peak,a[i+1]-y);}
+     if(tag>=8&&tag<9)trunk=Math.max(trunk,a[i+1]-y);
+     if(i%18===0&&tag>=10&&tag<11&&a[i+13]>a[i+1]&&a[i+16]!==a[i+4])gradient=true;
      if(tier<2&&tag>=12&&tag<13)assert.fail('flight/distant procedural alpha card');
     }
     assert.ok(radius>0&&Number.isFinite(peak));
+    if(woodlandIsFir(slot.biome,hash(seed,273))){
+     assert.ok(peak>trunk,slot.id+' leader above trunk at tier '+tier);
+     assert.ok(gradient,slot.id+' foliage gradient');
+    }
     if(tier===2)envelope.add(radius.toFixed(2)+':'+peak.toFixed(2));
     tests++;
    }

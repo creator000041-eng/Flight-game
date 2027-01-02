@@ -138,13 +138,13 @@ function shrub(x,y,z,R,col,seed,k){
  if(style===1&&variant<2||style===7&&variant===0){
   // Six arched fern fronds, each with three pairs of tapered leaflets.
   for(let i=0;i<6;i++){
-   const a=phase+i*Math.PI/3,dx=Math.cos(a),dz=Math.sin(a),length=R*(.78+.30*hash(seed+i,605)),height=R*(.45+.20*hash(seed+i,606));
+   const a=phase+i*Math.PI/3+.31*(hash(seed+i,604)-.5),dx=Math.cos(a),dz=Math.sin(a),length=R*(.78+.30*hash(seed+i,605)),height=R*(.45+.20*hash(seed+i,606));
    const point=t=>[x+dx*length*t,y+height*(Math.sin(t*Math.PI*.74)+.10*t),z+dz*length*t];
    for(let j=0;j<3;j++){
     const t=.16+j*.23,base=point(t),tip=point(t+.23),w=R*(.27-.05*j);
     for(let side of [-1,1]){
      const edge=[base[0]-dz*w*side+dx*length*.14,base[1]+R*.025,base[2]+dx*w*side+dz*length*.14];
-     const stem=point(t+.11),c=shade(col,.96+.15*hash(seed+i*7+j,609));
+     const stem=point(t+.11),c=shade(col,.74+.18*j+.14*hash(seed+i*7+j,609));
      plant(base,edge,stem,c);plant(stem,edge,tip,shade(c,side===1?1.09:.89));
     }
    }
@@ -159,10 +159,18 @@ function shrub(x,y,z,R,col,seed,k){
   for(let i=0;i<6;i++){
    const v=phase+i*Math.PI/3,b=v+Math.PI/3;
    const p=[cx+Math.cos(v)*rx,y+ry*.41,cz+Math.sin(v)*rx*.84],r=[cx+Math.cos(b)*rx,y+ry*.41,cz+Math.sin(b)*rx*.84];
-   const mid=[(p[0]+r[0]+tip[0])/3,y+ry*.70,(p[2]+r[2]+tip[2])/3],c=shade(col,.74+.32*hash(seed+q*6+i,615));
-   plant(base,r,p,shade(c,.83));plant(p,r,mid,c);plant(p,mid,tip,shade(c,1.12));plant(mid,r,tip,shade(c,.97));
+   // Push each facet out into a distinct tuft instead of a flat pyramid.
+   const lobe=.42+.17*hash(seed+q*6+i,614);
+   const mid=[cx+(p[0]+r[0]-2*cx)*lobe,y+ry*(.63+.19*hash(seed+q*6+i,616)),cz+(p[2]+r[2]-2*cz)*lobe];
+   const c=shade(col,.78+.32*hash(seed+q*6+i,615));
+   plant(base,r,p,shade(c,.62));plant(p,r,mid,c);plant(p,mid,tip,shade(c,1.12));plant(mid,r,tip,shade(c,.97));
   }
  }
+}
+// Use the existing three triangles for the shaded base, folded blade
+// and sunlit tip. Shared edges carry exactly the same material and color.
+function bladeFace(a,b,c,A,B,C){
+ arr.push(a[0],a[1],a[2],A[0],A[1],A[2],b[0],b[1],b[2],B[0],B[1],B[2],c[0],c[1],c[2],C[0],C[1],C[2]);
 }
 function grass(x,y,z,h,col,seed,reed=false,flower=false,style=coverStyles[0]){
  const shape=Math.floor(hash(seed,713)*4),cluster=hash(seed,714)*6.2831853;
@@ -172,10 +180,21 @@ function grass(x,y,z,h,col,seed,reed=false,flower=false,style=coverStyles[0]){
   const bend=style.bend*[.72,.35,1.18,1.50][shape]*(reed?.49:1),X=x+dx*r,Z=z+dz*r,Y=meshHeight(m,X,Z);
   const base=[X,Y-.09,Z],mid=[X+dx*H*.22*bend,Y+H*.58,Z+dz*H*.22*bend],tip=[X+dx*H*.62*bend,Y+H,Z+dz*H*.62*bend];
   const L=[base[0]-dz*w,base[1],base[2]+dx*w],R=[base[0]+dz*w,base[1],base[2]-dx*w],M=[mid[0]-dz*w*.7,mid[1],mid[2]+dx*w*.7],N=[mid[0]+dz*w*.7,mid[1],mid[2]-dx*w*.7];
-  const tint=shade(col,.88+.22*hash(seed+i,715));
-  emit(L,R,M,sceneryPlantMaterial(shade(tint,.72)));emit(R,N,M,sceneryPlantMaterial(tint));
-  emit(M,N,tip,sceneryPlantMaterial(reed&&shape===1?[.43,.34,.19]:shade(tint,1.16)));
-  if(flower&&i===0){const fc=style.flowers[hash(seed,45)>.5?1:0],rad=.075+.035*hash(seed,716);for(let j=0;j<5;j++){const a=j*1.257+cluster;emit(tip,[tip[0]+Math.cos(a)*rad,tip[1]+.030,tip[2]+Math.sin(a)*rad], [tip[0]+Math.cos(a+1.1)*rad,tip[1]+.030,tip[2]+Math.sin(a+1.1)*rad],sceneryPlantMaterial(shade(fc,j%2?1.06:.92)));}}
+  const tint=shade(col,.87+.26*hash(seed+i,715));
+  const root=sceneryPlantMaterial(shade(tint,.53)),left=sceneryPlantMaterial(tint);
+  const right=sceneryPlantMaterial(shade(tint,.86));
+  const light=sceneryPlantMaterial(reed&&shape===1?[.43,.34,.19]:[tint[0]*1.43,tint[1]*1.25,tint[2]*1.04]);
+  bladeFace(L,R,M,root,root,left);bladeFace(R,N,M,root,right,left);bladeFace(M,N,tip,left,right,light);
+  if(flower&&i===0){
+   const fc=style.flowers[hash(seed,45)>.5?1:0],rad=.075+.035*hash(seed,716);
+   const heart=sceneryPlantMaterial([.78,.42,.09]);
+   for(let j=0;j<5;j++){
+    const a=j*1.257+cluster,H=tip[1]+.028+.027*Math.cos(a-cluster);
+    const petal=sceneryPlantMaterial(shade(fc,j%2?1.06:.96));
+    bladeFace(tip,[tip[0]+Math.cos(a)*rad,H,tip[2]+Math.sin(a)*rad],
+     [tip[0]+Math.cos(a+1.1)*rad,H+.01,tip[2]+Math.sin(a+1.1)*rad],heart,petal,petal);
+   }
+  }
  }
 }
 function tree(x,y,z,h,k,seed){

@@ -6,6 +6,7 @@ import vm from 'node:vm';
 
 // Exact worker output, including colliders and water exclusions, with real
 // procedural biomes and hydrology (not the forced dry-flat asset fixtures).
+const artChange=process.argv.includes('--vegetation-change');
 const compareBounds=process.argv.includes('--compare-bounds');
 const base=process.argv.find(a=>a.startsWith('--compare-base='))?.split('=')[1];
 const paths=JSON.parse(fs.readFileSync('src/manifest.json','utf8')).scenery;
@@ -40,6 +41,7 @@ dryFootprint=(...a)=>{probeCounts.foot++;return realFoot(...a)};
 `;
 function instrument(c){vm.runInContext(instrumentation,c);}
 function output(c,timing){
+ const placement=createHash('sha256');
  const h=createHash('sha256'),hBounds=createHash('sha256'),outside=createHash('sha256');let vertices=0,colliders=0,nonempty=0;
  for(const f of fixtures){
   const t=timing&&performance.now(),cpu=timing&&process.cpuUsage();
@@ -50,23 +52,26 @@ function output(c,timing){
   if(compareBounds){assert.equal(!!r.bounds,!!r.vertices.length);hBounds.update(JSON.stringify(r.bounds));}
   const metadata=JSON.stringify([r.colliders,r.heroTrees,f.kind==='ground'?null:r.bounds,r.x0,r.z0]);
   h.update(metadata);
-  // Lumen and its 5.6 km transition are the only intended art changes.
+  placement.update(JSON.stringify([r.x0,r.z0,r.vertices.length,r.ends,r.colliders,r.heroTrees]));
+  // Track the area outside Lumen separately for local art comparisons.
   if(Math.max(Math.abs(r.x0+f.tile.size*.5-8000),Math.abs(r.z0+f.tile.size*.5-8000))>=6000){outside.update(Buffer.from(r.vertices.buffer,r.vertices.byteOffset,r.vertices.byteLength));outside.update(metadata);}
   if(r.bounds){const b=r.bounds;for(let i=0;i<r.vertices.length;i+=6){const x=r.vertices[i]+r.x0,y=r.vertices[i+1],z=r.vertices[i+2]+r.z0;assert.ok(x>=b[0]&&x<=b[3]&&y>=b[1]&&y<=b[4]&&z>=b[2]&&z<=b[5]);}}
   vertices+=r.vertices.length/6;colliders+=r.colliders.length;nonempty+=+!!r.vertices.length;
  }
- return {hash:h.digest('hex'),outsideHash:outside.digest('hex'),vertices,colliders,nonempty,...(compareBounds?{boundsHash:hBounds.digest('hex')}: {})};
+ return {placement:placement.digest('hex'),hash:h.digest('hex'),outsideHash:outside.digest('hex'),vertices,colliders,nonempty,...(compareBounds?{boundsHash:hBounds.digest('hex')}: {})};
 }
 instrument(current);
 if(previous)instrument(previous);
 const a=output(current),b=base?output(previous):null;
-// Shared world-cell tree baseline. Keep the outside digest fixed
-// and normal compare mode exact; opt in only for the pre-art comparison.
-assert.equal(a.hash,'c5ef38fc4996575317b0282f96c3555344d377e9fdeb14739e975400559a9f50');
-assert.equal(a.outsideHash,'bbe146f47bf3307336821f7e3b3b0ce4859f8da1dd53622b095dd27507a872c7');
+// Lock placement independently of visual mesh updates. Normal comparisons
+// still require byte-identical geometry, including the non-Lumen subset.
+assert.equal(a.placement,'80c4671ec95ee7007e14d7e3febf1b7e89883423e98697aae07be81931c702f5');
+assert.equal(a.hash,'56d9ff491557eb5417be92563e5670247730d780b93798882f013616e86b2264');
+assert.equal(a.outsideHash,'6b41f51f1817bd2b61ff95e2db70e198630c2fbd26f6cbe9ba8c79e1bb18556f');
 assert.equal(a.vertices,1433139);assert.equal(a.colliders,2741);assert.equal(a.nonempty,70);
 if(b){
- if(process.argv.includes('--lumen-art-change'))assert.equal(a.outsideHash,b.outsideHash,'non-Lumen scenery must be byte-identical');
+ if(artChange)assert.equal(a.placement,b.placement,'preserve colliders, hero records, tile sizes and patch ranges');
+ else if(process.argv.includes('--lumen-art-change'))assert.equal(a.outsideHash,b.outsideHash,'non-Lumen scenery must be byte-identical');
  else assert.deepEqual(a,b);
 }
 const counted=c=>JSON.parse(vm.runInContext('JSON.stringify(probeCounts)',c));

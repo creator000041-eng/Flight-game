@@ -19,3 +19,18 @@ Walking, cycling and low flight share close scenery. The renderer selects settle
 Run `node tools/build.mjs --standalone` and `node tools/test.mjs`. The focused `node tools/scenery-lod-test.mjs` checks shared placement, signed coordinates, partial coverage, draw ranges and settlement transitions. The terrain fixtures in `tools/scenery-hydrology-test.mjs` retained all 2,741 colliders from development commit 2d6d1a9.
 
 Check low passes, landings and repeated approaches to a town with scenery enabled. Software Chromium can verify WebGL errors and input transitions. Measure frame times on Chromebook hardware with loaded tiles before raising budgets.
+
+## Native vegetation profiles
+
+Conifer leaders and overlapping branch layers share a seeded height rule from distant silhouettes to close crowns. Broadleaf trunks reach the center of the canopy even on shallow savanna trees. Palm fronds bend with their length. Native crowns use vertex color gradients for shaded interiors and brighter outer growth. Ground plants use the same six-float vertex layout for blade gradients, tilted flowers, lobed shrubs and varied fern fronds. Imported model selection, foliage UV packing, placement density and collision remain independent of those visual changes.
+
+For a paired check against the pre-vegetation build, run the commands below from the repository root.
+
+```sh
+node tools/scenery-hydrology-test.mjs --compare-base=dbb7805 --vegetation-change --counts-only
+node tools/ground-variety-test.mjs --compare-base=dbb7805
+node tools/tree-variety-test.mjs
+python tools/browser-ground-frustum.py
+```
+
+The first comparison checks tile origins, vertex counts, patch offsets, colliders and hero replacements separately from the intentional geometry and color differences. The 96 real-world fixtures retained 1,433,139 vertices and 2,741 colliders. Eight WebGL ground views matched pixel-for-pixel with culling enabled and disabled. These checks cover geometry budgets and visibility. Worker build times and Chromebook frame rates still need device testing.

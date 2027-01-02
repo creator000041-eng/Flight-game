@@ -148,6 +148,14 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
  const pt=(a,r,t)=>[x+h*r*Math.cos(a),y+h*t*heightScale,z+h*r*Math.sin(a)];
  const ringPoint=(p,a,r,dy)=>[p[0]+h*r*Math.cos(a),p[1]+h*dy*heightScale,p[2]+h*r*Math.sin(a)];
  const emit=(a,b,c,col)=>tri(arr,a,b,c,col);
+ // Bake sky exposure into the existing RGB channels. The third vertex
+ // faces either open sky or the shaded interior. Keep tag 10 intact.
+ function canopy(a,b,c,gain,exposure){
+  const col=green(gain),r=col[0],g=col[1],blue=col[2];
+  arr.push(a[0],a[1],a[2],r,g,blue,b[0],b[1],b[2],r,g,blue,
+   c[0],c[1],c[2],10+Math.min(.99,(r-10)*(1+exposure*1.28)),
+   Math.min(.99,g*(1+exposure)),Math.min(.99,blue*(1+exposure*.55)));
+ }
  function wood(a,b,r,R,n,gain=1){
   let v=ringPoint(a,phase,r,0),w=ringPoint(b,phase,R,0);
   for(let i=1;i<=n;i++){
@@ -201,14 +209,19 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
   }
  }
  const thickness=palm?.023:pale?.027:k===82?.046:.035;
- const lean=(palm?.116:.028*rand(8))*style.lean*growth.lean,top=(palm?.78:fir?.94:.68)+growth.lift*.45;
+ const lean=(palm?.116:.028*rand(8))*style.lean*growth.lean;
+ const crownLevel=(flat?.695:swamp?.60:.605)+growth.lift;
+ // Carry the trunk into the central crown even on shallow umbrella trees.
+ const top=palm?.78+growth.lift*.45:fir?.91:crownLevel+.12*growth.depth;
  // The canopy leans toward a deterministic wind-facing sector. This is
  // applied only to the outer foliage and branches, never the rooted stem.
  const wind=phase+pi2*rand(620);
  const crownRadius=(angle,r)=>r*(1+growth.asym*(.74*Math.cos(angle-wind)+.26*Math.cos(2*(angle-wind))));
  const coniferHeight=u=>.225+.57*u+growth.lift*(1-u);
- const coniferWidth=u=>1-growth.taper*u;
- const crownLevel=(flat?.695:swamp?.60:.605)+growth.lift;
+ const coniferWidth=u=>1-Math.min(.69,growth.taper)*u;
+ // Keep the leader above the trunk and overlap whorls on sparse flight meshes.
+ const leader=1.01+.035*rand(628);
+ const whorlTip=(u,t)=>u===1?leader:Math.min(leader-.035,t+Math.max(.37,(.43-.115*u)*growth.depth));
  const stem=t=>pt(phase,lean*(t/top)**2,t);
  // Three crossed, opaque silhouette cards for far-away trees. No texture
  // lookups, alpha sorting or camera-dependent orientation. Use the same seed,
@@ -221,8 +234,8 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
    emit(base,other,L,paint(bark,.79,8));emit(other,R,L,paint(bark,.79,8));
    if(fir){
     for(let j=0;j<3;j++){
-     const u=j/2,b=coniferHeight(u),w=crown*coniferWidth(u),tip=stem(Math.min(1.045,b+(.43-.12*u)*growth.depth));
-     emit(at(crownRadius(a,w),b),cross(crownRadius(a+Math.PI,w),b),tip,green(.84+.16*u));
+     const u=j/2,b=coniferHeight(u),w=crown*coniferWidth(u),tip=stem(whorlTip(u,b));
+     canopy(at(crownRadius(a,w),b),cross(crownRadius(a+Math.PI,w),b),tip,.87+.24*u,.19);
     }
    }else if(palm){
     const mid=stem(top);
@@ -230,7 +243,7 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
     emit(at(crown*.67,top+.065*growth.depth),cross(crown*.67,top+.065*growth.depth),stem(top+.13*growth.depth),green(1.08));
    }else{
     const t=crownLevel+.035,bottom=stem(t-(flat?.12:.25)*growth.depth),peak=stem(t+(flat?.14:.30)*growth.depth),l=at(crownRadius(a,crown),t),r=cross(crownRadius(a+Math.PI,crown),t);
-    emit(bottom,l,r,green(.73));emit(l,peak,r,green(1.05));
+    canopy(l,r,bottom,.89,-.36);canopy(r,l,peak,1.02,.24);
    }
   }
   return;
@@ -250,12 +263,15 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
   const base=stem(top),count=[6,8,10,13][tier];
   for(let i=0;i<count;i++){
    const a=phase+i*2.39996,len=crownRadius(a,(.29+.17*rand(50+i))*widthScale*growth.spread),up=(.075+.12*rand(67+i))*growth.depth;
-   const ridge=ringPoint(base,a,len*.48,up),end=ringPoint(base,a,len,up-(.29*rand(81+i)+.046)*growth.depth);
+   // New fronds stand upright. Older, longer fronds bend outward.
+   const age=rand(50+i),curve=(.07+.19*age+.09*rand(81+i))*growth.depth;
+   const ridge=ringPoint(base,a,len*.46,up+.055*(1-age));
+   const end=ringPoint(base,a+.14*(rand(220+i)-.5),len,up-curve);
    for(let side of [-1,1]){
     const edge=ringPoint(ridge,a+side*1.571,.048*growth.depth,-.034);
-    emit(base,ridge,edge,green(.93+.15*side));
+    canopy(ridge,edge,base,1.08+.14*side,-.34);
     if(tier>=2)leafTri(edge,ridge,end,.93+.15*side,[0,.5],[.5,0],[.5,1]);
-    else emit(edge,ridge,end,green(.81+.15*side));
+    else canopy(edge,ridge,end,1+.14*side,-.21);
     if(tier===3)for(let j=1;j<=4;j++){
      const mid=ridge.map((v,d)=>v+(end[d]-v)*j*.18);
      leafTri(mid,ringPoint(mid,a+side*.99,.093-j*.008,-.067),ringPoint(mid,a,.037,-.009),.95+.24*rand(i*6+j),[.5,0],[0,.5],[.5,1]);
@@ -266,15 +282,19 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
   const bands=[3,3,5,6][tier],N=[5,7,9,12][tier],wide=(.208+.062*rand(53))*widthScale*growth.spread;
   for(let j=0;j<bands;j++){
    const u=j/(bands-1),t=coniferHeight(u),r=wide*coniferWidth(u);
-   const tip=stem(Math.min(1.045,t+(.21+.22*(1-u))*growth.depth)),base=stem(t),core=stem(t+.039);
+   const tip=stem(whorlTip(u,t)),base=stem(t),core=stem(t+.039);
    let last;
    for(let i=0;i<=N;i++){
     const a=phase+j*.86+i*pi2/N,id=100+j*41+i%N;
-    const b=ringPoint(base,a,crownRadius(a,r*(.78+.31*rand(id))),(.085*rand(id+19)-.039)*growth.depth);
+    // Alternate drooping needle fans with recessed notches around the rim.
+    const fringe=(i%N)%2===0,reach=fringe?1.07:.79;
+    const drop=(fringe?-.057:.018)*(.98-.53*u);
+    const b=ringPoint(base,a,crownRadius(a,r*(reach+.19*(rand(id)-.5))),
+     (drop+.058*(rand(id+19)-.5))*growth.depth);
     if(last){
-     const gain=.78+.29*u+.15*Math.cos(a)+.092*rand(id);
-     emit(tip,last,b,green(gain));
-     if(tier>=1)emit(core,b,last,green(gain*.65));
+     const gain=.94+.20*u+.14*Math.cos(a)+.14*rand(id);
+     canopy(last,b,tip,gain,u===1?.23:-.32);
+     if(tier>=1)canopy(b,last,core,gain*.72,-.31);
      if(tier>=2&&((i===Math.floor(N*.4))||(tier===3&&i===Math.floor(N*.85)))){
       const dir=a-.31*pi2/N,tip=ringPoint(base,dir,crownRadius(dir,r*.73),-.055*growth.depth);
       growBranch(stem(t+.075),tip,.010*(1-.45*u),dir,r*.34*growth.spread,1,300+j*41+i,gain*1.02);
@@ -288,7 +308,8 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
   for(let j=0;j<count;j++){
    const a=phase+j*2.39996,t=crownLevel;
    const d=j?crownRadius(a,width*(.49+.18*rand(54+j))):0;
-   const base=pt(a,d,t+(j?.12*rand(90+j):.128)*growth.depth);
+   const lift=j?(flat?.07:.16)*rand(90+j)-.025:.128;
+   const base=ringPoint(stem(t),a,d,lift*growth.depth);
    const r=width*(count===1?1:j?.53+.149*rand(63+j):.76);
    const tall=(flat?.126:swamp?.315:.234)*(j?.74+.34*rand(70+j):1.12)*growth.depth;
    if(tier>=2&&j){
@@ -298,26 +319,27 @@ function woodlandTree(arr,x,y,z,h,k,seed,tier,imported=false){
     growBranch(stem(.288+.15*rand(j+81)),fork,.017,a,r*.55,tier===3&&j%2===1?2:1,500+j*17,1.04);
    }
    const hull=tier>=2?r*.85:r;
-   const peak=ringPoint(base,a,hull*.16,tall),bottom=ringPoint(base,a,0,-tall*.61);
+   const peak=ringPoint(base,a,hull*(.10+.21*rand(231+j)),tall);
+   const bottom=ringPoint(base,a+Math.PI,hull*.12,-tall*.61);
    let prev,upper;
    for(let i=0;i<=N;i++){
     const angle=a+pi2*i/N,id=120+j*31+i%N;
-    const b=ringPoint(base,angle,crownRadius(angle,hull*(.82+.32*rand(id))),(.21*rand(id+9)-.14)*tall);
+    const b=ringPoint(base,angle,crownRadius(angle,hull*(.82+.32*rand(id))),(.25*rand(id+9)-.13+(tier===0?(i%N%2?.27:-.14):0))*tall);
     const c=ringPoint(base,angle+.24,crownRadius(angle+.24,hull*.77),tall*(.45+.27*rand(id+17)));
     if(prev){
      const gain=.83+.18*Math.cos(angle-.47)+.19*rand(id)+(j===0?.13:0);
-     emit(prev,b,bottom,green(gain*.62));
+     canopy(prev,b,bottom,gain*.83,-.39);
      if(tier>=2){
       if(tier===3){
-       emit(prev,b,upper,green(gain));emit(upper,b,c,green(gain*1.09));emit(upper,c,peak,green(gain*1.24));
-      }else emit(prev,b,peak,green(gain*1.07));
+       emit(prev,b,upper,green(gain));emit(upper,b,c,green(gain*1.09));canopy(upper,c,peak,gain*1.13,.20);
+      }else canopy(prev,b,peak,gain,.29);
       if(tier===3||tier===2){
        const edge=ringPoint(base,angle-.37,crownRadius(angle-.37,r*(1+.20*rand(id))),tall*(rand(id+11)-.36));
        // Cutout outer foliage, with an opaque inner crown for distant fullness.
        leafTri(prev,b,edge,gain*.94,[0,.5],[.5,0],[.5,1]);
 
       }
-     }else emit(prev,b,peak,green(gain*1.07));
+     }else canopy(prev,b,peak,gain,.29);
     }
     prev=b;upper=c;
    }
