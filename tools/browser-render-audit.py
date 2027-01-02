@@ -149,7 +149,7 @@ function auditBegin(t){
 function auditEnd(t,terrainLeaves,camera,scale,frameGround){
  const a=auditState;if(!a||a.phase==='done')return;
  const now=performance.now(), data={
-  passes:auditPasses,agl:pos[1]-ground(pos[0],pos[2]),
+  motionSize:[motion.width,motion.height],motionPainted,passes:auditPasses,agl:pos[1]-ground(pos[0],pos[2]),
   tick,mode,riding,crashed,tumble:!!tumble,pos:pos.slice(),camera:camera.slice(),
   speed,bikeSpeed,viewFocal,cloudVeil:cloudEntry,groundReady:frameGround?groundReady():null,
   nearLeaf:terrainLeaves.some(({m})=>m.size<=960&&Math.hypot(m.x0+m.size*.5-pos[0],m.z0+m.size*.5-pos[2])<1700),
@@ -221,7 +221,7 @@ window.sunwardRenderAudit={
   cfg.resolution=cfg.groundResolution=opt.warmResolution;cfg.adaptive=0;
   auditState={scene,phase:'warm',targetCfg,minWarm:opt.minWarm,maxWarm:opt.maxWarm,frames:opt.frames,warm:0,samples:[],last:null,previous:null,ready:false};
   keys={};expDistancePos=null;refreshRoute();start();
-  return {scene,config:targetCfg,warmResolution:opt.warmResolution,biome:names[region(scene.x,scene.z)],initial:pos.slice(),renderer:gl.getParameter(gl.RENDERER),vendor:gl.getParameter(gl.VENDOR),
+  return {motionSetupMs:window.auditMotionSetupMs,scene,config:targetCfg,warmResolution:opt.warmResolution,biome:names[region(scene.x,scene.z)],initial:pos.slice(),renderer:gl.getParameter(gl.RENDERER),vendor:gl.getParameter(gl.VENDOR),
    adapter:(()=>{const ext=gl.getExtension('WEBGL_debug_renderer_info');return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null})(),contextAttributes:gl.getContextAttributes(),actualDpr:devicePixelRatio};
  },
  status(){const a=auditState;return a?{phase:a.phase,warm:a.warm,ready:a.ready,last:a.last,samples:a.samples.length}:null;},
@@ -261,6 +261,7 @@ def instrument(source,profile_sections=False):
         source=source.replace("const now=performance.now(), data={","const now=performance.now(), data={sections:auditSections,profileCalls:auditCalls,")
         # Nested calls within broad sections distinguish CPU work from
         # synchronous WebGL/driver waits. Timings overlap; never sum them.
+        source=source.replace("\nprepareMotionSurface();","\nconst motionStart=performance.now();prepareMotionSurface();window.auditMotionSetupMs=performance.now()-motionStart;")
         functions=["airAdvance","bikeStep","tuneResolution","tuneMaterialFiltering","updateExp","updateEnvAudio",
                    "drawMotion","drawExpFX","drawBloom","watchGoals","campaignTick","campaignHud","worldFog","scanTowns","scanRelics","relicSite","scanLandmarks","drawTowns","drawRelics","drawLandmarks","drawStations","updateTerrainSeams","seamPlan","seamGeometry",
                    "seamStage","requestSeamJob"]
@@ -277,6 +278,15 @@ function auditTimed(name,fn){
         for name in functions:
             if "function "+name+"(" in source:
                 wrappers+=f"{name}=auditTimed('{name}',{name});\n"
+        wrappers+=r"""
+for(const key of ['width','height']){
+ const descriptor=Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype,key);
+ Object.defineProperty(motion,key,{get:descriptor.get,set:auditTimed('motion.'+key,descriptor.set)});
+}
+for(const key of ['clearRect','stroke','fillRect']){
+ mc[key]=auditTimed('motion.'+key,mc[key].bind(mc));
+}
+"""
         for name in ["clear","bufferData","bufferSubData"]:
             wrappers+=f"gl.{name}=auditTimed('gl.{name}',gl.{name}.bind(gl));\n"
         # The entry-point marker follows all production function declarations.

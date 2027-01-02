@@ -131,7 +131,8 @@ function visit(tile,checked=false){
 }
 
 let roots=[],rx=Math.floor(lodX/root),rz=Math.floor(lodZ/root),viewDistance=(onGround()?cfg.groundView:cfg.view)*1000,rradius=Math.ceil(viewDistance/root);for(let z=rz-rradius;z<=rz+rradius;z++)for(let x=rx-rradius;x<=rx+rradius;x++){let n=node(x,z,root);if(n.dist<=viewDistance+root*.5&&visible(n))roots.push(n)}roots.sort((a,b)=>a.dist-b.dist);
-// Coarse coverage first, but give near refinements a chance every few frames.
+// Alternate priority with the normal nearest-first traversal.
+if(worker&&!grounded&&!photo&&mode==='flight'&&speed>=95&&tick%2===0)requestFlightRoot(roots,ready);
 updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,contact?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);const terrainPlanes=detailFrustum(cf,cr,cu,w/h,viewFocal);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask,terrainPlanes);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);const nearCoverage=grounded&&!swim?new Map():null;
 if(contact)groundLeaves=nextGroundLeaves;
 if(grounded&&!swim){

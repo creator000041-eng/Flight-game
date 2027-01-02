@@ -195,7 +195,19 @@ function drawGroundScenery(leaves,camera,cf,cr,cu,aspect,collect=true,coverage=n
 
 function nearbyFeatureText(){let k=region(pos[0],pos[2]),f=localFeature(pos[0],pos[2],k);if(f)return f.kind===1?" · OASIS":" · WETLAND POOL";if(waterAt(pos[0],pos[2],k)>.1)return " · RIVERBANK";return "";}
 // Flight motion cues.
-const motion=document.querySelector("#motion"),mc=motion.getContext("2d");let flowTime=0,motionHidden=false,motionPainted=false;function drawMotion(dt){if(mode==="walk"){if(!motionHidden){motion.style.display="none";motionHidden=true;}let z=clamp(Math.log(Math.max(1,viewFocal/.90))/Math.log(6),0,1);$("opticsShade").style.opacity=z.toFixed(3);return;}if(motionHidden){motion.style.display="block";motionHidden=false;$("opticsShade").style.opacity=0;}const power=active&&!photo?clamp(speedFX*.45+boostFX*.25-.22,0,1):0;
+const motion=document.querySelector("#motion"),mc=motion.getContext("2d");let flowTime=0,motionHidden=false,motionPainted=false;
+// Allocate the 2D stroke surface before the first WebGL frame queues work.
+// Clear the small test stroke immediately, without changing the flow clock.
+function prepareMotionSurface(){
+ const W=Math.max(1,Math.round(innerWidth*.75)),H=Math.max(1,Math.round(innerHeight*.75));
+ if(motion.width!==W)motion.width=W;
+ if(motion.height!==H)motion.height=H;
+ mc.beginPath();mc.moveTo(0,0);mc.lineTo(1,1);mc.stroke();
+ mc.clearRect(0,0,3,3);
+ mc.beginPath();
+}
+prepareMotionSurface();
+function drawMotion(dt){if(mode==="walk"){if(!motionHidden){motion.style.display="none";motionHidden=true;}let z=clamp(Math.log(Math.max(1,viewFocal/.90))/Math.log(6),0,1);$("opticsShade").style.opacity=z.toFixed(3);return;}if(motionHidden){motion.style.display="block";motionHidden=false;$("opticsShade").style.opacity=0;}const power=active&&!photo?clamp(speedFX*.45+boostFX*.25-.22,0,1):0;
  if(power<.02){if(motionPainted)mc.clearRect(0,0,motion.width,motion.height);motionPainted=false;return}
  const W=Math.max(1,Math.round(innerWidth*.75)),H=Math.max(1,Math.round(innerHeight*.75));
  if(motion.width!==W||motion.height!==H){motion.width=W;motion.height=H}

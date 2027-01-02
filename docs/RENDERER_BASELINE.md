@@ -76,3 +76,37 @@ Use the command above with the three Lumen scenes. All 21 samples per scene pass
 The low approach still submitted zero median close draws, and its total triangles rose from 78,163. The town savings alone do not establish a frame-time win. SwiftShader shared CPU time with tests during this run, and p95 intervals rose in all three scenes. Repeat under controlled hardware conditions before changing quality budgets.
 
 With `--profile-sections`, inspect `profileCalls.drawMotion`, `drawExpFX` and `drawBloom`. Fast flight recorded one 1,637.9 ms drawMotion call at tick 100 around 437 m/s. Each subsequent call took at most 0.4 ms. Effects and bloom calls peaked at 0.1 ms in that scene. Next isolate the first canvas resize and first paint from waits on previous GPU work. The call timing alone cannot identify the source of the wait.
+
+## Flight streaming and motion pass after 7fce3f7
+
+### First motion stroke
+
+The browser harness now splits out canvas size changes, clears and strokes with `--profile-sections`. In the baseline fast pass the first painted frame spent 1,501.5 ms in `drawMotion`, including 1,492 ms in the 18 stroke calls and 8.8 ms resizing. Subsequent calls took 0.1–0.3 ms. These wall times include any synchronous wait on earlier graphics work.
+
+The game sizes the existing motion canvas and paints and clears a one-pixel stroke before gameplay. The same surface is allocated earlier, including for users who never boost. Resizing the window can still recreate it. The fast rerun measured 5.3 ms for startup preparation and 0.3 ms for the first in-flight call. The same 18 lines, timing, intensity and walk-mode behavior remain.
+
+Run the harness from the newer checkout with `--root` pointing to either built checkout for comparison. Use the same Chromium adapter for each run.
+
+```sh
+python tools/browser-render-audit.py --output /tmp/flight --profile-sections \
+  --frames 14 --min-warm 90 --max-warm 180 --timeout 300 \
+  --width 240 --height 135 --warm-resolution 24 --scenes lumen-fast lumen-low
+```
+
+| SwiftShader scene | Ready | Median / p95 ms | Submit ms | Draws | Triangles | Terrain MiB |
+|---|---|---:|---:|---:|---:|---:|
+| Fast before | 14/14 | 1,349.9 / 3,266.6 | 12.1 | 66.5 | 54,965 | 4.62 |
+| Fast after | 14/14 | 1,583.2 / 3,616.6 | 8.9 | 68.5 | 56,538.5 | 4.23 |
+| Low after | 14/14 | 1,050 / 1,466.5 | 10.65 | 59 | 63,449 | 3.26 |
+
+All three samples reported WebGL error 0. The fast runs warmed for 100 and 101 frames. The after run shared CPU with tests. Loaded tile counts differed and overall fast frame intervals worsened. This isolates one first-use wait and does not establish a sustained FPS gain. Short software-rendered samples cannot predict Chromebook performance.
+
+### Streaming and fades
+
+- Fast airborne traversal gives one missing visible root priority on alternate ticks before the ordinary nearest-first visit. It uses the same six pending slots. Ground, photo, landing and synchronous fallback paths retain their dispatch policy. Run `node tools/terrain-selection-test.mjs --compare-base=7fce3f7` for the deterministic leaf selection check (432 frames, 70,588 leaves). This checks selection under mock residency, independent of real queue timing.
+- Aerial scenery prefers first coverage of nearby cells and biases distance by up to 480 m toward the camera direction. The outer half of the transition band can start with a silhouette. The second mesh inherits the earlier reveal start so pairing cannot abruptly finish a 720 ms fade. Ground collider requests retain priority.
+- `node tools/flight-streaming-test.mjs --compare-base=7fce3f7` replays 12 cold starts at 420 m/s for 18 steps each. With one simulated job completing per step, 212 of 976 forward tile-center checks lacked both representations, down from 509. This measures availability within 1 km, not pixel coverage. The live low pass still submitted at most one close draw per frame. Further investigation should separate worker latency from frustum rejection before raising budgets.
+
+### Vegetation batching
+
+`node tools/flight-batching-audit.mjs` samples a 5×5 block of Lumen tiles at density 2. Each tier had 1,389 trees across 25 buffers. Trees accounted for 2,036,232 of 2,228,112 flight vertex bytes and all 1,436,184 distant bytes. Grouping by tree family and growth form within each tile would produce 157 groups per tier even before accounting for seed-specific shape variation. The current renderer normally submits one contiguous range per tile outside close coverage. Keep tile batching for now. A future instancing prototype should measure cross-tile grouping, per-instance variation and the cost of retaining patch visibility.

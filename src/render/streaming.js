@@ -28,6 +28,16 @@ function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.len
  return {b,baseDrawBounds,baseB:b,baseStyleB:styleB,ib,baseIB:ib,baseN:data.indices.length,runwayProtected:air&&size<=SIZE&&runwayTile(data.x0+size*.5,data.z0+size*.5,size),baseVertices:air?data.vertices:null,baseNormals:air?data.styleNormals:null,serial:++terrainMeshSerial,styleB,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size,reflectionSamples:waterPlaneSamples(data,segments)};}
 function makeWorker(){try{workerURL=URL.createObjectURL(new Blob([WORKER_CODE],{type:'text/javascript'}));worker=new Worker(workerURL);worker.onmessage=e=>{let d=e.data;if(d.epoch!==epoch)return;if(d.error){worker.terminate();worker=null;pending.clear();return}finished.push(d)};worker.onerror=()=>{worker.terminate();worker=null;pending.clear()};}catch(e){worker=null;}}
 makeWorker();
+// Give one missing visible root a turn before recursive refinements use
+// every pending slot. Never preempt a landing or synchronous fallback.
+function requestFlightRoot(roots,ready){
+ if(pending.size>=6)return;
+ for(const tile of roots){
+  if(chunks.has(tile.k)||pending.has(tile.k))continue;
+  ready(tile);
+  return;
+ }
+}
 // Texture/buffer creation on the render thread is bounded across BOTH
 // streaming queues. Previously four terrain meshes and one large scenery
 // mesh could arrive together even when a frame was already overloaded.

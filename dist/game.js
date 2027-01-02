@@ -2775,6 +2775,16 @@ function uploadTerrain(data){let segments=Math.round((Math.sqrt(data.indices.len
  return {b,baseDrawBounds,baseB:b,baseStyleB:styleB,ib,baseIB:ib,baseN:data.indices.length,runwayProtected:air&&size<=SIZE&&runwayTile(data.x0+size*.5,data.z0+size*.5,size),baseVertices:air?data.vertices:null,baseNormals:air?data.styleNormals:null,serial:++terrainMeshSerial,styleB,water,n:data.indices.length,x0:data.x0,z0:data.z0,minY:data.minY,maxY:data.maxY,bytes,used:tick,segments,heights,size,reflectionSamples:waterPlaneSamples(data,segments)};}
 function makeWorker(){try{workerURL=URL.createObjectURL(new Blob([WORKER_CODE],{type:'text/javascript'}));worker=new Worker(workerURL);worker.onmessage=e=>{let d=e.data;if(d.epoch!==epoch)return;if(d.error){worker.terminate();worker=null;pending.clear();return}finished.push(d)};worker.onerror=()=>{worker.terminate();worker=null;pending.clear()};}catch(e){worker=null;}}
 makeWorker();
+// Give one missing visible root a turn before recursive refinements use
+// every pending slot. Never preempt a landing or synchronous fallback.
+function requestFlightRoot(roots,ready){
+ if(pending.size>=6)return;
+ for(const tile of roots){
+  if(chunks.has(tile.k)||pending.has(tile.k))continue;
+  ready(tile);
+  return;
+ }
+}
 // Texture/buffer creation on the render thread is bounded across BOTH
 // streaming queues. Previously four terrain meshes and one large scenery
 // mesh could arrive together even when a frame was already overloaded.
@@ -4926,6 +4936,26 @@ function drawSceneryPatches(m,patch,reveal){
  }
  flush();gl.uniform1f(u.sceneryReveal,1);
 }
+// Prioritize a first representation over a second LOD of the same cell.
+// Bias by at most one tile so a turn cannot starve the nearby surroundings.
+function requestFlightCoverage(near,center,cf,radius,outer){
+ if(!sceneWorkAvailable())return 0;
+ const missing=[];
+ for(const t of near){
+  if(t.base||t.proxy)continue;
+  const forward=((t.x+.5)*DETAIL-center[0])*cf[0]+((t.z+.5)*DETAIL-center[2])*cf[2];
+  t.priority=t.d-Math.max(-DETAIL,Math.min(DETAIL,forward*.65));
+  missing.push(t);
+ }
+ missing.sort((a,b)=>a.priority-b.priority);
+ let made=0;
+ for(const t of missing){
+  if(!sceneWorkAvailable())break;
+  const distant=outer>radius&&t.d>radius+DETAIL*.355;
+  if(requestScene(distant?'distant':'flight',distant?'far:'+t.key:t.key,t,null)&&++made===2)break;
+ }
+ return made;
+}
 function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016,nearCoverage=null){
  const center=photo?camera:pos,kmh=photo||onGround()?0:speed*3.6;
  if(!cfg.density||kmh>=cfg.off||center[1]>18000+cfg.alt||center[1]-ground(center[0],center[2])>cfg.alt)return;
@@ -4951,20 +4981,20 @@ function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016,nearCoverage=null)
   (d<=radius+DETAIL*.71?near:far).push({x,z,d,coverage,key,base,proxy,baseVisible,proxyVisible});
  }
  near.sort((a,b)=>a.d-b.d);far.sort((a,b)=>a.d-b.d);
- let made=0;
- function render(t,m,bound,mask=0,paired=false){
+ let made=requestFlightCoverage(near,center,cf,radius,outer);
+ function render(t,m,bound,mask=0){
   m.used=tick;
   if(!m.n||!(m===t.base?t.baseVisible:t.proxyVisible))return;
   if(m.visibleAt===undefined)m.visibleAt=sceneClock;
-  const reveal=(paired?1:Math.min(1,(sceneClock-m.visibleAt)/720))*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
+  const reveal=Math.min(1,(sceneClock-m.visibleAt)/720)*smooth(0,DETAIL*.82,bound+DETAIL*.71-t.d);
   if(mask!==0)gl.uniform1f(u.lodFade,mask);
   drawSceneryPatches(m,t.coverage,reveal);
   if(mask!==0)gl.uniform1f(u.lodFade,0);
  }
  for(let t of near){
   let key=t.key,m=t.base;
-  if(outer>radius&&t.d>radius-DETAIL*.35&&!t.proxy&&made<2&&sceneWorkAvailable()&&requestScene("distant","far:"+key,t,null))made++;
-  if(!m&&made<2&&sceneWorkAvailable()&&requestScene("flight",key,t,null))made++;
+  if(m&&outer>radius&&t.d>radius-DETAIL*.35&&!t.proxy&&made<2&&sceneWorkAvailable()&&requestScene("distant","far:"+key,t,null))made++;
+  if(t.proxy&&!m&&made<2&&sceneWorkAvailable()&&requestScene("flight",key,t,null))made++;
   renderPair(t);
  }
  // Blend in both directions across a distance band. Also limit the
@@ -4976,12 +5006,15 @@ function drawDetails(camera,cf,cr,cu,aspect,frameSeconds=.016,nearCoverage=null)
    if(m)m.treeMix=1;
    return;
   }
+  // A late partner must not snap a still-fading cell to full opacity.
+  const since=Math.min(m.visibleAt??sceneClock,proxy.visibleAt??sceneClock);
+  m.visibleAt=proxy.visibleAt=since;
   const target=1-smooth(0,DETAIL*.71,t.d-radius);
   const old=m.treeMix??0,step=Math.min(.25,frameSeconds/.45);
   const mix=m.treeMix=old+Math.max(-step,Math.min(step,target-old));
-  if(mix===1)render(t,m,outer,0,true);
-  else if(mix===0)render(t,proxy,outer,0,true);
-  else{render(t,m,outer,mix,true);render(t,proxy,outer,-mix,true)}
+  if(mix===1)render(t,m,outer);
+  else if(mix===0)render(t,proxy,outer);
+  else{render(t,m,outer,mix);render(t,proxy,outer,-mix)}
  }
  // Limit extra tiles and give near/ground work priority. Keep the far ring
  // subordinate to the existing quality settings, including adaptive low mode.
@@ -5574,7 +5607,19 @@ function drawGroundScenery(leaves,camera,cf,cr,cu,aspect,collect=true,coverage=n
 
 function nearbyFeatureText(){let k=region(pos[0],pos[2]),f=localFeature(pos[0],pos[2],k);if(f)return f.kind===1?" · OASIS":" · WETLAND POOL";if(waterAt(pos[0],pos[2],k)>.1)return " · RIVERBANK";return "";}
 // Flight motion cues.
-const motion=document.querySelector("#motion"),mc=motion.getContext("2d");let flowTime=0,motionHidden=false,motionPainted=false;function drawMotion(dt){if(mode==="walk"){if(!motionHidden){motion.style.display="none";motionHidden=true;}let z=clamp(Math.log(Math.max(1,viewFocal/.90))/Math.log(6),0,1);$("opticsShade").style.opacity=z.toFixed(3);return;}if(motionHidden){motion.style.display="block";motionHidden=false;$("opticsShade").style.opacity=0;}const power=active&&!photo?clamp(speedFX*.45+boostFX*.25-.22,0,1):0;
+const motion=document.querySelector("#motion"),mc=motion.getContext("2d");let flowTime=0,motionHidden=false,motionPainted=false;
+// Allocate the 2D stroke surface before the first WebGL frame queues work.
+// Clear the small test stroke immediately, without changing the flow clock.
+function prepareMotionSurface(){
+ const W=Math.max(1,Math.round(innerWidth*.75)),H=Math.max(1,Math.round(innerHeight*.75));
+ if(motion.width!==W)motion.width=W;
+ if(motion.height!==H)motion.height=H;
+ mc.beginPath();mc.moveTo(0,0);mc.lineTo(1,1);mc.stroke();
+ mc.clearRect(0,0,3,3);
+ mc.beginPath();
+}
+prepareMotionSurface();
+function drawMotion(dt){if(mode==="walk"){if(!motionHidden){motion.style.display="none";motionHidden=true;}let z=clamp(Math.log(Math.max(1,viewFocal/.90))/Math.log(6),0,1);$("opticsShade").style.opacity=z.toFixed(3);return;}if(motionHidden){motion.style.display="block";motionHidden=false;$("opticsShade").style.opacity=0;}const power=active&&!photo?clamp(speedFX*.45+boostFX*.25-.22,0,1):0;
  if(power<.02){if(motionPainted)mc.clearRect(0,0,motion.width,motion.height);motionPainted=false;return}
  const W=Math.max(1,Math.round(innerWidth*.75)),H=Math.max(1,Math.round(innerHeight*.75));
  if(motion.width!==W||motion.height!==H){motion.width=W;motion.height=H}
@@ -9992,7 +10037,8 @@ function visit(tile,checked=false){
 }
 
 let roots=[],rx=Math.floor(lodX/root),rz=Math.floor(lodZ/root),viewDistance=(onGround()?cfg.groundView:cfg.view)*1000,rradius=Math.ceil(viewDistance/root);for(let z=rz-rradius;z<=rz+rradius;z++)for(let x=rx-rradius;x<=rx+rradius;x++){let n=node(x,z,root);if(n.dist<=viewDistance+root*.5&&visible(n))roots.push(n)}roots.sort((a,b)=>a.dist-b.dist);
-// Coarse coverage first, but give near refinements a chance every few frames.
+// Alternate priority with the normal nearest-first traversal.
+if(worker&&!grounded&&!photo&&mode==='flight'&&speed>=95&&tick%2===0)requestFlightRoot(roots,ready);
 updateCanopy(camera,grounded);gl.uniform1f(u.cloudShade,contact?cfg.groundClouds:cfg.clouds);gl.uniform1f(u.groundTextures,cfg.groundTextures);gl.uniform1f(u.groundPixels,h);gl.uniform1f(u.groundMaterial,reveal);gl.uniform1f(u.landPass,1);for(let n of roots)visit(n,true);terrainLeaves=selectTerrainSeams(terrainLeaves,grounded);const terrainPlanes=detailFrustum(cf,cr,cu,w/h,viewFocal);for(const {m,mask} of terrainLeaves)terrainDraw(m,mask,terrainPlanes);gl.uniform1f(u.landPass,0);gl.uniform1f(u.groundMaterial,0);const nearCoverage=grounded&&!swim?new Map():null;
 if(contact)groundLeaves=nextGroundLeaves;
 if(grounded&&!swim){
